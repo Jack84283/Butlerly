@@ -46,11 +46,19 @@ void main() {
         );
         final transactions = SqliteTransactionRepository(database);
         await transactions.save(_transaction('existing'));
+        await SqlitePaymentSourceRepository(database).save(
+          PaymentSource(
+            id: PaymentSourceId('source'),
+            name: 'Sanitized account',
+            type: PaymentSourceType.account,
+          ),
+        );
         final statements = SqliteStatementRepository(database);
         final groups = SqliteDuplicateCandidateGroupRepository(database);
         final statement = _statement();
         final row = _row();
         await statements.saveStatementWithRows(statement, [row]);
+        await statements.assignPaymentSource(statement.id, 'source', now);
         final services = StatementServices(
           statements,
           transactions,
@@ -62,6 +70,14 @@ void main() {
 
         final imported = await services.importBatch(statement, [row], 'source');
         expect(imported, isA<ApplicationSuccess<StatementImportSummary>>());
+        expect((await groups.list()).single.statementRows.single.rowId, row.id);
+        final interruptedGroup = (await groups.list()).single;
+        await groups.remove(interruptedGroup.id);
+        expect((await groups.list()), isEmpty);
+        expect(
+          await services.reviewExceptions(),
+          isA<ApplicationSuccess<List<StatementReviewException>>>(),
+        );
         expect((await groups.list()).single.statementRows.single.rowId, row.id);
         final unresolved = (await statements.listRows(statement.id)).single;
         expect(

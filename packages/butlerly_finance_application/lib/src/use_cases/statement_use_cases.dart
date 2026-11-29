@@ -413,22 +413,9 @@ final class StatementServices {
               assignments.update(id, (count) => count + 1, ifAbsent: () => 1);
             }
           }
-          final occupied = <String>{};
-          if (assignments.isNotEmpty) {
-            for (final statement in await statements.listStatements(
-              includeArchived: true,
-            )) {
-              for (final row in await statements.listRows(statement.id)) {
-                final transactionId = row.transactionId;
-                if (transactionId != null &&
-                    assignments.containsKey(transactionId) &&
-                    (row.status == StatementRowStatus.saved ||
-                        row.status == StatementRowStatus.linked)) {
-                  occupied.add(transactionId);
-                }
-              }
-            }
-          }
+          final occupied = await _occupiedStatementTargets(
+            assignments.keys.toSet(),
+          );
           results.updateAll((_, result) {
             final id = result.transaction?.id;
             if ((assignments[id] ?? 0) > 1 || occupied.contains(id)) {
@@ -439,6 +426,25 @@ final class StatementServices {
           return Map.unmodifiable(results);
         }),
       );
+
+  Future<Set<String>> _occupiedStatementTargets(Set<String> candidates) async {
+    if (candidates.isEmpty) return const {};
+    final occupied = <String>{};
+    for (final statement in await statements.listStatements(
+      includeArchived: true,
+    )) {
+      for (final row in await statements.listRows(statement.id)) {
+        final id = row.transactionId;
+        if (id != null &&
+            candidates.contains(id) &&
+            (row.status == StatementRowStatus.saved ||
+                row.status == StatementRowStatus.linked)) {
+          occupied.add(id);
+        }
+      }
+    }
+    return occupied;
+  }
 
   Future<StatementMatchAssessment> _assessMatch(
     StatementRow row,
@@ -481,6 +487,8 @@ final class StatementServices {
     final candidate = matches.value.length == 1 ? matches.value.single : null;
     if (candidate != null &&
         candidate.assessment.conflicts.isEmpty &&
+        candidate.assessment.reasons.contains('transaction date matches') &&
+        candidate.assessment.reasons.contains('merchant text matches') &&
         duplicateCheck.value.candidates.every(
           (duplicate) => duplicate.transaction.id == candidate.transaction.id,
         )) {
@@ -1069,6 +1077,42 @@ final class StatementServices {
       };
       for (final statement in await statements.listStatements()) {
         for (final row in await statements.listRows(statement.id)) {
+          final reference = '${row.statementId}:${row.id}';
+          if (row.status == StatementRowStatus.unresolved &&
+              row.reviewReason == 'statementDuplicateCandidate' &&
+              !duplicateReferences.contains(reference) &&
+              statement.paymentSourceId != null &&
+              row.amount != null &&
+              row.currency != null &&
+              row.transactionDate != null &&
+              _canonicalDirection(row) != null) {
+            try {
+              final proposed = await likelyMatches(
+                row,
+                statement.paymentSourceId!,
+              );
+              if (proposed
+                  case ApplicationSuccess<List<ReconciliationMatchCandidate>>(
+                    :final value,
+                  )) {
+                final saved = await _repairDuplicateReview(
+                  row,
+                  candidateTransactionIds: value.map(
+                    (candidate) => candidate.transaction.id,
+                  ),
+                  pendingStatementRows: [
+                    DuplicateCandidateStatementRow(
+                      statementId: row.statementId,
+                      rowId: row.id,
+                    ),
+                  ],
+                );
+                if (saved) duplicateReferences.add(reference);
+              }
+            } on Object {
+              // Keep the row discoverable in general Review if repair fails.
+            }
+          }
           if ((row.status != StatementRowStatus.unresolved &&
                   row.status != StatementRowStatus.deferred) ||
               (row.status == StatementRowStatus.unresolved &&
@@ -1335,6 +1379,10 @@ final class StatementServices {
                   candidate.transaction.paymentSourceId ==
                       (row.paymentSourceId ?? paymentSourceId) &&
                   candidate.transaction.currency == row.currency &&
+                  !candidate.assessment.conflicts.contains(
+                    'transaction date differs',
+                  ) &&
+                  candidate.transaction.transactionDate != null &&
                   (DecimalValue.parse(candidate.transaction.amount) ==
                           DecimalValue.parse(row.amount!) ||
                       (candidate.assessment.reasons.contains(
@@ -1384,6 +1432,13 @@ final class StatementServices {
           field: 'transactionId',
           message:
               'The statement row is already linked to another transaction.',
+        );
+      }
+      if (!alreadyLinked &&
+          (await _occupiedStatementTargets({transactionId})).isNotEmpty) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'statement transaction already linked',
         );
       }
       final linked = alreadyLinked

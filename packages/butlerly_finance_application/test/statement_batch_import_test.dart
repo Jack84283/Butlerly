@@ -230,6 +230,40 @@ void main() {
     );
   });
 
+  test(
+    'nearby dates require review and old purchases do not block imports',
+    () async {
+      await transactions.save(
+        _transaction(
+          'yesterday',
+          amount: '20',
+          paymentSourceId: 'source',
+          description: 'Merchant again',
+          transactionDate: '2026-08-19',
+        ),
+      );
+      await transactions.save(
+        _transaction(
+          'historic',
+          amount: '30',
+          paymentSourceId: 'source',
+          description: 'Unrelated hardware',
+          transactionDate: '2026-01-15',
+        ),
+      );
+      final assessment = await service.assessMatches([
+        _row('again', amount: '20'),
+        _row('new-shop', amount: '30'),
+      ], 'source');
+      final result =
+          (assessment
+                  as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(result['row-again']?.status, StatementMatchStatus.needsReview);
+      expect(result['row-new-shop']?.status, StatementMatchStatus.notMatched);
+    },
+  );
+
   test('assessment surfaces unavailable duplicate checking', () async {
     transactions.failQueries = true;
 
@@ -1107,6 +1141,7 @@ Transaction _transaction(
   String? subcategoryId,
   String? paymentSourceId,
   String? description,
+  String transactionDate = '2026-08-20',
 }) => Transaction(
   id: TransactionId(id),
   timing: const UnknownTransactionTime(UnknownTransactionTimeReason.unknown),
@@ -1116,7 +1151,7 @@ Transaction _transaction(
   ),
   direction: TransactionDirection.expense,
   sourceType: TransactionSourceType.manual,
-  transactionDate: '2026-08-20',
+  transactionDate: transactionDate,
   paymentSourceId: paymentSourceId == null
       ? null
       : PaymentSourceId(paymentSourceId),

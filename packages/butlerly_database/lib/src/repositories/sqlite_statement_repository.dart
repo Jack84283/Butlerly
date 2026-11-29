@@ -489,6 +489,22 @@ final class SqliteStatementRepository
   Future<void> linkRow(StatementRow row) async {
     try {
       await database.transaction((tx) async {
+        final occupied = await tx.query(
+          'statement_rows',
+          columns: ['id'],
+          where: 'transaction_id = ? AND status IN (?, ?)',
+          whereArgs: [
+            row.transactionId,
+            StatementRowStatus.saved.name,
+            StatementRowStatus.linked.name,
+          ],
+        );
+        if (occupied.isNotEmpty) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'link eligible statement transaction once',
+          );
+        }
         final count = await tx.update(
           'statement_rows',
           _row(row),

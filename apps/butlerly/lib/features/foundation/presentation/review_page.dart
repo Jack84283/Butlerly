@@ -89,7 +89,7 @@ class _ReviewPageState extends State<ReviewPage> {
         ? Future.value(const [])
         : _loadStatementExceptions();
     _uncategorized = _loadUncategorized();
-    _duplicateGroups = _loadDuplicateGroups();
+    _duplicateGroups = _statementExceptions.then((_) => _loadDuplicateGroups());
     transactionChanges.addListener(_handleTransactionChange);
   }
 
@@ -122,7 +122,9 @@ class _ReviewPageState extends State<ReviewPage> {
           ? Future.value(const [])
           : _loadStatementExceptions();
       _uncategorized = _loadUncategorized();
-      _duplicateGroups = _loadDuplicateGroups();
+      _duplicateGroups = _statementExceptions.then(
+        (_) => _loadDuplicateGroups(),
+      );
     });
   }
 
@@ -187,7 +189,9 @@ class _ReviewPageState extends State<ReviewPage> {
         ? Future.value(const <StatementReviewException>[])
         : _loadStatementExceptions();
     final uncategorized = _loadUncategorized();
-    final duplicateGroups = _loadDuplicateGroups();
+    final duplicateGroups = statementExceptions.then(
+      (_) => _loadDuplicateGroups(),
+    );
     setState(() {
       _items = items;
       _statementExceptions = statementExceptions;
