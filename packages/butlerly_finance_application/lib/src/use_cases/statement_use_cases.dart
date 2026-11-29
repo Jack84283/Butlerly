@@ -462,7 +462,7 @@ final class StatementServices {
       for (final id in canonicalCandidates) {
         final transaction = await transactions.findById(id);
         if (transaction != null &&
-            transaction.status == TransactionStatus.active) {
+            _isCompatibleStatementTarget(row, source, transaction)) {
           candidates[id.value] = TransactionDto.fromDomain(transaction);
         }
       }
@@ -485,6 +485,20 @@ final class StatementServices {
       );
     }),
   );
+
+  static bool _isCompatibleStatementTarget(
+    StatementRow row,
+    String? statementSource,
+    Transaction transaction,
+  ) {
+    final source = row.paymentSourceId ?? statementSource;
+    final targetSource = transaction.paymentSourceId?.value;
+    return transaction.status == TransactionStatus.active &&
+        transaction.direction == _canonicalDirection(row) &&
+        transaction.money.currency.value ==
+            row.currency?.trim().toUpperCase() &&
+        (source == null || targetSource == null || targetSource == source);
+  }
 
   Future<StatementMatchAssessment> _assessMatch(
     StatementRow row,
@@ -1111,8 +1125,13 @@ final class StatementServices {
   reviewExceptions() => _runExclusive(
     () => runApplication('list statement review exceptions', () async {
       final result = <StatementReviewException>[];
+      final groups = await duplicateGroups.list();
       final duplicateReferences = {
-        for (final group in await duplicateGroups.list())
+        for (final group in groups.where((group) => group.isUnresolved))
+          for (final reference in group.statementRows) reference.canonical,
+      };
+      final knownReferences = {
+        for (final group in groups)
           for (final reference in group.statementRows) reference.canonical,
       };
       for (final statement in await statements.listStatements()) {
@@ -1120,7 +1139,7 @@ final class StatementServices {
           final reference = '${row.statementId}:${row.id}';
           if (row.status == StatementRowStatus.unresolved &&
               row.reviewReason == 'statementDuplicateCandidate' &&
-              !duplicateReferences.contains(reference) &&
+              !knownReferences.contains(reference) &&
               statement.paymentSourceId != null &&
               row.amount != null &&
               row.currency != null &&
@@ -1466,6 +1485,22 @@ final class StatementServices {
       final alreadyLinked =
           persisted?.status == StatementRowStatus.linked &&
           persisted?.transactionId == transactionId;
+      if (!alreadyLinked) {
+        final target = await transactions.findById(
+          TransactionId(transactionId),
+        );
+        if (target == null ||
+            !_isCompatibleStatementTarget(
+              persisted ?? row,
+              statement.paymentSourceId,
+              target,
+            )) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'incompatible statement transaction',
+          );
+        }
+      }
       if (persisted?.status == StatementRowStatus.linked && !alreadyLinked) {
         throw const DomainValidationException(
           code: DomainErrorCode.invalidState,
@@ -1761,30 +1796,45 @@ final class StatementServices {
                 pendingStatementRows.isNotEmpty);
         if (!keep) continue;
       }
-      statementRowsById[value.canonical] = value;
+      final previous = statementRowsById[value.canonical];
+      statementRowsById[value.canonical] =
+          value.statementId == row.statementId && value.rowId == row.id
+          ? DuplicateCandidateStatementRow(
+              statementId: value.statementId,
+              rowId: value.rowId,
+              candidateTransactionIds: {
+                ...?previous?.candidateTransactionIds,
+                ...value.candidateTransactionIds,
+                ...?candidateTransactionIds?.map(TransactionId.new),
+              }.toList(),
+            )
+          : value;
     }
     final statementRows = statementRowsById.values.toList(growable: false);
     if (transactionIds.length < 2 && statementRows.isEmpty) {
       if (existing?.isUnresolved ?? false) await duplicateGroups.remove(id);
       return false;
     }
-    final membershipUnchanged =
+    final transactionMembershipUnchanged =
         existing != null &&
-        _sameTransactionIds(existing.transactionIds, transactionIds) &&
-        _sameStatementRows(existing.statementRows, statementRows);
+        _sameTransactionIds(existing.transactionIds, transactionIds);
     final decision = resolvedStatus != null && statementRows.isEmpty
         ? resolvedStatus
         : null;
+    final status =
+        decision ??
+        (transactionMembershipUnchanged
+            ? existing.status
+            : DuplicateCandidateGroupStatus.unresolved);
     final now = clock.now();
     await duplicateGroups.save(
       DuplicateCandidateGroup(
         id: id,
         transactionIds: transactionIds,
         duplicateKey: key,
-        status: membershipUnchanged
-            ? existing.status
-            : decision ?? DuplicateCandidateGroupStatus.unresolved,
-        selectedTransactionId: membershipUnchanged
+        status: status,
+        selectedTransactionId:
+            transactionMembershipUnchanged && decision == null
             ? existing.selectedTransactionId
             : null,
         statementRows: statementRows,
@@ -1792,7 +1842,7 @@ final class StatementServices {
         updatedAt: now,
       ),
     );
-    return true;
+    return status == DuplicateCandidateGroupStatus.unresolved;
   }
 
   Future<List<String>> _candidateTransactionIdsForRow(StatementRow row) async {
@@ -1860,19 +1910,6 @@ final class StatementServices {
     if (left.length != right.length) return false;
     final a = left.map((value) => value.value).toList()..sort();
     final b = right.map((value) => value.value).toList()..sort();
-    for (var index = 0; index < a.length; index++) {
-      if (a[index] != b[index]) return false;
-    }
-    return true;
-  }
-
-  static bool _sameStatementRows(
-    List<DuplicateCandidateStatementRow> left,
-    List<DuplicateCandidateStatementRow> right,
-  ) {
-    final a = left.map((value) => value.canonical).toList()..sort();
-    final b = right.map((value) => value.canonical).toList()..sort();
-    if (a.length != b.length) return false;
     for (var index = 0; index < a.length; index++) {
       if (a[index] != b[index]) return false;
     }

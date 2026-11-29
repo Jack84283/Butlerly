@@ -123,10 +123,12 @@ final class DuplicateCandidateStatementRow {
   const DuplicateCandidateStatementRow({
     required this.statementId,
     required this.rowId,
+    this.candidateTransactionIds = const [],
   });
 
   final String statementId;
   final String rowId;
+  final List<TransactionId> candidateTransactionIds;
 
   String get canonical => '$statementId:$rowId';
 

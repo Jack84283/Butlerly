@@ -167,7 +167,14 @@ final class SqliteDuplicateCandidateGroupRepository
     'selected_transaction_id': group.selectedTransactionId?.value,
     'statement_rows': jsonEncode([
       for (final row in group.statementRows)
-        {'statementId': row.statementId, 'rowId': row.rowId},
+        {
+          'statementId': row.statementId,
+          'rowId': row.rowId,
+          if (row.candidateTransactionIds.isNotEmpty)
+            'candidateTransactionIds': [
+              for (final id in row.candidateTransactionIds) id.value,
+            ],
+        },
     ]),
     'created_at': group.createdAt.toIso8601String(),
     'updated_at': group.updatedAt.toIso8601String(),
@@ -372,6 +379,14 @@ final class SqliteDuplicateCandidateGroupRepository
             return DuplicateCandidateStatementRow(
               statementId: statementId,
               rowId: rowId,
+              candidateTransactionIds:
+                  switch (entry['candidateTransactionIds']) {
+                    final List<Object?> ids => [
+                      for (final id in ids.whereType<String>())
+                        if (id.trim().isNotEmpty) TransactionId(id),
+                    ],
+                    _ => const [],
+                  },
             );
           })
           .whereType<DuplicateCandidateStatementRow>()

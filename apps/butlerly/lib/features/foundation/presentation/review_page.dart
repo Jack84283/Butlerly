@@ -1259,7 +1259,13 @@ class _StatementDuplicateGroupCardState
       for (final row in rows) {
         final result = await service.statementReviewCandidates(
           row,
-          widget.group.transactionIds,
+          {
+            ...widget.group.transactionIds,
+            for (final reference in widget.group.statementRows)
+              if (reference.statementId == row.statementId &&
+                  reference.rowId == row.id)
+                ...reference.candidateTransactionIds,
+          }.toList(),
         );
         if (result is! ApplicationSuccess<List<TransactionDto>>) {
           throw StateError('Statement candidates unavailable');
