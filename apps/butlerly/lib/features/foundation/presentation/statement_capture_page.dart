@@ -1623,12 +1623,50 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   String? _sourceId;
   late List<StatementRow> _rows;
   late List<PaymentSource> _sources;
+  Map<String, StatementMatchAssessment> _matches = const {};
+  StatementMatchStatus? _matchFilter;
+  var _matchRequest = 0;
+  var _matching = false;
+  var _matchFailed = false;
+
+  String _matchLabel(BuildContext context, StatementMatchStatus status) =>
+      context.l10n.text(switch (status) {
+        StatementMatchStatus.matched => 'statementMatchFound',
+        StatementMatchStatus.notMatched => 'statementMatchNotFound',
+        StatementMatchStatus.needsReview => 'statementNeedsReview',
+      });
+
+  Future<void> _refreshMatches() async {
+    final request = ++_matchRequest;
+    final source = _sourceId;
+    setState(() {
+      _matches = const {};
+      _matchFilter = null;
+      _matching = source != null;
+      _matchFailed = false;
+    });
+    if (source == null) return;
+    final result = await widget.service.assessMatches(_rows, source);
+    if (!mounted || request != _matchRequest) return;
+    setState(() {
+      _matching = false;
+      if (result case ApplicationSuccess<Map<String, StatementMatchAssessment>>(
+        :final value,
+      )) {
+        _matches = value;
+      } else {
+        _matchFailed = true;
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _sourceId = widget.statement.paymentSourceId;
     _rows = [...widget.rows];
     _sources = [...widget.sources];
+    unawaited(_refreshMatches());
   }
 
   Future<void> _createSource() async {
@@ -1728,6 +1766,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       setState(() {
         _sourceId = source.id.value;
       });
+      unawaited(_refreshMatches());
     } else {
       _message(context.l10n.text('sourceCreatedCouldNotBeLinked'));
     }
@@ -1999,6 +2038,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         value: final values,
       )) {
         setState(() => _rows = values);
+        unawaited(_refreshMatches());
       }
     }
   }
@@ -2204,6 +2244,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       value: final values,
     )) {
       setState(() => _rows = values);
+      unawaited(_refreshMatches());
     }
   }
 
@@ -2231,6 +2272,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       value: final values,
     )) {
       setState(() => _rows = values);
+      unawaited(_refreshMatches());
     }
   }
 
@@ -2489,6 +2531,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         value: final values,
       )) {
         setState(() => _rows = values);
+        unawaited(_refreshMatches());
       }
     }
   }
@@ -2498,6 +2541,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     if (status == StatementRowStatus.saved) {
       final strict = await widget.service.duplicates(row);
       if (!mounted) return;
+      if (strict is ApplicationFailure<DuplicateTransactionCheckResult>) {
+        _message(context.l10n.text('statementDuplicateCheckUnavailable'));
+        return;
+      }
       if (strict case ApplicationSuccess<DuplicateTransactionCheckResult>(
         value: final duplicate,
       ) when duplicate.requiresConfirmation) {
@@ -2544,86 +2591,92 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             ButlerlyDuplicateDecision.continueAnyway) {
           await widget.service.save(row, _sourceId!, allowCreateNew: true);
         }
-        return;
-      }
-      final matches = await widget.service.likelyMatches(row, _sourceId!);
-      if (!mounted) return;
-      if (matches case ApplicationSuccess<List<ReconciliationMatchCandidate>>(
-        value: final values,
-      ) when values.isNotEmpty) {
-        final finance = services.isRegistered<FinanceServices>()
-            ? services<FinanceServices>()
-            : null;
-        final languageCode = Localizations.localeOf(context).languageCode;
-        final masterData = finance == null
-            ? const TransactionMasterData()
-            : await TransactionMasterData.load(
-                finance,
-                languageCode: languageCode,
-              );
+      } else {
+        final matches = await widget.service.likelyMatches(row, _sourceId!);
         if (!mounted) return;
-        final paymentSourceNames = {
-          for (final source in _sources)
-            source.id.value: paymentSourceDisplayLabel(source),
-        };
-        final decision =
-            await showButlerlyBottomSheet<StatementReconciliationDecision>(
-              context: context,
-              builder: (_) => ButlerlySheet(
-                title: Text(context.l10n.text('statementReconciliationTitle')),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(context.l10n.text('statementReconciliationPrompt')),
-                    const SizedBox(height: ButlerlySpacing.compact),
-                    ButlerlyTransactionList(
-                      children: [
-                        for (final candidate in values)
-                          TransactionRow(
-                            transaction: candidate.transaction,
-                            masterData: masterData,
-                            paymentSourceNames: paymentSourceNames,
-                            showDate: true,
-                            supportingContent: Text(
-                              '${context.l10n.text('reconciliationScore', {'score': candidate.assessment.score.toStringAsFixed(2)})}\n${localizedReconciliationReasons(context, candidate.assessment.reasons)}${candidate.assessment.conflicts.isEmpty ? '' : '\n${localizedReconciliationConflicts(context, candidate.assessment.conflicts)}'}',
-                              style: context.transactionItemMetadata,
-                            ),
-                            onTap: () => Navigator.pop(
-                              context,
-                              LinkStatementReconciliation(
-                                candidate.transaction.id,
+        if (matches is ApplicationFailure<List<ReconciliationMatchCandidate>>) {
+          _message(context.l10n.text('statementDuplicateCheckUnavailable'));
+          return;
+        }
+        if (matches case ApplicationSuccess<List<ReconciliationMatchCandidate>>(
+          value: final values,
+        ) when values.isNotEmpty) {
+          final finance = services.isRegistered<FinanceServices>()
+              ? services<FinanceServices>()
+              : null;
+          final languageCode = Localizations.localeOf(context).languageCode;
+          final masterData = finance == null
+              ? const TransactionMasterData()
+              : await TransactionMasterData.load(
+                  finance,
+                  languageCode: languageCode,
+                );
+          if (!mounted) return;
+          final paymentSourceNames = {
+            for (final source in _sources)
+              source.id.value: paymentSourceDisplayLabel(source),
+          };
+          final decision =
+              await showButlerlyBottomSheet<StatementReconciliationDecision>(
+                context: context,
+                builder: (_) => ButlerlySheet(
+                  title: Text(
+                    context.l10n.text('statementReconciliationTitle'),
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(context.l10n.text('statementReconciliationPrompt')),
+                      const SizedBox(height: ButlerlySpacing.compact),
+                      ButlerlyTransactionList(
+                        children: [
+                          for (final candidate in values)
+                            TransactionRow(
+                              transaction: candidate.transaction,
+                              masterData: masterData,
+                              paymentSourceNames: paymentSourceNames,
+                              showDate: true,
+                              supportingContent: Text(
+                                '${context.l10n.text('reconciliationScore', {'score': candidate.assessment.score.toStringAsFixed(2)})}\n${localizedReconciliationReasons(context, candidate.assessment.reasons)}${candidate.assessment.conflicts.isEmpty ? '' : '\n${localizedReconciliationConflicts(context, candidate.assessment.conflicts)}'}',
+                                style: context.transactionItemMetadata,
+                              ),
+                              onTap: () => Navigator.pop(
+                                context,
+                                LinkStatementReconciliation(
+                                  candidate.transaction.id,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(
+                        context,
+                        const CreateStatementSeparately(),
+                      ),
+                      child: Text(context.l10n.text('createSeparately')),
+                    ),
+                    ButlerlyCancelButton(
+                      onPressed: () => Navigator.pop(
+                        context,
+                        const CancelStatementReconciliation(),
+                      ),
+                      child: Text(context.l10n.text('cancel')),
                     ),
                   ],
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(
-                      context,
-                      const CreateStatementSeparately(),
-                    ),
-                    child: Text(context.l10n.text('createSeparately')),
-                  ),
-                  ButlerlyCancelButton(
-                    onPressed: () => Navigator.pop(
-                      context,
-                      const CancelStatementReconciliation(),
-                    ),
-                    child: Text(context.l10n.text('cancel')),
-                  ),
-                ],
-              ),
-            );
-        if (decision is LinkStatementReconciliation) {
-          await widget.service.link(row, decision.transactionId);
-        } else if (decision is CreateStatementSeparately) {
+              );
+          if (decision is LinkStatementReconciliation) {
+            await widget.service.link(row, decision.transactionId);
+          } else if (decision is CreateStatementSeparately) {
+            await widget.service.save(row, _sourceId!, allowCreateNew: true);
+          }
+        } else {
           await widget.service.save(row, _sourceId!, allowCreateNew: true);
         }
-      } else {
-        await widget.service.save(row, _sourceId!, allowCreateNew: true);
       }
     } else {
       await widget.service.setDisposition(row, status);
@@ -2634,6 +2687,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       value: final values,
     )) {
       setState(() => _rows = values);
+      unawaited(_refreshMatches());
     }
   }
 
@@ -2643,6 +2697,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     if (!mounted) return;
     if (refreshed case ApplicationSuccess<List<StatementRow>>(:final value)) {
       setState(() => _rows = value);
+      unawaited(_refreshMatches());
     }
   }
 
@@ -2705,6 +2760,32 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             ),
           const SizedBox(height: ButlerlySpacing.compact),
           _ProgressSummary(rows: _rows),
+          if (_matching) const LinearProgressIndicator(),
+          if (_matchFailed)
+            TextButton(
+              onPressed: _refreshMatches,
+              child: Text(context.l10n.text('statementAssessmentFailed')),
+            ),
+          if (_matches.isNotEmpty)
+            Wrap(
+              spacing: ButlerlySpacing.compact,
+              children: [
+                ChoiceChip(
+                  label: Text(context.l10n.text('all')),
+                  selected: _matchFilter == null,
+                  onSelected: (_) => setState(() => _matchFilter = null),
+                ),
+                for (final status in StatementMatchStatus.values)
+                  ChoiceChip(
+                    label: Text(
+                      '${_matchLabel(context, status)} (${_matches.values.where((row) => row.status == status).length})',
+                    ),
+                    selected: _matchFilter == status,
+                    onSelected: (selected) =>
+                        setState(() => _matchFilter = selected ? status : null),
+                  ),
+              ],
+            ),
           const SizedBox(height: ButlerlySpacing.sectionSpacing),
           ButlerlyPaymentSourceSelector(
             value: _sourceId,
@@ -2723,6 +2804,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               }
               if (value == null) {
                 setState(() => _sourceId = null);
+                unawaited(_refreshMatches());
                 return;
               }
               final assigned = await widget.service.assignSource(
@@ -2732,6 +2814,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               if (!context.mounted) return;
               if (assigned is ApplicationSuccess<void>) {
                 setState(() => _sourceId = value);
+                unawaited(_refreshMatches());
               } else {
                 _message(context.l10n.text('sourceCreatedCouldNotBeLinked'));
               }
@@ -2772,7 +2855,11 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                 textAlign: TextAlign.center,
               ),
             ),
-          for (final row in _rows)
+          for (final row in _rows.where(
+            (row) =>
+                _matchFilter == null ||
+                _matches[row.id]?.status == _matchFilter,
+          ))
             Padding(
               padding: const EdgeInsets.only(bottom: ButlerlySpacing.cardGap),
               child: ButlerlyCard(
@@ -2802,9 +2889,30 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                               context.l10n.text('currencyNeedsReview'),
                           row.amount ?? context.l10n.text('amountNeedsReview'),
                           _statementDirectionLabel(context, row.direction),
-                          _statementRowStatusLabel(context, row.status),
+                          if (_matches[row.id] case final assessment?)
+                            _matchLabel(context, assessment.status)
+                          else
+                            _statementRowStatusLabel(context, row.status),
                         ].join(' · '),
                       ),
+                      if (_matches[row.id]?.reviewReason case final reason?)
+                        Text(context.l10n.text(reason)),
+                      if (_matches[row.id]?.transaction case final transaction?)
+                        ListTile(
+                          title: Text(
+                            transaction.description ??
+                                transaction.rawCounterparty ??
+                                context.l10n.text('statementMatchFound'),
+                          ),
+                          subtitle: Text(
+                            [
+                              ?transaction.transactionDate,
+                              transaction.currency,
+                              transaction.amount,
+                            ].join(' · '),
+                          ),
+                          onTap: () => _act(row, StatementRowStatus.saved),
+                        ),
                       if (row.status == StatementRowStatus.settled)
                         Align(
                           alignment: Alignment.centerRight,

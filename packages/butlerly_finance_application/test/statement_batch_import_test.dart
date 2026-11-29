@@ -43,6 +43,78 @@ void main() {
     },
   );
 
+  test(
+    'matching assessment distinguishes new and incomplete rows without writes',
+    () async {
+      final before = await transactions.listAll();
+      final result = await service.assessMatches([
+        _row('new', amount: '12'),
+        _row('invalid', amount: null),
+      ], 'source');
+      final rows =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(rows['row-new']?.status, StatementMatchStatus.notMatched);
+      expect(rows['row-invalid']?.status, StatementMatchStatus.needsReview);
+      expect(await transactions.listAll(), orderedEquals(before));
+    },
+  );
+
+  test(
+    'classifies a 19-item statement without changing existing purchases',
+    () async {
+      for (var index = 0; index < 5; index++) {
+        await transactions.save(
+          _transaction(
+            'purchase-$index',
+            amount: '${(index + 1) * 20}',
+            paymentSourceId: 'source',
+            description: 'Merchant matched-$index',
+          ),
+        );
+      }
+      for (final id in ['ambiguous-a', 'ambiguous-b']) {
+        await transactions.save(
+          _transaction(
+            id,
+            amount: '150',
+            paymentSourceId: 'source',
+            description: 'Merchant ambiguous',
+          ),
+        );
+      }
+      final before = await transactions.listAll();
+      final result = await service.assessMatches([
+        for (var index = 0; index < 5; index++)
+          _row('matched-$index', amount: '${(index + 1) * 20}'),
+        for (var index = 0; index < 12; index++)
+          _row('new-$index', amount: '${index + 200}'),
+        _row('ambiguous', amount: '150'),
+        _row('payment', amount: '100', kind: StatementRowKind.payment),
+      ], 'source');
+      final rows =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(
+        rows.values.where((row) => row.status == StatementMatchStatus.matched),
+        hasLength(5),
+      );
+      expect(
+        rows.values.where(
+          (row) => row.status == StatementMatchStatus.notMatched,
+        ),
+        hasLength(12),
+      );
+      expect(
+        rows.values.where(
+          (row) => row.status == StatementMatchStatus.needsReview,
+        ),
+        hasLength(2),
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+    },
+  );
+
   test('assessment counts every same-batch duplicate row once', () async {
     final result = await service.assessBatch(_statement(), [
       _row('same-a', amount: '12'),
@@ -905,10 +977,12 @@ StatementRow _row(
   String? categoryId,
   String? subcategoryId,
   String? reviewReason,
+  StatementRowKind kind = StatementRowKind.purchase,
 }) => StatementRow(
   id: 'row-$id',
   statementId: 'statement',
   position: 0,
+  kind: kind,
   originalText: 'Merchant $id',
   transactionDate: DateTime.utc(2026, 8, 20),
   description: 'Merchant $id',
@@ -930,6 +1004,8 @@ Transaction _transaction(
   required String amount,
   String? categoryId,
   String? subcategoryId,
+  String? paymentSourceId,
+  String? description,
 }) => Transaction(
   id: TransactionId(id),
   timing: const UnknownTransactionTime(UnknownTransactionTimeReason.unknown),
@@ -940,6 +1016,10 @@ Transaction _transaction(
   direction: TransactionDirection.expense,
   sourceType: TransactionSourceType.manual,
   transactionDate: '2026-08-20',
+  paymentSourceId: paymentSourceId == null
+      ? null
+      : PaymentSourceId(paymentSourceId),
+  description: description,
   categoryId: categoryId == null ? null : CategoryId(categoryId),
   subcategoryId: subcategoryId == null ? null : CategoryId(subcategoryId),
   provenance: [

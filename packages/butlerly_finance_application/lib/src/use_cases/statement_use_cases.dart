@@ -63,6 +63,14 @@ final class StatementImportAssessment {
   final int invalidCount;
 }
 
+enum StatementMatchStatus { matched, notMatched, needsReview }
+
+typedef StatementMatchAssessment = ({
+  StatementMatchStatus status,
+  TransactionDto? transaction,
+  String? reviewReason,
+});
+
 final class _PreparedStatementTransaction {
   const _PreparedStatementTransaction({required this.value, this.proposal});
 
@@ -375,6 +383,104 @@ final class StatementServices {
         field: 'statementPayment',
         message: message,
       );
+
+  Future<ApplicationResult<Map<String, StatementMatchAssessment>>>
+  assessMatches(List<StatementRow> rows, String paymentSourceId) =>
+      _runExclusive(
+        () => runApplication('assess statement matches', () async {
+          final openRows = rows
+              .where(
+                (row) =>
+                    row.status == StatementRowStatus.pending ||
+                    row.status == StatementRowStatus.unresolved,
+              )
+              .toList();
+          final repeatedRows = _sameBatchDuplicateRowIds(openRows);
+          final results = <String, StatementMatchAssessment>{};
+          for (final row in openRows) {
+            results[row.id] = await _assessMatch(
+              row,
+              paymentSourceId,
+              repeatedRows.contains(row.id),
+            );
+          }
+          final assignments = <String, int>{};
+          for (final result in results.values) {
+            final id = result.transaction?.id;
+            if (id != null) {
+              assignments.update(id, (count) => count + 1, ifAbsent: () => 1);
+            }
+          }
+          results.updateAll((_, result) {
+            if ((assignments[result.transaction?.id] ?? 0) > 1) {
+              return _needsMatchReview('statementDuplicateCandidate');
+            }
+            return result;
+          });
+          return Map.unmodifiable(results);
+        }),
+      );
+
+  Future<StatementMatchAssessment> _assessMatch(
+    StatementRow row,
+    String paymentSourceId,
+    bool repeated,
+  ) async {
+    if (_isPaymentRow(row)) {
+      return _needsMatchReview('statementSettlementNeedsReview');
+    }
+    if (row.amount == null ||
+        row.currency == null ||
+        row.transactionDate == null ||
+        _canonicalDirection(row) == null ||
+        (row.paymentSourceId != null &&
+            row.paymentSourceId != paymentSourceId)) {
+      return _needsMatchReview('statementInvalidRow');
+    }
+    if (repeated) return _needsMatchReview('statementDuplicateCandidate');
+    if (row.status == StatementRowStatus.unresolved &&
+        row.reviewReason != null &&
+        row.reviewReason != 'statementDuplicateCandidate') {
+      return _needsMatchReview(row.reviewReason!);
+    }
+    final matches = await likelyMatches(row, paymentSourceId);
+    final duplicateCheck = await duplicates(
+      row,
+      excludeTransactionId: _transactionIdForRow(row),
+    );
+    if (matches is! ApplicationSuccess<List<ReconciliationMatchCandidate>> ||
+        duplicateCheck
+            is! ApplicationSuccess<DuplicateTransactionCheckResult>) {
+      return _needsMatchReview('statementDuplicateCheckUnavailable');
+    }
+    final candidate = matches.value.length == 1 ? matches.value.single : null;
+    if (candidate != null &&
+        candidate.assessment.conflicts.isEmpty &&
+        duplicateCheck.value.candidates.every(
+          (duplicate) => duplicate.transaction.id == candidate.transaction.id,
+        )) {
+      return (
+        status: StatementMatchStatus.matched,
+        transaction: candidate.transaction,
+        reviewReason: null,
+      );
+    }
+    if (matches.value.isNotEmpty ||
+        duplicateCheck.value.candidates.isNotEmpty) {
+      return _needsMatchReview('statementDuplicateCandidate');
+    }
+    return (
+      status: StatementMatchStatus.notMatched,
+      transaction: null,
+      reviewReason: null,
+    );
+  }
+
+  static StatementMatchAssessment _needsMatchReview(String reason) => (
+    status: StatementMatchStatus.needsReview,
+    transaction: null,
+    reviewReason: reason,
+  );
 
   Future<ApplicationResult<StatementImportAssessment>> assessBatch(
     FinancialStatement statement,
@@ -1054,15 +1160,28 @@ final class StatementServices {
                 0,
                 10,
               ),
-              merchant: row.description,
+              merchant: row.description ?? row.originalText,
               paymentSourceId: paymentSourceId,
               direction: _directionForRow(row),
             ),
           );
       return switch (result) {
         ApplicationSuccess<List<ReconciliationMatchCandidate>>(:final value) =>
-          value,
-        ApplicationFailure<List<ReconciliationMatchCandidate>>() => const [],
+          List.unmodifiable(
+            value.where(
+              (candidate) =>
+                  candidate.transaction.paymentSourceId ==
+                      (row.paymentSourceId ?? paymentSourceId) &&
+                  candidate.transaction.currency == row.currency &&
+                  DecimalValue.parse(candidate.transaction.amount) ==
+                      DecimalValue.parse(row.amount!),
+            ),
+          ),
+        ApplicationFailure<List<ReconciliationMatchCandidate>>() =>
+          throw const RepositoryException(
+            RepositoryFailureCode.unavailable,
+            'cross-check statement row candidates',
+          ),
       };
     }),
   );
@@ -1232,6 +1351,12 @@ final class StatementServices {
     }
     if (!allowCreateNew) {
       final matches = await likelyMatches(row, paymentSourceId);
+      if (matches is ApplicationFailure<List<ReconciliationMatchCandidate>>) {
+        throw const RepositoryException(
+          RepositoryFailureCode.unavailable,
+          'verify statement row candidates before import',
+        );
+      }
       if (matches case ApplicationSuccess<List<ReconciliationMatchCandidate>>(
         value: final values,
       ) when values.isNotEmpty) {
