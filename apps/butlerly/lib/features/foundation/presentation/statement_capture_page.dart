@@ -2760,7 +2760,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             ),
           const SizedBox(height: ButlerlySpacing.compact),
           _ProgressSummary(rows: _rows),
-          if (_matching) const LinearProgressIndicator(),
+          if (_matching) Text(context.l10n.text('statementMatchingInProgress')),
           if (_matchFailed)
             TextButton(
               onPressed: _refreshMatches,
