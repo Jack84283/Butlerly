@@ -620,7 +620,7 @@ void main() {
       await statements.assignPaymentSource('progress-statement', 'source', now);
       expect(
         (await statements.findStatement('progress-statement'))?.status,
-        StatementStatus.partial,
+        StatementStatus.ready,
       );
       await statements.updateRow(
         StatementRow(
@@ -635,7 +635,7 @@ void main() {
       );
       expect(
         (await statements.findStatement('progress-statement'))?.status,
-        StatementStatus.completed,
+        StatementStatus.completedWithExclusions,
       );
       await database.connection.update(
         'financial_statements',

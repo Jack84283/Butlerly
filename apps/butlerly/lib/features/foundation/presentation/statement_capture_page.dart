@@ -1660,6 +1660,18 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     });
   }
 
+  Future<void> _refreshAssignedSource(String id) async {
+    final result = await widget.service.rows(widget.statement.id);
+    if (!mounted) return;
+    setState(() {
+      _sourceId = id;
+      if (result case ApplicationSuccess<List<StatementRow>>(:final value)) {
+        _rows = value;
+      }
+    });
+    await _refreshMatches();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1763,10 +1775,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     if (!mounted) return;
     setState(() => _sources.add(source));
     if (assigned is ApplicationSuccess<void>) {
-      setState(() {
-        _sourceId = source.id.value;
-      });
-      unawaited(_refreshMatches());
+      await _refreshAssignedSource(source.id.value);
     } else {
       _message(context.l10n.text('sourceCreatedCouldNotBeLinked'));
     }
@@ -2860,8 +2869,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               );
               if (!context.mounted) return;
               if (assigned is ApplicationSuccess<void>) {
-                setState(() => _sourceId = value);
-                unawaited(_refreshMatches());
+                await _refreshAssignedSource(value);
               } else {
                 _message(context.l10n.text('sourceCreatedCouldNotBeLinked'));
               }

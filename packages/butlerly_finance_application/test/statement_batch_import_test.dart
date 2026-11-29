@@ -202,6 +202,22 @@ void main() {
           (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
               .value;
       expect(assessment['row-near']?.status, StatementMatchStatus.needsReview);
+      final confirmed = await service.importBatch(
+        _statement(),
+        [_row('near', amount: '105')],
+        'source',
+        reviewedMatches: assessment,
+      );
+      expect(
+        (confirmed as ApplicationSuccess<StatementImportSummary>)
+            .value
+            .imported,
+        0,
+      );
+      expect(
+        (await groups.list()).single.transactionIds,
+        isNot(contains(TransactionId('nearby'))),
+      );
     },
   );
 

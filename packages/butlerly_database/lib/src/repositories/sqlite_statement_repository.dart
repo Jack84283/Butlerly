@@ -102,6 +102,13 @@ final class SqliteStatementRepository
   ) async {
     try {
       await database.transaction((tx) async {
+        final previous = await tx.query(
+          'financial_statements',
+          columns: ['payment_source_id'],
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        final oldSource = previous.firstOrNull?['payment_source_id'];
         final locked = await tx.rawQuery(
           'SELECT 1 FROM statement_rows r JOIN financial_statements s ON s.id = r.statement_id '
           'WHERE r.statement_id = ? AND r.status = ? AND s.payment_source_id != ? LIMIT 1',
@@ -127,6 +134,24 @@ final class SqliteStatementRepository
           throw const RepositoryException(
             RepositoryFailureCode.notFound,
             'assign statement payment source',
+          );
+        }
+        if (oldSource != null && oldSource != paymentSourceId) {
+          await tx.update(
+            'statement_rows',
+            {
+              'payment_source_id': paymentSourceId,
+              'updated_at': updatedAt.toUtc().toIso8601String(),
+            },
+            where:
+                'statement_id = ? AND payment_source_id = ? AND status IN (?, ?, ?)',
+            whereArgs: [
+              id,
+              oldSource,
+              StatementRowStatus.pending.name,
+              StatementRowStatus.unresolved.name,
+              StatementRowStatus.deferred.name,
+            ],
           );
         }
         await refreshStatementStatus(tx, id, updatedAt);
@@ -558,19 +583,19 @@ final class SqliteStatementRepository
         'settled',
       ].contains(row['status']),
     );
-    final hasTerminal = statementRows.any(
-      (row) => const [
-        'saved',
-        'linked',
-        'skipped',
-        'settled',
-      ].contains(row['status']),
+    final hasConfirmed = statementRows.any(
+      (row) => const ['saved', 'linked', 'settled'].contains(row['status']),
+    );
+    final hasExclusions = statementRows.any(
+      (row) => row['status'] == StatementRowStatus.skipped.name,
     );
     final status = parents.single['payment_source_id'] == null
         ? StatementStatus.needsSource
         : terminal
-        ? StatementStatus.completed
-        : hasTerminal
+        ? (hasExclusions
+              ? StatementStatus.completedWithExclusions
+              : StatementStatus.completed)
+        : hasConfirmed
         ? StatementStatus.partial
         : StatementStatus.ready;
     await tx.update(

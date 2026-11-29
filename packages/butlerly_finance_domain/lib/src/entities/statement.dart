@@ -1,6 +1,13 @@
 import '../errors/domain_error.dart';
 
-enum StatementStatus { needsSource, ready, partial, completed, archived }
+enum StatementStatus {
+  needsSource,
+  ready,
+  partial,
+  completed,
+  completedWithExclusions,
+  archived,
+}
 
 enum StatementRowStatus {
   pending,

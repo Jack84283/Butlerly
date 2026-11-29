@@ -1695,10 +1695,19 @@ final class StatementServices {
         .firstOrNull;
     final activeTransactionIds = await duplicateGroups
         .findActiveTransactionIdsForKey(key);
+    final canonicalCandidates = <TransactionId>[];
+    for (final id in candidateTransactionIds ?? const <String>[]) {
+      final transaction = await transactions.findById(TransactionId(id));
+      if (transaction != null &&
+          DuplicateTransactionKey.fromTransaction(transaction)?.canonical ==
+              key.canonical) {
+        canonicalCandidates.add(transaction.id);
+      }
+    }
     final transactionIds = <TransactionId>{
       ...?existing?.transactionIds,
       ...activeTransactionIds,
-      ...?candidateTransactionIds?.map(TransactionId.new),
+      ...canonicalCandidates,
     }.toList()..sort((left, right) => left.value.compareTo(right.value));
     final persistedStatementRows = existing?.statementRows ?? const [];
     final statementRowsById = <String, DuplicateCandidateStatementRow>{};
