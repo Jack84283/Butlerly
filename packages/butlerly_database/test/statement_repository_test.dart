@@ -186,21 +186,24 @@ void main() {
         createdAt: now,
         updatedAt: now,
       );
-      StatementRow completed(StatementRow row, Transaction transaction) =>
-          StatementRow(
-            id: row.id,
-            statementId: row.statementId,
-            position: row.position,
-            originalText: row.originalText,
-            transactionDate: row.transactionDate,
-            amount: row.amount,
-            currency: row.currency,
-            direction: row.direction,
-            status: StatementRowStatus.saved,
-            transactionId: transaction.id.value,
-            createdAt: row.createdAt,
-            updatedAt: now,
-          );
+      StatementRow completed(
+        StatementRow row,
+        Transaction transaction, {
+        StatementRowStatus status = StatementRowStatus.saved,
+      }) => StatementRow(
+        id: row.id,
+        statementId: row.statementId,
+        position: row.position,
+        originalText: row.originalText,
+        transactionDate: row.transactionDate,
+        amount: row.amount,
+        currency: row.currency,
+        direction: row.direction,
+        status: status,
+        transactionId: transaction.id.value,
+        createdAt: row.createdAt,
+        updatedAt: now,
+      );
 
       final first = pending('batch-row-a', 0);
       final second = pending('batch-row-b', 1);
@@ -224,6 +227,17 @@ void main() {
         throwsA(isA<RepositoryException>()),
       );
       expect(await transactions.findById(firstTransaction.id), isNull);
+      await expectLater(
+        statements.saveRowTransactions([
+          StatementRowTransaction(
+            row: completed(first, firstTransaction),
+            transaction: firstTransaction,
+          ),
+          StatementRowTransaction.link(row: completedSecond),
+        ]),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect(await transactions.findById(firstTransaction.id), isNull);
       expect(
         (await statements.listRows(
           'batch-statement',
@@ -235,6 +249,30 @@ void main() {
           'batch-statement',
         )).firstWhere((row) => row.id == second.id).status,
         StatementRowStatus.saved,
+      );
+      final third = pending('batch-row-c', 2);
+      await statements.saveRows([third]);
+      final existing = transactionFor('existing-tx', third);
+      await transactions.save(existing);
+      final before = await transactions.findById(existing.id);
+      await statements.saveRowTransactions([
+        StatementRowTransaction(
+          row: completed(first, firstTransaction),
+          transaction: firstTransaction,
+        ),
+        StatementRowTransaction.link(
+          row: completed(third, existing, status: StatementRowStatus.linked),
+        ),
+      ]);
+      final after = await transactions.findById(existing.id);
+      expect(after?.updatedAt, before?.updatedAt);
+      expect(after?.money, before?.money);
+      expect(await transactions.findById(firstTransaction.id), isNotNull);
+      expect(
+        (await statements.listRows(
+          'batch-statement',
+        )).firstWhere((row) => row.id == third.id).transactionId,
+        existing.id.value,
       );
     },
   );

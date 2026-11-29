@@ -1850,31 +1850,55 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               row.status == StatementRowStatus.unresolved,
         )
         .toList(growable: false);
-    final assessmentResult = await widget.service.assessBatch(
-      widget.statement,
+    final assessmentResult = await widget.service.assessMatches(
       candidates,
       sourceId,
     );
     if (!mounted) return;
-    if (assessmentResult is! ApplicationSuccess<StatementImportAssessment>) {
+    if (assessmentResult
+        is! ApplicationSuccess<Map<String, StatementMatchAssessment>>) {
       _message(context.l10n.text('statementAssessmentFailed'));
       return;
     }
     final assessment = assessmentResult.value;
+    int count(StatementMatchStatus status) =>
+        assessment.values.where((item) => item.status == status).length;
+    final links = count(StatementMatchStatus.matched);
+    final imports = count(StatementMatchStatus.notMatched);
+    final outstanding =
+        count(StatementMatchStatus.needsReview) +
+        _rows.where((row) => row.status == StatementRowStatus.deferred).length;
+    final excluded = _rows
+        .where((row) => row.status == StatementRowStatus.skipped)
+        .length;
+    final impact = <(String, String), DecimalValue>{};
+    for (final row in candidates) {
+      if (assessment[row.id]?.status != StatementMatchStatus.notMatched) {
+        continue;
+      }
+      final key = (row.currency!, row.direction!);
+      final amount = DecimalValue.parse(row.amount!);
+      impact.update(key, (total) => total.add(amount), ifAbsent: () => amount);
+    }
     final confirmed = await showButlerlyBottomSheet<bool>(
       context: context,
       builder: (context) => ButlerlySheet(
         title: Text(context.l10n.text('reviewStatementImport')),
         content: Text(
           [
-            '${context.l10n.text('candidateTransactions')}: ${assessment.candidateCount}',
-            if (assessment.aggregateAmount != null)
-              '${context.l10n.text('aggregateAmount')}: ${assessment.currency} ${assessment.aggregateAmount}',
-            '${context.l10n.text('statementNeedsReview')}: ${assessment.lowConfidenceCount}',
-            '${context.l10n.text('possibleDuplicates')}: ${assessment.possibleDuplicateCount}',
-            if (assessment.duplicateCheckUnavailableCount > 0)
-              '${context.l10n.text('possibleDuplicatesUnavailable')}: ${assessment.duplicateCheckUnavailableCount}',
-            '${context.l10n.text('unresolvedRows')}: ${assessment.invalidCount}',
+            context.l10n.text('statementConfirmLinks', {'count': '$links'}),
+            context.l10n.text('statementConfirmImports', {'count': '$imports'}),
+            context.l10n.text('statementConfirmOutstanding', {
+              'count': '$outstanding',
+            }),
+            context.l10n.text('statementConfirmExcluded', {
+              'count': '$excluded',
+            }),
+            for (final entry in impact.entries)
+              context.l10n.text('statementConfirmImpact', {
+                'direction': _statementDirectionLabel(context, entry.key.$2),
+                'amount': '${entry.key.$1} ${entry.value}',
+              }),
           ].join('\n'),
         ),
         actions: [
@@ -1884,7 +1908,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.text('importData')),
+            child: Text(context.l10n.text('statementConfirmEligible')),
           ),
         ],
       ),
@@ -1894,6 +1918,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       widget.statement,
       candidates,
       sourceId,
+      reviewedMatches: assessment,
     );
     if (!mounted) return;
     if (result case ApplicationSuccess<StatementImportSummary>(
@@ -1906,6 +1931,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
           title: Text(context.l10n.text('importSummary')),
           content: Text(
             '${summary.imported} ${context.l10n.text('statementSaved')} · '
+            '${summary.linked} ${context.l10n.text('statementMatchFound')} · '
             '${summary.needsReview} ${context.l10n.text('statementNeedsReview')} · '
             '${summary.possibleDuplicates} ${context.l10n.text('possibleDuplicates')} · '
             '${summary.failed} ${context.l10n.text('statementFailed')}',
@@ -1945,6 +1971,14 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       } else {
         context.pop();
       }
+    } else {
+      _message(context.l10n.text('statementAssessmentFailed'));
+      final refreshed = await widget.service.rows(widget.statement.id);
+      if (!mounted) return;
+      if (refreshed case ApplicationSuccess<List<StatementRow>>(:final value)) {
+        setState(() => _rows = value);
+      }
+      unawaited(_refreshMatches());
     }
   }
 
@@ -2769,6 +2803,19 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
           if (_matches.isNotEmpty)
             Wrap(
               spacing: ButlerlySpacing.compact,
+              runSpacing: ButlerlySpacing.compact,
+              children: [
+                for (final status in StatementMatchStatus.values)
+                  ButlerlyCard(
+                    child: Text(
+                      '${_matchLabel(context, status)}: ${_matches.values.where((row) => row.status == status).length}',
+                    ),
+                  ),
+              ],
+            ),
+          if (_matches.isNotEmpty)
+            Wrap(
+              spacing: ButlerlySpacing.compact,
               children: [
                 ChoiceChip(
                   label: Text(context.l10n.text('all')),
@@ -2935,7 +2982,15 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                             density: ButlerlyButtonBarDensity.compact,
                             spacing: ButlerlyButtonBarSpacing.none,
                             children: [
-                              if (row.status != StatementRowStatus.skipped)
+                              if (row.status == StatementRowStatus.deferred)
+                                ButlerlyCompactActionButton(
+                                  onPressed: () => _edit(row),
+                                  icon: Icons.history,
+                                  child: Text(
+                                    context.l10n.text('statementResumeReview'),
+                                  ),
+                                )
+                              else if (row.status != StatementRowStatus.skipped)
                                 ButlerlyCompactActionButton(
                                   onPressed: () => _edit(row),
                                   icon: Icons.edit_outlined,

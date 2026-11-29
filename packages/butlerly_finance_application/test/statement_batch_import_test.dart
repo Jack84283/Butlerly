@@ -84,14 +84,15 @@ void main() {
         );
       }
       final before = await transactions.listAll();
-      final result = await service.assessMatches([
+      final fixture = [
         for (var index = 0; index < 5; index++)
           _row('matched-$index', amount: '${(index + 1) * 20}'),
         for (var index = 0; index < 12; index++)
           _row('new-$index', amount: '${index + 200}'),
         _row('ambiguous', amount: '150'),
         _row('payment', amount: '100', kind: StatementRowKind.payment),
-      ], 'source');
+      ];
+      final result = await service.assessMatches(fixture, 'source');
       final rows =
           (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
               .value;
@@ -112,6 +113,60 @@ void main() {
         hasLength(2),
       );
       expect(await transactions.listAll(), orderedEquals(before));
+      final stale = Map<String, StatementMatchAssessment>.of(rows)
+        ..remove('row-matched-0');
+      final rejected = await service.importBatch(
+        _statement(),
+        fixture,
+        'source',
+        reviewedMatches: stale,
+      );
+      expect(rejected, isA<ApplicationFailure<StatementImportSummary>>());
+      expect(await transactions.listAll(), orderedEquals(before));
+      expect(await statements.listRows('statement'), isEmpty);
+      final confirmation = await service.importBatch(
+        _statement(),
+        fixture,
+        'source',
+        reviewedMatches: rows,
+      );
+      final summary =
+          (confirmation as ApplicationSuccess<StatementImportSummary>).value;
+      expect(summary.linked, 5);
+      expect(summary.imported, 12);
+      expect(summary.needsReview + summary.possibleDuplicates, 2);
+      final stored = await statements.listRows('statement');
+      expect(
+        stored.where((row) => row.status == StatementRowStatus.linked),
+        hasLength(5),
+      );
+      expect(
+        stored.where((row) => row.status == StatementRowStatus.unresolved),
+        hasLength(2),
+      );
+      final confirmedTransactions = await transactions.listAll();
+      expect(confirmedTransactions, hasLength(before.length + 12));
+      expect(confirmedTransactions, containsAll(before));
+      final retryAssessment = await service.assessMatches(stored, 'source');
+      final retry = await service.importBatch(
+        _statement(),
+        stored,
+        'source',
+        reviewedMatches:
+            (retryAssessment
+                    as ApplicationSuccess<
+                      Map<String, StatementMatchAssessment>
+                    >)
+                .value,
+      );
+      final retrySummary =
+          (retry as ApplicationSuccess<StatementImportSummary>).value;
+      expect(retrySummary.linked, 0);
+      expect(retrySummary.imported, 0);
+      expect(
+        await transactions.listAll(),
+        orderedEquals(confirmedTransactions),
+      );
     },
   );
 
@@ -126,6 +181,52 @@ void main() {
           .value
           .possibleDuplicateCount,
       2,
+    );
+  });
+
+  test(
+    'nearby amount stays in review instead of creating another purchase',
+    () async {
+      await transactions.save(
+        _transaction(
+          'nearby',
+          amount: '100',
+          paymentSourceId: 'source',
+          description: 'Merchant near',
+        ),
+      );
+      final result = await service.assessMatches([
+        _row('near', amount: '105'),
+      ], 'source');
+      final assessment =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessment['row-near']?.status, StatementMatchStatus.needsReview);
+    },
+  );
+
+  test('reassesses a previously unavailable duplicate check', () async {
+    final row = _row(
+      'recover',
+      status: StatementRowStatus.unresolved,
+      reviewReason: 'statementDuplicateCheckUnavailable',
+    );
+    final result = await service.assessMatches([row], 'source');
+    final assessment =
+        (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value;
+    expect(assessment[row.id]?.status, StatementMatchStatus.notMatched);
+    final confirmation = await service.importBatch(
+      _statement(),
+      [row],
+      'source',
+      reviewedMatches: assessment,
+    );
+    expect(
+      (confirmation as ApplicationSuccess<StatementImportSummary>)
+          .value
+          .imported,
+      1,
     );
   });
 
@@ -1186,7 +1287,11 @@ final class _Statements
   @override
   Future<void> saveRowTransactions(List<StatementRowTransaction> values) async {
     for (final value in values) {
-      await saveRowTransaction(value.row, value.transaction);
+      if (value.transaction case final transaction?) {
+        await saveRowTransaction(value.row, transaction);
+      } else {
+        await linkRow(value.row);
+      }
     }
   }
 

@@ -234,14 +234,15 @@ void main() {
     expect(status, findsOneWidget);
   });
 
-  testWidgets(
-    'statement review shows reconciliation and a distinct settlement action',
-    (tester) async {
-      tester.view.physicalSize = const Size(700, 1100);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      const text = '''
+  for (final viewport in [const Size(390, 1100), const Size(1200, 1100)]) {
+    testWidgets(
+      'statement review shows classification and settlement actions at ${viewport.width}',
+      (tester) async {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const text = '''
 Costco Anywhere Visa Card by Citi
 Account number ending in: 1234
 Billing period: 10/19/2026 - 11/18/2026
@@ -255,71 +256,98 @@ Payments and Credits
 Purchases
 11/04 11/05 EXAMPLE MARKET 14.82
 ''';
-      await tester.runAsync(
-        () => finance.savePaymentSource(
-          PaymentSource(
-            id: PaymentSourceId('sample-card'),
-            name: 'Example card',
-            type: PaymentSourceType.card,
-            lastFour: '1234',
-            issuer: 'Citi',
-            currency: 'USD',
+        await tester.runAsync(
+          () => finance.savePaymentSource(
+            PaymentSource(
+              id: PaymentSourceId('sample-card'),
+              name: 'Example card',
+              type: PaymentSourceType.card,
+              lastFour: '1234',
+              issuer: 'Citi',
+              currency: 'USD',
+            ),
           ),
-        ),
-      );
-      messenger.setMockMethodCallHandler(channel, (_) async => {'text': text});
-      await capture(tester, viewport: const Size(700, 1000));
-      await tester.tap(find.byType(ButlerlyCard).first);
-      for (
-        var i = 0;
-        i < 80 &&
-            find
-                .textContaining('Purchase subtotal matches New Charges')
-                .evaluate()
-                .isEmpty;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 15)),
         );
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Purchase subtotal matches New Charges'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Full statement coverage is unverified'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Extracted purchases'), findsOneWidget);
-      final action = find.widgetWithText(
-        ButlerlyCompactActionButton,
-        'Payment settlement',
-      );
-      await tester.ensureVisible(action);
-      await tester.tap(action);
-      for (
-        var i = 0;
-        i < 80 && find.text('Funding payment source').evaluate().isEmpty;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => {'text': text},
         );
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      await tester.pumpAndSettle();
-      expect(find.text('Funding payment source'), findsWidgets);
-      expect(
-        find.text(
-          'Confirm the billing period this payment covers (YYYY-MM-DD).',
-        ),
-        findsOneWidget,
-      );
-    },
-  );
+        await capture(tester, viewport: viewport);
+        await tester.tap(find.byType(ButlerlyCard).first);
+        for (
+          var i = 0;
+          i < 80 &&
+              find
+                  .textContaining('Purchase subtotal matches New Charges')
+                  .evaluate()
+                  .isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Purchase subtotal matches New Charges'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Full statement coverage is unverified'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Extracted purchases'), findsOneWidget);
+        final unmatchedFilter = find.widgetWithText(
+          ChoiceChip,
+          'Not Matched (1)',
+        );
+        for (
+          var attempt = 0;
+          attempt < 80 && unmatchedFilter.evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('Matched: 0'), findsOneWidget);
+        expect(find.text('Not Matched: 1'), findsOneWidget);
+        expect(find.text('Needs review: 1'), findsOneWidget);
+        await tester.ensureVisible(unmatchedFilter);
+        await tester.tap(unmatchedFilter);
+        await tester.pumpAndSettle();
+        expect(find.text('AUTOPAY'), findsNothing);
+        await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+        await tester.pumpAndSettle();
+        final action = find.widgetWithText(
+          ButlerlyCompactActionButton,
+          'Payment settlement',
+        );
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        for (
+          var i = 0;
+          i < 80 && find.text('Funding payment source').evaluate().isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Funding payment source'), findsWidgets);
+        expect(
+          find.text(
+            'Confirm the billing period this payment covers (YYYY-MM-DD).',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   test('statement file picker uses supported platform filters', () {
     final ios = statementFileTypeGroupForPlatform(TargetPlatform.iOS);

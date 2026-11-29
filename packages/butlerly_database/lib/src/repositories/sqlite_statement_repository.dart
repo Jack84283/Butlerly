@@ -385,48 +385,79 @@ final class SqliteStatementRepository
   }
 
   @override
-  Future<void> saveRowTransactions(List<StatementRowTransaction> values) =>
-      _mapped(
-        'save statement row transactions',
-        () => database.transaction((tx) async {
-          final statementIds = <String>{};
-          for (final value in values) {
-            await SqliteTransactionRepository.saveWithExecutor(
-              tx,
-              value.transaction,
+  Future<void> saveRowTransactions(
+    List<StatementRowTransaction> values,
+  ) => _mapped(
+    'save statement row transactions',
+    () => database.transaction((tx) async {
+      final statementIds = <String>{};
+      for (final value in values) {
+        if (value.transaction case final transaction?) {
+          await SqliteTransactionRepository.saveWithExecutor(tx, transaction);
+        } else if (value.row.status == StatementRowStatus.linked) {
+          final target = await tx.query(
+            'transactions',
+            columns: ['id'],
+            where: 'id = ? AND status = ?',
+            whereArgs: [value.row.transactionId, TransactionStatus.active.name],
+          );
+          final occupied = await tx.query(
+            'statement_rows',
+            columns: ['id'],
+            where: 'transaction_id = ? AND status IN (?, ?)',
+            whereArgs: [
+              value.row.transactionId,
+              StatementRowStatus.saved.name,
+              StatementRowStatus.linked.name,
+            ],
+          );
+          if (target.isEmpty || occupied.isNotEmpty) {
+            throw const RepositoryException(
+              RepositoryFailureCode.constraint,
+              'link eligible statement transaction once',
             );
-            final count = await tx.update(
-              'statement_rows',
-              _row(value.row),
-              where: 'id = ? AND status NOT IN (?, ?)',
-              whereArgs: [
-                value.row.id,
-                StatementRowStatus.saved.name,
-                StatementRowStatus.linked.name,
-              ],
-            );
-            if (count != 1) {
-              throw const RepositoryException(
-                RepositoryFailureCode.constraint,
-                'complete statement row once',
-              );
-            }
-            statementIds.add(value.row.statementId);
           }
-          for (final statementId in statementIds) {
-            final latest = values
-                .where((value) => value.row.statementId == statementId)
-                .map((value) => value.row.updatedAt)
-                .fold<DateTime?>(null, (current, value) {
-                  if (current == null || value.isAfter(current)) return value;
-                  return current;
-                });
-            if (latest != null) {
-              await refreshStatementStatus(tx, statementId, latest);
-            }
+          if (value.evidenceLink case final link?) {
+            await tx.insert('attachment_links', {
+              'id': link.id.value,
+              'transaction_id': link.transactionId.value,
+              'evidence_id': link.evidenceId.value,
+              'created_at': link.createdAt.toIso8601String(),
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
-        }),
-      );
+        }
+        final count = await tx.update(
+          'statement_rows',
+          _row(value.row),
+          where: 'id = ? AND status NOT IN (?, ?)',
+          whereArgs: [
+            value.row.id,
+            StatementRowStatus.saved.name,
+            StatementRowStatus.linked.name,
+          ],
+        );
+        if (count != 1) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'complete statement row once',
+          );
+        }
+        statementIds.add(value.row.statementId);
+      }
+      for (final statementId in statementIds) {
+        final latest = values
+            .where((value) => value.row.statementId == statementId)
+            .map((value) => value.row.updatedAt)
+            .fold<DateTime?>(null, (current, value) {
+              if (current == null || value.isAfter(current)) return value;
+              return current;
+            });
+        if (latest != null) {
+          await refreshStatementStatus(tx, statementId, latest);
+        }
+      }
+    }),
+  );
 
   @override
   Future<void> saveRowTransaction(StatementRow row, Transaction transaction) =>

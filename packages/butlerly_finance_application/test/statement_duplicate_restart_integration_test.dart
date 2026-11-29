@@ -11,7 +11,7 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   test(
-    'statement duplicate review survives restart and explicit linking',
+    'deferred statement duplicate can resume after restart and link explicitly',
     () async {
       final directory = await Directory.systemTemp.createTemp(
         'butlerly-statement-duplicate-',
@@ -63,6 +63,14 @@ void main() {
         final imported = await services.importBatch(statement, [row], 'source');
         expect(imported, isA<ApplicationSuccess<StatementImportSummary>>());
         expect((await groups.list()).single.statementRows.single.rowId, row.id);
+        final unresolved = (await statements.listRows(statement.id)).single;
+        expect(
+          await services.setDisposition(
+            unresolved,
+            StatementRowStatus.deferred,
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
         await database.close();
 
         database = ButlerlyDatabase(
@@ -85,16 +93,33 @@ void main() {
           duplicateGroups: restartedGroups,
           duplicateChecker: DuplicateTransactionChecker(restartedTransactions),
         );
-        final visible = await ListDuplicateCandidateGroups(restartedGroups)();
-        expect(
-          (visible as ApplicationSuccess<List<DuplicateCandidateGroup>>).value,
-          hasLength(1),
-        );
-
         final restoredRow = (await restartedStatements.listRows(
           statement.id,
         )).single;
-        await restartedServices.link(restoredRow, 'existing');
+        expect(restoredRow.status, StatementRowStatus.deferred);
+        expect(restoredRow.originalText, row.originalText);
+        final exceptions = await restartedServices.reviewExceptions();
+        expect(
+          (exceptions as ApplicationSuccess<List<StatementReviewException>>)
+              .value
+              .single
+              .rowId,
+          row.id,
+        );
+        expect(
+          await restartedServices.setDisposition(
+            restoredRow,
+            StatementRowStatus.unresolved,
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+        final reopened = (await restartedStatements.listRows(
+          statement.id,
+        )).single;
+        expect(
+          await restartedServices.link(reopened, 'existing'),
+          isA<ApplicationSuccess<void>>(),
+        );
         expect(
           (await restartedStatements.listRows(statement.id)).single.status,
           StatementRowStatus.linked,

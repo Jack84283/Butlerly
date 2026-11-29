@@ -6210,7 +6210,11 @@ final class MemoryStatements
   @override
   Future<void> saveRowTransactions(List<StatementRowTransaction> values) async {
     for (final value in values) {
-      await saveRowTransaction(value.row, value.transaction);
+      if (value.transaction case final transaction?) {
+        await saveRowTransaction(value.row, transaction);
+      } else {
+        await linkRow(value.row);
+      }
     }
   }
 
