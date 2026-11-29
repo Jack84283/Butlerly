@@ -1797,18 +1797,16 @@ final class StatementServices {
         if (!keep) continue;
       }
       final previous = statementRowsById[value.canonical];
-      statementRowsById[value.canonical] =
-          value.statementId == row.statementId && value.rowId == row.id
-          ? DuplicateCandidateStatementRow(
-              statementId: value.statementId,
-              rowId: value.rowId,
-              candidateTransactionIds: {
-                ...?previous?.candidateTransactionIds,
-                ...value.candidateTransactionIds,
-                ...?candidateTransactionIds?.map(TransactionId.new),
-              }.toList(),
-            )
-          : value;
+      statementRowsById[value.canonical] = DuplicateCandidateStatementRow(
+        statementId: value.statementId,
+        rowId: value.rowId,
+        candidateTransactionIds: {
+          ...?previous?.candidateTransactionIds,
+          ...value.candidateTransactionIds,
+          if (value.statementId == row.statementId && value.rowId == row.id)
+            ...?candidateTransactionIds?.map(TransactionId.new),
+        }.toList(),
+      );
     }
     final statementRows = statementRowsById.values.toList(growable: false);
     if (transactionIds.length < 2 && statementRows.isEmpty) {
