@@ -117,8 +117,9 @@ final class StatementServices {
 
   Future<List<PaymentSettlement>> _matchingSettlements(
     StatementRow row,
-    String receivingCardId,
-  ) async {
+    String receivingCardId, {
+    bool includeOccupied = false,
+  }) async {
     final date = row.effectiveDate;
     if (date == null ||
         row.amount == null ||
@@ -139,18 +140,33 @@ final class StatementServices {
     final expectedFunding = source?.type == PaymentSourceType.card
         ? null
         : source?.id;
-    final occupied = (await statements.listRows(row.statementId))
-        .where(
-          (value) =>
-              value.id != row.id && value.status == StatementRowStatus.settled,
-        )
-        .map((value) => value.sourceReferenceId)
-        .toSet();
+    final occupiedBySource = <String, Set<String>>{};
+    for (final value in await statements.listStatements(
+      includeArchived: true,
+    )) {
+      final paymentSourceId = value.paymentSourceId;
+      if (paymentSourceId == null) continue;
+      final references = (await statements.listRows(value.id))
+          .where(
+            (candidate) =>
+                candidate.id != row.id &&
+                candidate.status == StatementRowStatus.settled &&
+                candidate.sourceReferenceId != null,
+          )
+          .map((candidate) => candidate.sourceReferenceId!);
+      occupiedBySource
+          .putIfAbsent(paymentSourceId, () => <String>{})
+          .addAll(references);
+    }
     final financialDate = DateTime.utc(date.year, date.month, date.day);
     return (await paymentSettlements!.listAll())
         .where(
           (value) =>
-              !occupied.contains('payment-settlement:${value.id.value}') &&
+              (includeOccupied ||
+                  !(occupiedBySource[sourceId]?.contains(
+                        'payment-settlement:${value.id.value}',
+                      ) ??
+                      false)) &&
               value.paymentSourceId.value == receivingCardId &&
               value.payment.amount.abs() == money.amount.abs() &&
               value.payment.currency == money.currency &&
@@ -223,13 +239,22 @@ final class StatementServices {
       final generatedId =
           'statement-payment-${row.id}-${row.updatedAt.microsecondsSinceEpoch}';
       final matches = await _matchingSettlements(row, receivingCardId);
+      final potentialMatches = matches.isEmpty
+          ? await _matchingSettlements(
+              row,
+              receivingCardId,
+              includeOccupied: true,
+            )
+          : matches;
       final existing = matches
           .where(
             (value) => value.id.value == (existingSettlementId ?? generatedId),
           )
           .firstOrNull;
       if ((existingSettlementId != null && existing == null) ||
-          (existing == null && matches.isNotEmpty && !confirmDistinctPayment)) {
+          (existing == null &&
+              potentialMatches.isNotEmpty &&
+              !confirmDistinctPayment)) {
         _invalidSettlement(
           'Confirm the matching settlement before creating a new one.',
         );

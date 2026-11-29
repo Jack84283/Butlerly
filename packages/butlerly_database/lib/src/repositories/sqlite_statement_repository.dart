@@ -182,8 +182,11 @@ final class SqliteStatementRepository
          WHERE fs.id = ?
            AND NOT EXISTS (
              SELECT 1 FROM statement_rows occupied
-             WHERE occupied.statement_id = fs.id AND occupied.status = 'settled'
+             JOIN financial_statements occupied_statement
+               ON occupied_statement.id = occupied.statement_id
+             WHERE occupied.status = 'settled'
                AND occupied.source_reference_id = ? AND occupied.id != ?
+               AND occupied_statement.payment_source_id = fs.payment_source_id
            )''',
       [settlementId, row.statementId, row.sourceReferenceId, row.id],
     );

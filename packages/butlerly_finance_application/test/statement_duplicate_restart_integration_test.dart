@@ -285,6 +285,8 @@ void main() {
         DateTime date, {
         StatementRowKind kind = StatementRowKind.payment,
         DateTime? transactionDate,
+        StatementRowStatus status = StatementRowStatus.unresolved,
+        String? sourceReferenceId,
       }) => StatementRow(
         id: '${statement.id}-payment',
         statementId: statement.id,
@@ -296,7 +298,8 @@ void main() {
         currency: 'USD',
         direction: 'transfer',
         kind: kind,
-        status: StatementRowStatus.unresolved,
+        status: status,
+        sourceReferenceId: sourceReferenceId,
         createdAt: now,
         updatedAt: now,
       );
@@ -526,6 +529,81 @@ void main() {
         }
         final paymentRepository = SqlitePaymentSettlementRepository(database);
         final paymentService = service(database);
+        final duplicateCardStatement = record(
+          'duplicate-card-statement',
+          'card',
+        );
+        final duplicateCardRow = payment(
+          duplicateCardStatement,
+          DateTime(2026, 11, 15),
+        );
+        final duplicateBankStatement = record(
+          'duplicate-bank-statement',
+          'bank',
+        );
+        final duplicateBankRow = payment(
+          duplicateBankStatement,
+          DateTime(2026, 11, 17),
+        );
+        for (final statement in [
+          duplicateCardStatement,
+          duplicateBankStatement,
+        ]) {
+          await SqliteEvidenceRepository(database).save(
+            EvidenceItem(
+              id: EvidenceId(statement.evidenceId),
+              type: EvidenceType.document,
+              originalName: 'synthetic.pdf',
+              mediaType: 'application/pdf',
+              provenance: Provenance(
+                id: ProvenanceId('${statement.id}-provenance'),
+                sourceType: ProvenanceSourceType.scan,
+                capturedAt: now,
+                originalRepresentation: 'Synthetic evidence',
+              ),
+              createdAt: now,
+            ),
+          );
+        }
+        await statements.saveStatementWithRows(duplicateCardStatement, [
+          duplicateCardRow,
+        ]);
+        await statements.saveStatementWithRows(duplicateBankStatement, [
+          duplicateBankRow,
+        ]);
+        for (final (statement, row) in [
+          (duplicateCardStatement, duplicateCardRow),
+          (duplicateBankStatement, duplicateBankRow),
+        ]) {
+          final matches = await paymentService.matchingSettlements(row, 'card');
+          expect(
+            (matches as ApplicationSuccess<List<PaymentSettlementDto>>).value,
+            isEmpty,
+            reason: 'A linked settlement is already occupied for this side.',
+          );
+          expect(
+            await paymentService.settlePayment(
+              statementId: statement.id,
+              rowId: row.id,
+              statementSourceId: statement.paymentSourceId!,
+              receivingCardId: 'card',
+              fundingSourceId: 'bank',
+              existingSettlementId: existing.id,
+            ),
+            isA<ApplicationFailure<void>>(),
+          );
+          await expectLater(
+            statements.updateRow(
+              payment(
+                statement,
+                row.postingDate!,
+                status: StatementRowStatus.settled,
+                sourceReferenceId: 'payment-settlement:${existing.id}',
+              ),
+            ),
+            throwsA(isA<RepositoryException>()),
+          );
+        }
         expect(
           await paymentService.settlePayment(
             statementId: distinctStatement.id,
