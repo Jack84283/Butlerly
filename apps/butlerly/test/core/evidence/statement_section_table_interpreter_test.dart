@@ -36,8 +36,12 @@ void main() {
     add('PAYMENTS AND CREDITS', .20, .28, width: .34);
     add('AMOUNT', .59, .28, width: .08);
     add('08/22', .08, .31, width: .08);
-    add('CARD AUTOPAY PYMT', .20, .31, width: .32);
-    add(r'- $245.67', .59, .31, width: .09);
+    add('CARD PYMT', .20, .31, width: .32);
+    add(r'$245.67', .59, .31, width: .09);
+
+    add('08/23', .08, .33, width: .08);
+    add('PROMOTIONAL CREDIT', .20, .33, width: .32);
+    add(r'-$10.00', .59, .33, width: .09);
 
     add('TEST CUSTOMER #2468: PURCHASES', .08, .35, width: .45);
     add('TRANS. DATE', .08, .38);
@@ -59,6 +63,7 @@ void main() {
     purchase('08/19', 'MUSIC SUBSCRIPTION', r'$6.75', .58);
     purchase('08/26', 'SCHOOL BOOKS EDUCATION', r'$42.16', .61);
     purchase('08/27', 'BOOK PUBLISHER', r'$19.95', .64);
+    purchase('08/28', 'EXAMPLE STORE RETURN', r'-$35.00', .67);
 
     add('PREVIOUS BALANCE', .70, .24, width: .19);
     add(r'$78.22', .91, .24, width: .07);
@@ -87,10 +92,59 @@ void main() {
     expect(result.institution, 'Discover');
     expect(result.maskedAccountIdentifier, '••••2468');
     expect(result.context.profile?.id, 'sectioned-card-transaction-tables');
-    expect(result.rows, hasLength(9));
+    expect(result.rows, hasLength(11));
+    expect(result.reconciliation!.purchaseCount, 8);
+    expect(result.reconciliation!.purchases.toString(), '595.29');
+    expect(result.reconciliation!.paymentCount, 1);
+    add('Cardholder Summary', .08, .15, width: .32);
+    add(r'New Charges $595.29', .08, .17, width: .32);
+    final withoutAmbiguousCredit = lines
+        .where((cell) => cell.top != .33 || cell.left >= .70)
+        .toList();
+    final matched = LocalStatementExtractor.fromObservations(
+      withoutAmbiguousCredit.map((cell) => cell.text).join('\n'),
+      withoutAmbiguousCredit,
+    );
+    expect(
+      matched.reconciliation!.status,
+      StatementReconciliationStatus.matched,
+    );
+    add('CR', .68, .42, width: .02);
+    final withDetachedCredit = LocalStatementExtractor.fromObservations(
+      lines.map((cell) => cell.text).join('\n'),
+      lines,
+    );
+    final credit = withDetachedCredit.rows.singleWhere(
+      (row) => row.description == 'YMCA LOCAL FITNESS',
+    );
+    expect(credit.amount, '27.50');
+    expect(credit.direction, isNull);
+    expect(credit.isUnresolved, isTrue);
+    purchase('08/26', 'RETURNED PAYMENT FEE', r'$25.00', .755);
+    purchase('08/27', 'PURCHASE INTEREST', r'$2.72', .78);
+    final withCharges = LocalStatementExtractor.fromObservations(
+      lines.map((cell) => cell.text).join('\n'),
+      lines,
+    );
+    expect(withCharges.rows, hasLength(13));
+    expect(withCharges.rows.skip(11).map((row) => row.kind.name), [
+      'fee',
+      'interest',
+    ]);
+    expect(withCharges.reconciliation!.fees.toString(), '25');
+    expect(withCharges.reconciliation!.interest.toString(), '2.72');
+    expect(
+      result.rows.singleWhere((row) => row.direction == 'refund').description,
+      'EXAMPLE STORE RETURN',
+    );
+    final promotional = result.rows.singleWhere(
+      (value) => value.description == 'PROMOTIONAL CREDIT',
+    );
+    expect(promotional.direction, isNull);
+    expect(promotional.isUnresolved, isTrue);
 
     final payment = result.rows.singleWhere(
-      (value) => value.description!.contains('AUTOPAY'),
+      (value) => value.description == 'CARD PYMT',
     );
     expect(payment.date, DateTime(2026, 8, 22));
     expect(payment.amount, '245.67');
@@ -120,7 +174,7 @@ void main() {
       ),
       isTrue,
     );
-    expect(result.rows.every((row) => !row.isUnresolved), isTrue);
+    expect(result.rows.where((row) => row.isUnresolved), [promotional]);
     expect(
       result.rows.any(
         (row) =>
@@ -220,15 +274,53 @@ void main() {
         height: .015,
       ),
     ];
-    final result = LocalStatementExtractor.fromObservations(
-      input.map((value) => value.text).join('\n'),
-      input,
-    );
+    final text =
+        '2026 totals year-to-date\n${input.map((value) => value.text).join('\n')}';
+    final result = LocalStatementExtractor.fromObservations(text, input);
     expect(result.rows, hasLength(2));
     expect(
       result.rows.every((value) => value.date == null && value.isUnresolved),
       isTrue,
     );
+    expect(result.context.statementYear, 2026);
+    final confirmed = LocalStatementExtractor.fromObservations(
+      text,
+      input,
+      confirmedYear: 2026,
+      confirmedCurrency: 'USD',
+    );
+    expect(confirmed.rows.map((row) => row.date), [
+      DateTime(2026, 8, 22),
+      DateTime(2026, 8, 23),
+    ]);
+    expect(confirmed.rows.every((row) => !row.isUnresolved), isTrue);
+    for (final (marker, direction) in [
+      ('CR', 'transfer'),
+      ('DR', null),
+      ('DEBIT', null),
+    ]) {
+      final marked = LocalStatementExtractor.fromObservations(
+        text,
+        [
+          for (final cell in input)
+            if (cell.text == r'-$245.67')
+              OcrObservation(
+                text: '245.67 $marker',
+                confidence: cell.confidence,
+                left: cell.left,
+                top: cell.top,
+                width: cell.width,
+                height: cell.height,
+              )
+            else
+              cell,
+        ],
+        confirmedYear: 2026,
+        confirmedCurrency: 'USD',
+      );
+      expect(marked.rows.first.direction, direction, reason: marker);
+      expect(marked.rows.first.isUnresolved, direction == null);
+    }
   });
 
   test('ordinary one-column statement parser remains unchanged', () {
@@ -347,7 +439,7 @@ void main() {
     expect(result.rows.single.isUnresolved, isTrue);
   });
 
-  test('multi-page documents do not enter the one-page specialized path', () {
+  test('single-date sections continue onto pages without repeated headers', () {
     const observations = [
       OcrObservation(
         text: 'Transactions',
@@ -395,10 +487,37 @@ void main() {
         pageIndex: 0,
       ),
       OcrObservation(
+        text: r'UNREADABLE DATE SHOP $14.00',
+        confidence: .9,
+        left: .08,
+        top: .35,
+        width: .5,
+        height: .012,
+        pageIndex: 1,
+      ),
+      OcrObservation(
         text: '08/13 MARKET 15.00',
         confidence: .9,
         left: .08,
         top: .40,
+        width: .5,
+        height: .012,
+        pageIndex: 1,
+      ),
+      OcrObservation(
+        text: '08/14 UNPRICED STORE',
+        confidence: .9,
+        left: .08,
+        top: .45,
+        width: .5,
+        height: .012,
+        pageIndex: 1,
+      ),
+      OcrObservation(
+        text: r'OTHER STORE $16.00',
+        confidence: .9,
+        left: .08,
+        top: .466,
         width: .5,
         height: .012,
         pageIndex: 1,
@@ -409,9 +528,39 @@ void main() {
       'PAYMENTS AND CREDITS\nPURCHASES',
       observations,
     );
+    expect(result.context.profile?.id, 'sectioned-card-transaction-tables');
+    expect(result.rows.map((row) => row.description), [
+      'SHOP',
+      'UNREADABLE DATE SHOP',
+      'MARKET',
+      'UNPRICED STORE',
+      'OTHER STORE',
+    ]);
+    expect(result.rows.map((row) => row.amount), [
+      '12.00',
+      '14.00',
+      '15.00',
+      null,
+      '16.00',
+    ]);
+    expect(result.rows.map((row) => row.direction), [
+      'expense',
+      'expense',
+      'expense',
+      null,
+      'expense',
+    ]);
     expect(
-      result.context.profile?.id,
-      isNot('sectioned-card-transaction-tables'),
+      result.rows[1].unresolvedReason,
+      StatementUnresolvedReason.unresolvedDate,
+    );
+    expect(
+      result.rows[3].unresolvedReason,
+      StatementUnresolvedReason.unresolvedAmount,
+    );
+    expect(
+      result.rows[4].unresolvedReason,
+      StatementUnresolvedReason.unresolvedDate,
     );
   });
 }

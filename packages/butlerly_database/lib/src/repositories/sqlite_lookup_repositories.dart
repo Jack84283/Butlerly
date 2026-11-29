@@ -8,19 +8,39 @@ final class SqlitePaymentSourceRepository implements PaymentSourceRepository {
   final ButlerlyDatabase database;
 
   @override
-  Future<void> save(PaymentSource value) =>
-      _write(database.connection, 'payment_sources', {
-        'id': value.id.value,
-        'name': value.name,
-        'type': value.type.name,
-        'status': value.status.name,
-        'display_identity': value.displayIdentity,
-        'last_four': value.lastFour,
-        'issuer': value.issuer,
-        'network': value.network,
-        'currency': value.currency,
-        'note': value.note,
-      });
+  Future<void> save(PaymentSource value) => database.transaction((tx) async {
+    final current = await _find(tx, 'payment_sources', value.id.value);
+    if (current != null && current['type'] != value.type.name) {
+      final links = await tx.rawQuery(
+        """SELECT 1 FROM financial_statements s
+            JOIN statement_rows r ON r.statement_id = s.id
+            WHERE s.payment_source_id = ? AND r.status = 'settled'
+            UNION ALL
+            SELECT 1 FROM payment_settlements
+            WHERE payment_source_id = ? AND ? != 'card'
+            LIMIT 1""",
+        [value.id.value, value.id.value, value.type.name],
+      );
+      if (links.isNotEmpty) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'change the type of a payment source with settlement dependencies',
+        );
+      }
+    }
+    await _write(tx, 'payment_sources', {
+      'id': value.id.value,
+      'name': value.name,
+      'type': value.type.name,
+      'status': value.status.name,
+      'display_identity': value.displayIdentity,
+      'last_four': value.lastFour,
+      'issuer': value.issuer,
+      'network': value.network,
+      'currency': value.currency,
+      'note': value.note,
+    });
+  });
 
   @override
   Future<PaymentSource?> findById(PaymentSourceId id) async {

@@ -661,6 +661,11 @@ final class LocalBackupManager {
           }
         }
 
+        await SqliteStatementRepository.reconcileSettlementLinks(
+          tx,
+          DateTime.now().toUtc(),
+        );
+
         // Older format-v2 packages may contain generated workflow rows. Purge
         // again after restore_context is gone so trigger preservation cannot
         // keep generated rows, while durable decisions remain intact.
@@ -2125,7 +2130,10 @@ final class LocalBackupManager {
         'transaction_id': 'transactions',
         'exchange_rate_id': 'exchange_rates',
       },
-      'payment_settlements': {'payment_source_id': 'payment_sources'},
+      'payment_settlements': {
+        'payment_source_id': 'payment_sources',
+        'funding_payment_source_id': 'payment_sources',
+      },
       'reconciliation_candidates': {
         'receipt_transaction_id': 'transactions',
         'payment_transaction_id': 'transactions',

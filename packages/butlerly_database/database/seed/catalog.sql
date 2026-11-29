@@ -1129,3 +1129,8 @@ WHERE category_id = 'category.entertainment' AND locale = 'zh-Hans' AND label = 
 UPDATE category_translations SET label = 'Ocio y entretenimiento'
 WHERE category_id = 'category.entertainment' AND locale = 'es' AND label = 'Entretenimiento'
   AND EXISTS (SELECT 1 FROM categories WHERE id = 'category.entertainment' AND origin = 'system');
+
+-- Broad merchant identities and statement descriptor aliases.
+INSERT OR IGNORE INTO merchants (id,name,normalized_name,default_category_id,default_subcategory_id,is_built_in,status) VALUES ('merchant.7_eleven','7-Eleven','7 eleven','category.uncategorized',NULL,1,'active');
+INSERT OR IGNORE INTO merchants (id,name,normalized_name,default_category_id,default_subcategory_id,is_built_in,status) VALUES ('merchant.apple','Apple','apple','category.uncategorized',NULL,1,'active');
+INSERT OR IGNORE INTO merchant_aliases (id,merchant_id,alias,normalized_alias,status,created_at,updated_at) SELECT 'alias.home_depot.the_home_depot','merchant.home_depot','The Home Depot','the home depot','active','2026-11-28T00:00:00Z','2026-11-28T00:00:00Z' WHERE NOT EXISTS (SELECT 1 FROM entity_tombstones WHERE entity_type='merchant_aliases' AND entity_id='alias.home_depot.the_home_depot');

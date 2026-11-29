@@ -31,9 +31,10 @@ enum StatementColumnRole {
 }
 
 final class StatementColumn {
-  const StatementColumn(this.role, this.left);
+  const StatementColumn(this.role, this.left, {this.pageIndex = 0});
   final StatementColumnRole role;
   final double left;
+  final int pageIndex;
 }
 
 final class StatementExtractionDiagnostics {
@@ -67,6 +68,12 @@ final class StatementExtractionDiagnostics {
 final class StatementExtractionContext {
   const StatementExtractionContext({
     this.institution,
+    this.product,
+    this.isCreditCard = false,
+    this.statementYear,
+    this.confirmedYear,
+    this.pageNumber,
+    this.pageCount,
     this.maskedAccountIdentifier,
     this.periodStart,
     this.periodEnd,
@@ -74,10 +81,51 @@ final class StatementExtractionContext {
     this.columns = const [],
     this.profile,
   });
-  final String? institution, maskedAccountIdentifier, defaultCurrency;
+  final String? institution, product, maskedAccountIdentifier, defaultCurrency;
+  final bool isCreditCard;
+  final int? statementYear, confirmedYear, pageNumber, pageCount;
   final DateTime? periodStart, periodEnd;
   final List<StatementColumn> columns;
   final StatementLayoutProfile? profile;
+}
+
+enum StatementReconciliationStatus {
+  matched,
+  mismatch,
+  insufficientInformation,
+}
+
+final class StatementReconciliation {
+  const StatementReconciliation({
+    required this.status,
+    required this.purchaseCount,
+    required this.paymentCount,
+    required this.completeDocument,
+    this.currency,
+    this.purchases,
+    this.payments,
+    this.fees,
+    this.interest,
+    this.netActivity,
+  });
+
+  final StatementReconciliationStatus status;
+  final int purchaseCount, paymentCount;
+  final bool completeDocument;
+  final String? currency;
+  final DecimalValue? purchases, payments, fees, interest, netActivity;
+
+  Map<String, String> toEvidence() => {
+    'statementPurchaseCount': purchaseCount.toString(),
+    'statementPaymentCount': paymentCount.toString(),
+    'statementCompleteDocument': completeDocument.toString(),
+    'statementCurrency': ?currency,
+    if (purchases != null) 'statementPurchases': purchases.toString(),
+    if (payments != null) 'statementPayments': payments.toString(),
+    if (fees != null) 'statementFees': fees.toString(),
+    if (interest != null) 'statementInterest': interest.toString(),
+    if (netActivity != null) 'statementNetActivity': netActivity.toString(),
+  };
 }
 
 final class StatementExtraction {
@@ -89,6 +137,7 @@ final class StatementExtraction {
     this.context = const StatementExtractionContext(),
     this.outcome = StatementExtractionOutcome.textWithoutCandidates,
     this.diagnostics,
+    this.reconciliation,
   });
   final String rawText;
   final List<StatementExtractedRow> rows;
@@ -96,6 +145,7 @@ final class StatementExtraction {
   final StatementExtractionContext context;
   final StatementExtractionOutcome outcome;
   final StatementExtractionDiagnostics? diagnostics;
+  final StatementReconciliation? reconciliation;
 
   /// Counts and enum values only: safe to share from a debug device run.
   String get debugSummary {
@@ -104,7 +154,7 @@ final class StatementExtraction {
     return [
       'OCR: ${diagnostic?.observationsRecognized ?? 0} observations',
       if (native != null)
-        'Native: ${native.visionObservationsRecognized ?? native.observationsRecognized} Vision observations, '
+        'Native: ${native.visionObservationsRecognized ?? native.observationsRecognized} recognizer observations, '
             '${native.observationsRecognized} channel observations, '
             '${native.recognizedLineCount} lines, '
             '${native.observationsWithBounds} bounded',
@@ -137,6 +187,7 @@ final class StatementExtractedRow {
     this.amount,
     this.currency,
     this.direction,
+    this.kind = StatementRowKind.other,
     this.confidence,
     this.unresolvedReason,
     this.sourceObservationIndexes = const [],
@@ -145,8 +196,11 @@ final class StatementExtractedRow {
   final DateTime? date, postingDate;
   final String? description, amount, currency, direction;
   final StatementUnresolvedReason? unresolvedReason;
+  final StatementRowKind kind;
   final double? confidence;
   final List<int> sourceObservationIndexes;
+  DateTime? get effectiveDate =>
+      date ?? (direction == 'transfer' ? postingDate : null);
   bool get isUnresolved => unresolvedReason != null;
 }
 
@@ -162,7 +216,12 @@ final class LocalStatementExtractor {
   const LocalStatementExtractor({this.recognizer});
   final OcrRecognizer? recognizer;
 
-  Future<StatementExtraction> extract(String path) async {
+  Future<StatementExtraction> extract(
+    String path, {
+    int? confirmedYear,
+    String? confirmedCurrency,
+    PaymentSource? Function(StatementExtractionContext)? matchedSource,
+  }) async {
     try {
       return extractDocument(
         await (recognizer ?? const PlatformOcrRecognizer()).recognize(
@@ -171,6 +230,9 @@ final class LocalStatementExtractor {
             intent: OcrIntent.statement,
           ),
         ),
+        confirmedYear: confirmedYear,
+        confirmedCurrency: confirmedCurrency,
+        matchedSource: matchedSource,
       );
     } on OcrException catch (error) {
       if (error.code == OcrFailureCode.noReadableText) {
@@ -229,34 +291,110 @@ final class LocalStatementExtractor {
     );
   }
 
-  StatementExtraction extractDocument(OcrDocument document) => fromObservations(
+  StatementExtraction extractDocument(
+    OcrDocument document, {
+    int? confirmedYear,
+    String? confirmedCurrency,
+    PaymentSource? Function(StatementExtractionContext)? matchedSource,
+  }) => fromObservations(
     redactPanLikeText(document.text),
     document.observations,
     nativeDiagnostics: nativeDiagnosticsFromOcr(document.diagnostics),
+    confirmedYear: confirmedYear,
+    confirmedCurrency: confirmedCurrency,
+    matchedSource: matchedSource,
   );
 
   static StatementExtraction fromObservations(
     String text,
     List<OcrObservation> observations, {
     NativeOcrDiagnostics? nativeDiagnostics,
+    int? confirmedYear,
+    String? confirmedCurrency,
+    PaymentSource? Function(StatementExtractionContext)? matchedSource,
   }) {
-    final context = _context(text, observations);
+    text = redactPanLikeText(text);
+    var context = _context(
+      text,
+      observations,
+      confirmedYear: confirmedYear,
+      confirmedCurrency: confirmedCurrency,
+    );
+    if (context.defaultCurrency == null && matchedSource != null) {
+      final currency = matchedSource(context)?.currency;
+      if (currency != null) {
+        context = _context(
+          text,
+          observations,
+          confirmedYear: confirmedYear,
+          confirmedCurrency: currency,
+        );
+      }
+    }
     final source = observations.isEmpty
         ? _lineObservations(text)
         : observations;
-    final sectioned = StatementSectionTableInterpreter.interpret(
+    final ambiguousGeometry = <OcrObservation>{};
+    final sectionLayout = StatementSectionTableInterpreter.hasVisualDateHeader(
       text,
       source,
-      periodStart: context.periodStart,
-      periodEnd: context.periodEnd,
-      defaultCurrency: context.defaultCurrency,
     );
+    final bands = sectionLayout
+        ? StatementSectionTableInterpreter.transactionBands(source)
+        : [source];
+    final groupedBands = [
+      for (final band in bands)
+        _groupRows(
+          band,
+          ambiguousGeometry,
+          preserveSectionBoundaries: sectionLayout,
+        ),
+    ];
+    final groupedRows = groupedBands.expand((band) => band).toList();
+    final tables = [
+      for (final band in groupedBands)
+        ?StatementSectionTableInterpreter.interpretVisualRows(
+          text,
+          band,
+          resolveDate: (value) => _interpretDate(value, context),
+          resolveSaleDate: (value, posting) =>
+              _interpretSaleDate(value, posting, context),
+          resolveCurrency: (value) => _currency(value, context.defaultCurrency),
+          ambiguousGeometry: ambiguousGeometry,
+          retainUnlabelledBand:
+              bands.length > 1 &&
+              StatementSectionTableInterpreter.hasTransactionSection(source),
+        ),
+    ];
+    final sectioned = tables.isEmpty
+        ? StatementSectionTableInterpreter.interpret(
+            text,
+            source,
+            resolveDate: (value) => _interpretDate(value, context),
+            resolveCurrency: (value) =>
+                _currency(value, context.defaultCurrency),
+          )
+        : StatementSectionTableResult(
+            rows: tables.expand((table) => table.rows).toList(),
+            regionsDetected: tables.fold(
+              0,
+              (count, table) => count + table.regionsDetected,
+            ),
+            ignoredObservationCount:
+                source.length -
+                tables
+                    .expand((table) => table.rows)
+                    .expand((row) => row.sourceObservationIndexes)
+                    .length,
+          );
     if (sectioned != null) {
       final rows = sectioned.rows
           .map((value) {
             final unresolved = value.amount == null
                 ? StatementUnresolvedReason.unresolvedAmount
-                : value.date == null
+                : value.date == null &&
+                      (value.direction != 'transfer' ||
+                          value.postingDate == null)
                 ? StatementUnresolvedReason.unresolvedDate
                 : value.description == null
                 ? StatementUnresolvedReason.incompleteTransactionEvidence
@@ -268,12 +406,23 @@ final class LocalStatementExtractor {
             return StatementExtractedRow(
               originalText: redactPanLikeText(value.originalText),
               date: value.date,
+              postingDate: value.postingDate,
               description: value.description == null
                   ? null
                   : redactPanLikeText(value.description!),
               amount: value.amount,
               currency: value.currency,
               direction: value.direction,
+              kind: switch (value.direction) {
+                'transfer' => StatementRowKind.payment,
+                'refund' => StatementRowKind.refund,
+                'expense' when value.section == 'fees charged' =>
+                  StatementRowKind.fee,
+                'expense' when value.section == 'interest charged' =>
+                  StatementRowKind.interest,
+                'expense' => StatementRowKind.purchase,
+                _ => StatementRowKind.other,
+              },
               confidence: unresolved == null
                   ? value.confidence
                   : value.confidence > .5
@@ -288,10 +437,17 @@ final class LocalStatementExtractor {
       return StatementExtraction(
         rawText: text,
         rows: rows,
+        reconciliation: _reconcile(sectioned.rows, groupedRows, context),
         institution: context.institution,
         maskedAccountIdentifier: context.maskedAccountIdentifier,
         context: StatementExtractionContext(
           institution: context.institution,
+          product: context.product,
+          isCreditCard: context.isCreditCard,
+          statementYear: context.statementYear,
+          confirmedYear: context.confirmedYear,
+          pageNumber: context.pageNumber,
+          pageCount: context.pageCount,
           maskedAccountIdentifier: context.maskedAccountIdentifier,
           periodStart: context.periodStart,
           periodEnd: context.periodEnd,
@@ -322,8 +478,7 @@ final class LocalStatementExtractor {
         ),
       );
     }
-    final ambiguousGeometry = <OcrObservation>{};
-    final visualRows = _reconstructRows(_groupRows(source, ambiguousGeometry));
+    final visualRows = _reconstructRows(groupedRows);
     final rows = <StatementExtractedRow>[];
     var ignored = 0;
     var ignoredRows = 0;
@@ -340,7 +495,9 @@ final class LocalStatementExtractor {
       )) {
         rows.add(
           StatementExtractedRow(
-            originalText: row.map((value) => value.text).join(' '),
+            originalText: redactPanLikeText(
+              row.map((value) => value.text).join(' '),
+            ),
             confidence: _rowConfidence(row) * .7,
             unresolvedReason:
                 StatementUnresolvedReason.incompleteTransactionEvidence,
@@ -367,6 +524,17 @@ final class LocalStatementExtractor {
     return StatementExtraction(
       rawText: text,
       rows: rows,
+      reconciliation: context.isCreditCard && rows.isNotEmpty
+          ? StatementReconciliation(
+              status: StatementReconciliationStatus.insufficientInformation,
+              purchaseCount: 0,
+              paymentCount: rows
+                  .where((row) => row.kind == StatementRowKind.payment)
+                  .length,
+              completeDocument: false,
+              currency: context.defaultCurrency,
+            )
+          : null,
       institution: context.institution,
       maskedAccountIdentifier: context.maskedAccountIdentifier,
       context: context,
@@ -385,6 +553,116 @@ final class LocalStatementExtractor {
         visualRowsIgnored: ignoredRows,
         nativeDiagnostics: nativeDiagnostics,
       ),
+    );
+  }
+
+  static StatementReconciliation _reconcile(
+    List<StatementSectionTableRow> rows,
+    List<List<OcrObservation>> visualRows,
+    StatementExtractionContext context,
+  ) {
+    final purchases = rows
+        .where(
+          (row) =>
+              row.section?.endsWith('purchases') == true &&
+              row.direction == 'expense',
+        )
+        .toList();
+    final payments = rows.where((row) => row.direction == 'transfer').toList();
+    final currencies = rows.map((row) => row.currency).toSet();
+    final currency = currencies.length == 1 ? currencies.single : null;
+    final totalsAreComparable =
+        currency != null && rows.every((row) => row.amount != null);
+    DecimalValue? total(Iterable<StatementSectionTableRow> values) =>
+        totalsAreComparable
+        ? DecimalValue.sum(values.map((row) => DecimalValue.parse(row.amount!)))
+        : null;
+    final purchaseTotal = total(purchases);
+    final paymentTotal = total(payments);
+    final fees = total(
+      rows.where(
+        (row) => row.section == 'fees charged' && row.direction == 'expense',
+      ),
+    );
+    final interest = total(
+      rows.where(
+        (row) =>
+            row.section == 'interest charged' && row.direction == 'expense',
+      ),
+    );
+    final refundTotal = total(rows.where((row) => row.direction == 'refund'));
+    final summaries = StatementSectionTableInterpreter.reportedNewCharges(
+      visualRows.expand((row) => row),
+    );
+    final fullyClassified = rows.every((row) => row.direction != null);
+    final singleScope = StatementSectionTableInterpreter.hasSinglePurchaseScope(
+      visualRows.expand((row) => row),
+    );
+    final expectedPageCount = context.pageCount;
+    final pageNumbers = visualRows
+        .expand((row) => row)
+        .map((cell) => _pageLabel.firstMatch(cell.text))
+        .whereType<RegExpMatch>()
+        .where((match) => int.tryParse(match.group(2)!) == context.pageCount)
+        .map((match) => int.tryParse(match.group(1)!))
+        .whereType<int>()
+        .where(
+          (number) =>
+              expectedPageCount != null &&
+              number > 0 &&
+              number <= expectedPageCount,
+        )
+        .toSet();
+    final completeDocument =
+        context.pageCount != null &&
+        pageNumbers.length == context.pageCount &&
+        visualRows.map((row) => row.first.pageIndex).toSet().length ==
+            context.pageCount;
+    final comparison =
+        purchaseTotal != null &&
+            summaries.length == 1 &&
+            (switch (summaries.single.statementWide) {
+              true =>
+                completeDocument &&
+                    fees?.isZero == true &&
+                    interest?.isZero == true,
+              false =>
+                singleScope &&
+                    purchases.every(
+                      (row) => row.pageIndex == summaries.single.pageIndex,
+                    ),
+              null => false,
+            }) &&
+            _currency(summaries.single.evidence, context.defaultCurrency) ==
+                currency &&
+            fullyClassified
+        ? purchaseTotal.compareTo(
+            DecimalValue.parse(summaries.single.amount.replaceAll(',', '')),
+          )
+        : null;
+    final status = switch (comparison) {
+      0 => StatementReconciliationStatus.matched,
+      final int? value when value != null && (value > 0 || completeDocument) =>
+        StatementReconciliationStatus.mismatch,
+      _ => StatementReconciliationStatus.insufficientInformation,
+    };
+    return StatementReconciliation(
+      status: status,
+      purchaseCount: purchases.length,
+      paymentCount: payments.length,
+      completeDocument: completeDocument,
+      currency: currency,
+      purchases: purchaseTotal,
+      payments: paymentTotal,
+      fees: fees,
+      interest: interest,
+      netActivity: purchaseTotal == null || !fullyClassified
+          ? null
+          : purchaseTotal
+                .add(fees!)
+                .add(interest!)
+                .subtract(paymentTotal!)
+                .subtract(refundTotal!),
     );
   }
 
@@ -413,14 +691,17 @@ final class LocalStatementExtractor {
 
   static List<List<OcrObservation>> _groupRows(
     List<OcrObservation> input,
-    Set<OcrObservation> ambiguous,
-  ) {
+    Set<OcrObservation> ambiguous, {
+    bool preserveSectionBoundaries = false,
+  }) {
     final groups = <List<OcrObservation>>[];
     final slopes = {
       for (final page in input.map((value) => value.pageIndex).toSet())
-        page: _pageSlope(
-          input.where((value) => value.pageIndex == page).toList(),
-        ),
+        page: !preserveSectionBoundaries
+            ? _pageSlope(
+                input.where((value) => value.pageIndex == page).toList(),
+              )
+            : (slope: 0.0, left: 0.0, right: 1.0, uncertain: false),
     };
     double position(OcrObservation value) =>
         value.top - (slopes[value.pageIndex]?.slope ?? 0) * value.left;
@@ -434,12 +715,23 @@ final class LocalStatementExtractor {
       if (observation.text.trim().isEmpty) {
         continue;
       }
+      if (preserveSectionBoundaries &&
+          StatementSectionTableInterpreter.isSectionBoundary(
+            observation.text,
+          )) {
+        groups.add([observation]);
+        continue;
+      }
       // Compare vertical positions after removing the page's measured skew.
       // Missing fields must not make an older row steal a newer row's value.
       final compatibleGroups =
           <({List<OcrObservation> row, double distance})>[];
       for (final group in groups) {
         if (group.first.pageIndex != observation.pageIndex ||
+            (preserveSectionBoundaries &&
+                StatementSectionTableInterpreter.isSectionBoundary(
+                  group.first.text,
+                )) ||
             group.any((value) => _repeatsColumn(value, observation))) {
           continue;
         }
@@ -486,7 +778,8 @@ final class LocalStatementExtractor {
       final text = fragment.map((value) => value.text).join(' ');
       if (!groups.contains(fragment) ||
           _isContextLine(text) ||
-          _looksTransactionLike(text)) {
+          _looksTransactionLike(text) ||
+          preserveSectionBoundaries) {
         continue;
       }
       final center =
@@ -712,10 +1005,19 @@ final class LocalStatementExtractor {
   }) {
     final originalText = row.map((value) => value.text.trim()).join(' ');
     if (!_looksTransactionLike(originalText)) return null;
-    final text = originalText.replaceAllMapped(
-      RegExp(r'([$€£])\s+(?=\d)'),
-      (match) => match.group(1)!,
-    );
+    final text = originalText
+        .replaceAllMapped(
+          RegExp(r'([$€£])\s+(?=\d)'),
+          (match) => match.group(1)!,
+        )
+        .replaceAllMapped(
+          RegExp(
+            r'([+−-])\s+(?=(?:(?:US|CA|AU)\$|CN¥|[$€£])?\d)',
+            caseSensitive: false,
+          ),
+          (match) => match.group(1) == '−' ? '-' : match.group(1)!,
+        )
+        .replaceAll('−', '-');
     final dates = _datePattern
         .allMatches(text)
         .map((match) => match.group(0)!)
@@ -725,11 +1027,12 @@ final class LocalStatementExtractor {
       (value, date) => value.replaceFirst(date, ''),
     );
     final amounts = RegExp(
-      r'(?<!\d)([+\-]?\(?\$?\d+(?:,\d{3})*(?:\.\d{2})?\)?)(?:\s*(CREDIT|CR|DEBIT|DR|REFUND)\b)?(?!\d)',
+      r'(?<!\d)([+\-]?\(?(?:\b(?:US|CA|AU)\$|\bCN¥|[$€£])?\d+(?:,\d{3})*(?:\.\d{2})?\)?)(?:\s*(CREDIT|CR|DEBIT|DR|REFUND)\b)?(?!\d)',
       caseSensitive: false,
     ).allMatches(amountSource).toList();
-    final date = dates.isEmpty ? null : _interpretDate(dates.first, context);
-    final posting = dates.length > 1 ? _interpretDate(dates[1], context) : null;
+    final firstDate = dates.isEmpty
+        ? null
+        : _interpretDate(dates.first, context);
     final amountMatch = _selectAmount(amounts, row, context);
     final rawAmount = amountMatch?.group(1);
     final prefixMarker = amountMatch == null || amountMatch.group(2) != null
@@ -740,19 +1043,13 @@ final class LocalStatementExtractor {
           ).firstMatch(amountSource.substring(0, amountMatch.start));
     final marker = (amountMatch?.group(2) ?? prefixMarker?.group(1))
         ?.toUpperCase();
+    final debitMarker = marker == 'DR' || marker == 'DEBIT';
+    final creditMarker = marker == 'CR' || marker == 'CREDIT';
     final explicitPositive = rawAmount?.startsWith('+') ?? false;
     final negative =
         (rawAmount?.startsWith('-') ?? false) ||
         (rawAmount?.startsWith('(') ?? false) ||
-        marker == 'DR' ||
-        marker == 'DEBIT';
-    final direction = marker == 'REFUND'
-        ? TransactionDirection.refund.name
-        : negative && marker != 'CR' && marker != 'CREDIT'
-        ? TransactionDirection.expense.name
-        : explicitPositive || marker == 'CR' || marker == 'CREDIT'
-        ? TransactionDirection.income.name
-        : null;
+        debitMarker;
     final description =
         (amountMatch == null
                 ? amountSource
@@ -767,40 +1064,211 @@ final class LocalStatementExtractor {
             )
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
+    final namedCard = RegExp(
+      r'\b(?:CITI(?:BANK)?\s*CARDS?|COSTCO\s+(?:ANYWHERE\s+)?VISA|CREDIT\s+CARD|CARDMEMBER\s+SERVICES)\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+    final possibleCardReference = RegExp(
+      r'\b(?:CITI(?:BANK)?|CARD)\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+    final paymentReference = RegExp(
+      r'\b(?:AUTO[\s-]*PAY(?:MENT)?|E[\s-]*PAY(?:MENT)?|PAYMENT|PAYMT|PAYMNT|PMT|PYMT|PYMNT)\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+    final reversal = RegExp(
+      r'\b(?:RETURN(?:ED)?|REVERSAL|REVERSED|CHARGEBACK)\b',
+      caseSensitive: false,
+    ).hasMatch(description);
+    final bankCardPayment =
+        !context.isCreditCard &&
+        negative &&
+        !creditMarker &&
+        !explicitPositive &&
+        !reversal &&
+        paymentReference &&
+        namedCard;
+    final ambiguousCardDebit =
+        ((namedCard || possibleCardReference) && paymentReference) ||
+        RegExp(
+          r'\b(?:CREDIT\s+CARD\s+(?:ADJUSTMENT|REVERSAL)|CARDMEMBER\s+SERVICES)\b',
+          caseSensitive: false,
+        ).hasMatch(description);
+    final receivingCardPayment =
+        context.isCreditCard &&
+        (negative || creditMarker) &&
+        !debitMarker &&
+        !explicitPositive &&
+        !reversal &&
+        RegExp(
+          r'\b(?:AUTOPAY|PAYMENT\s+(?:RECEIVED|THANK\s+YOU))\b',
+          caseSensitive: false,
+        ).hasMatch(description);
+    final direction = bankCardPayment || receivingCardPayment
+        ? TransactionDirection.transfer.name
+        : marker == 'REFUND'
+        ? TransactionDirection.refund.name
+        : context.isCreditCard || ambiguousCardDebit
+        ? null
+        : negative && !creditMarker
+        ? TransactionDirection.expense.name
+        : explicitPositive || creditMarker
+        ? TransactionDirection.income.name
+        : null;
+    final isPayment = bankCardPayment || receivingCardPayment;
+    final postingOnly =
+        isPayment &&
+        dates.length == 1 &&
+        _hasPostingOnlyDate(row, context.columns);
+    final posting = postingOnly
+        ? firstDate
+        : dates.length > 1
+        ? _interpretDate(dates[1], context)
+        : null;
+    final date = postingOnly || dates.isEmpty
+        ? null
+        : _interpretSaleDate(dates.first, posting, context);
+    final effectiveDate = date ?? (isPayment ? posting : null);
     final hasDescription = _hasDescription(description);
     final confidence =
         _rowConfidence(row) *
-        (date == null ? .55 : 1) *
+        (effectiveDate == null ? .55 : 1) *
         (hasDescription ? 1 : .65);
-    final normalizedAmount = rawAmount
-        ?.replaceAll(RegExp(r'[+,()]'), '')
-        .replaceFirst('\$', '');
+    final normalizedAmount = rawAmount?.replaceAll(
+      RegExp(r'(?:US|CA|AU)\$|CN¥|[+,()$€£]', caseSensitive: false),
+      '',
+    );
     final amount = normalizedAmount == null
         ? null
         : DecimalValue.parse(normalizedAmount.replaceFirst('-', '')).toString();
     return StatementExtractedRow(
-      originalText: originalText,
+      originalText: redactPanLikeText(originalText),
       date: ambiguousGeometry ? null : date,
       postingDate: ambiguousGeometry ? null : posting,
-      description: hasDescription ? description : null,
+      description: hasDescription ? redactPanLikeText(description) : null,
       amount: ambiguousGeometry ? null : amount,
-      currency: _currency(text) ?? context.defaultCurrency,
+      currency: _currency(
+        _amountCurrencyText(amountSource, amountMatch, row),
+        context.defaultCurrency,
+      ),
       direction: ambiguousGeometry ? null : direction,
+      kind: (bankCardPayment || receivingCardPayment) && !ambiguousGeometry
+          ? StatementRowKind.payment
+          : StatementRowKind.other,
       confidence:
-          ambiguousGeometry || date == null || amount == null || !hasDescription
+          ambiguousGeometry ||
+              effectiveDate == null ||
+              amount == null ||
+              !hasDescription
           ? confidence.min(.5)
           : confidence,
       unresolvedReason: ambiguousGeometry
           ? StatementUnresolvedReason.ambiguousRow
           : amount == null
           ? StatementUnresolvedReason.unresolvedAmount
-          : date == null
+          : effectiveDate == null
           ? StatementUnresolvedReason.unresolvedDate
           : !hasDescription
           ? StatementUnresolvedReason.incompleteTransactionEvidence
+          : (context.isCreditCard || ambiguousCardDebit) && direction == null
+          ? StatementUnresolvedReason.unresolvedDirection
           : null,
       sourceObservationIndexes: row.map((value) => value.order).toList(),
     );
+  }
+
+  static bool _hasPostingOnlyDate(
+    List<OcrObservation> row,
+    List<StatementColumn> columns,
+  ) {
+    final date = row
+        .where(
+          (cell) => _datePattern.matchAsPrefix(cell.text.trimLeft()) != null,
+        )
+        .firstOrNull;
+    if (date == null) return false;
+    final posting = columns
+        .where(
+          (column) =>
+              column.pageIndex == date.pageIndex &&
+              column.role == StatementColumnRole.postingDate,
+        )
+        .firstOrNull;
+    if (posting == null) return false;
+    final sale = columns
+        .where(
+          (column) =>
+              column.pageIndex == date.pageIndex &&
+              column.role == StatementColumnRole.transactionDate,
+        )
+        .firstOrNull;
+    return sale == null ||
+        (date.height > 0 &&
+            (date.left - posting.left).abs() < (date.left - sale.left).abs());
+  }
+
+  static String _amountCurrencyText(
+    String value,
+    RegExpMatch? match,
+    List<OcrObservation> row,
+  ) {
+    if (match == null) return '';
+    final currencyCode = StatementSectionTableInterpreter.currencyCodePattern;
+    final amount = match.group(1)!;
+    final prefix = value.substring(0, match.start);
+    final before = RegExp(
+      r'\b' + currencyCode + r'\s*$',
+      caseSensitive: false,
+    ).firstMatch(prefix);
+    final after = RegExp(
+      r'^\s*' + currencyCode + r'\b',
+      caseSensitive: false,
+    ).firstMatch(value.substring(match.end));
+    final bounded = row.where((cell) => cell.height > 0).toList();
+    final digits = RegExp(
+      r'\d[\d,]*(?:\.\d{2})?',
+    ).firstMatch(amount)!.group(0)!;
+    final numericToken = RegExp(
+      r'(?<![\d.])'
+      '${RegExp.escape(digits)}'
+      r'(?![\d.])',
+    );
+    final amountCells = bounded.where(
+      (cell) => numericToken.hasMatch(cell.text),
+    );
+    bool adjacentToAmount(String code) {
+      final codeToken = RegExp(
+        r'\b'
+        '${RegExp.escape(code)}'
+        r'\b',
+        caseSensitive: false,
+      );
+      return bounded
+          .where((cell) => codeToken.hasMatch(cell.text))
+          .any(
+            (codeCell) => amountCells.any(
+              (amountCell) =>
+                  codeCell.left <=
+                      amountCell.left + amountCell.width + amountCell.height &&
+                  amountCell.left <=
+                      codeCell.left + codeCell.width + codeCell.height,
+            ),
+          );
+    }
+
+    final prefixCode = before?.group(0)?.trim();
+    final suffixCode = after?.group(0)?.trim();
+    return [
+      if (prefixCode != null &&
+          (bounded.isEmpty
+              ? prefix.substring(0, before!.start).trim().isNotEmpty
+              : adjacentToAmount(prefixCode)))
+        prefixCode,
+      amount,
+      if (suffixCode != null &&
+          (bounded.isEmpty || adjacentToAmount(suffixCode)))
+        suffixCode,
+    ].join(' ');
   }
 
   static RegExpMatch? _selectAmount(
@@ -810,7 +1278,7 @@ final class LocalStatementExtractor {
   ) {
     matches = matches.where((match) {
       final token = match.group(0)!;
-      return RegExp(r'[.,$()+\-]').hasMatch(token) ||
+      return RegExp(r'[.,$€£¥()+\-]').hasMatch(token) ||
           match.group(2) != null ||
           context.columns.any(
             (column) =>
@@ -898,14 +1366,21 @@ final class LocalStatementExtractor {
     final parsed = parseDate(value);
     if (parsed != null) return parsed;
     final parts = value.replaceAll('/', '-').split('-');
-    if (parts.length != 2 ||
-        context.periodStart == null ||
-        context.periodEnd == null) {
+    if (parts.length != 2) {
       return null;
     }
     final month = int.tryParse(parts[0]), day = int.tryParse(parts[1]);
     if (month == null || day == null) return null;
-    if (context.periodEnd!.year - context.periodStart!.year > 1) return null;
+    if (context.periodStart == null || context.periodEnd == null) {
+      final year = context.confirmedYear;
+      return year == null || year < 1900 || year > 2200
+          ? null
+          : parseDate('$month/$day/$year');
+    }
+    if (context.periodEnd!.difference(context.periodStart!).inDays > 370 ||
+        context.periodEnd!.year - context.periodStart!.year > 1) {
+      return null;
+    }
     final candidates = <DateTime>[];
     for (final year in {context.periodStart!.year, context.periodEnd!.year}) {
       final candidate = DateTime.tryParse(
@@ -923,24 +1398,109 @@ final class LocalStatementExtractor {
     return candidates.length == 1 ? candidates.single : null;
   }
 
+  static DateTime? _interpretSaleDate(
+    String value,
+    DateTime? posting,
+    StatementExtractionContext context,
+  ) {
+    final direct = _interpretDate(value, context);
+    final start = context.periodStart;
+    final end = context.periodEnd;
+    if (direct != null ||
+        posting == null ||
+        start == null ||
+        end == null ||
+        posting.isBefore(start) ||
+        posting.isAfter(end)) {
+      return direct;
+    }
+
+    // A sale can post into the next billing cycle. Resolve only an adjacent
+    // earlier short date using its independently established posting date.
+    final shortDate = RegExp(r'^(\d{1,2})[/\-](\d{1,2})$').firstMatch(value);
+    if (shortDate == null) return null;
+    for (final year in [posting.year, posting.year - 1]) {
+      final candidate = parseDate(
+        '${shortDate.group(1)}/${shortDate.group(2)}/$year',
+      );
+      if (candidate != null &&
+          candidate.isBefore(start) &&
+          posting.difference(candidate) <= const Duration(days: 7)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
   static StatementExtractionContext _context(
     String text,
-    List<OcrObservation> observations,
-  ) {
-    final columns = _columns(observations);
+    List<OcrObservation> observations, {
+    required int? confirmedYear,
+    required String? confirmedCurrency,
+  }) {
+    final columns = _columns(
+      observations.isEmpty ? _lineObservations(text) : observations,
+    );
+    final explicitYears = RegExp(
+      r'^\s*statement\s+year\s*:?\s*(20\d{2})\s*$',
+      caseSensitive: false,
+      multiLine: true,
+    ).allMatches(text).map((match) => int.parse(match.group(1)!)).toSet();
+    final yearEvidence = RegExp(
+      r'\b(20\d{2})\s+totals\s+year.to.date\b',
+      caseSensitive: false,
+    ).allMatches(text).map((match) => int.parse(match.group(1)!)).toSet();
+    final page = _pageLabel.firstMatch(text);
+    final costcoVisa = _costcoVisaBranding.hasMatch(text);
+    final periodEnd = _period(text, false);
+    final isCreditCard =
+        costcoVisa ||
+        RegExp(
+          r'(?:^[ \t]*(?:(?:account[ \t]+type[ \t]*:?[ \t]*)|citibank[ \t]+|citi[ \t]+)?credit[ \t]+card(?:[ \t]+statement)?[ \t]*$|\bDiscover\s+More\s+Card\b)',
+          caseSensitive: false,
+          multiLine: true,
+        ).hasMatch(text);
+    final currencyLabels = RegExp(
+      r'^[ \t]*(?:(?:billing|statement|account)[ \t]+)?currency\b[^\r\n]*',
+      caseSensitive: false,
+      multiLine: true,
+    ).allMatches(text).map((match) => match.group(0)!).join('\n');
+    final currencyEvidence = _currencies(currencyLabels).isNotEmpty
+        ? currencyLabels
+        : isCreditCard
+        ? RegExp(
+            r'^[ \t]*(?:(?:statement|account)[ \t]+(?:total[ \t]+)?)?new[ \t]+charges\b[^\r\n]*',
+            caseSensitive: false,
+            multiLine: true,
+          ).allMatches(text).map((match) => match.group(0)!).join('\n')
+        : '';
     return StatementExtractionContext(
+      confirmedYear: confirmedYear,
+      product: costcoVisa ? 'Costco Anywhere Visa' : null,
+      isCreditCard: isCreditCard,
+      statementYear:
+          periodEnd?.year ??
+          (explicitYears.length == 1
+              ? explicitYears.single
+              : explicitYears.isEmpty && yearEvidence.length == 1
+              ? yearEvidence.single
+              : null),
+      pageNumber: page == null ? null : int.tryParse(page.group(1)!),
+      pageCount: page == null ? null : int.tryParse(page.group(2)!),
       institution: _institution(text),
       maskedAccountIdentifier: _maskedAccountIdentifier(text),
       periodStart: _period(text, true),
-      periodEnd: _period(text, false),
-      defaultCurrency:
-          _currency(text) ??
-          (RegExp(
-                r'\bDiscover\s+More\s+Card\b',
-                caseSensitive: false,
-              ).hasMatch(text)
-              ? 'USD'
-              : null),
+      periodEnd: periodEnd,
+      defaultCurrency: _currency(
+        currencyEvidence,
+        confirmedCurrency ??
+            (RegExp(
+                  r'\bDiscover\s+More\s+Card\b',
+                  caseSensitive: false,
+                ).hasMatch(text)
+                ? 'USD'
+                : null),
+      ),
       columns: columns,
       profile: _profile(text),
     );
@@ -959,15 +1519,38 @@ final class LocalStatementExtractor {
 
   static List<StatementColumn> _columns(List<OcrObservation> observations) {
     final output = <StatementColumn>[];
+    String label(OcrObservation observation) =>
+        observation.text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    final prefixes = observations
+        .where(
+          (value) => RegExp(
+            r'^(?:sale|transaction|purchase|post|posting)$',
+          ).hasMatch(label(value)),
+        )
+        .toList();
     for (final observation in observations) {
-      final value = observation.text
-          .toLowerCase()
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
+      var value = label(observation);
+      if (value == 'date') {
+        final prefix = prefixes
+            .where(
+              (candidate) =>
+                  candidate.pageIndex == observation.pageIndex &&
+                  candidate.height > 0 &&
+                  observation.top > candidate.top &&
+                  observation.top - candidate.top <=
+                      (candidate.height + observation.height) * 2 &&
+                  (candidate.left - observation.left).abs() <=
+                      candidate.height + observation.height,
+            )
+            .firstOrNull;
+        if (prefix != null) value = '${label(prefix)} date';
+      }
       final role =
-          value.contains('transaction date') || value.contains('purchase date')
+          RegExp(r'^(?:sale|transaction|purchase)\s+date$').hasMatch(value)
           ? StatementColumnRole.transactionDate
-          : RegExp(r'^post(?:ing)?\s+date$').hasMatch(value)
+          : RegExp(
+              r'^post(?:ing)?\s+date(?:\s+description(?:\s+amount)?)?$',
+            ).hasMatch(value)
           ? StatementColumnRole.postingDate
           : value == 'date'
           ? StatementColumnRole.transactionDate
@@ -980,7 +1563,15 @@ final class LocalStatementExtractor {
           : value == 'credit'
           ? StatementColumnRole.credit
           : null;
-      if (role != null) output.add(StatementColumn(role, observation.left));
+      if (role != null) {
+        output.add(
+          StatementColumn(
+            role,
+            observation.left,
+            pageIndex: observation.pageIndex,
+          ),
+        );
+      }
     }
     return output;
   }
@@ -1045,19 +1636,40 @@ final class LocalStatementExtractor {
         : null;
   }
 
-  static String? _currency(String text) {
-    if (RegExp(r'\bEUR\b', caseSensitive: false).hasMatch(text) ||
-        text.contains('€')) {
-      return 'EUR';
-    }
-    if (RegExp(r'\bGBP\b', caseSensitive: false).hasMatch(text) ||
-        text.contains('£')) {
-      return 'GBP';
-    }
-    if (RegExp(r'\bUSD\b|US\$', caseSensitive: false).hasMatch(text)) {
-      return 'USD';
-    }
-    return null;
+  static final _currencyPatterns = <String, RegExp>{
+    'USD': RegExp(r'\bUSD\b|US\$', caseSensitive: false),
+    'EUR': RegExp(r'\bEUR\b|€', caseSensitive: false),
+    'GBP': RegExp(r'\bGBP\b|£', caseSensitive: false),
+    'CAD': RegExp(r'\bCAD\b|CA\$', caseSensitive: false),
+    'AUD': RegExp(r'\bAUD\b|AU\$', caseSensitive: false),
+    'CNY': RegExp(r'\bCNY\b|CN¥', caseSensitive: false),
+  };
+
+  static final _currencyCodeEvidence = RegExp(
+    r'\b('
+    '${StatementSectionTableInterpreter.currencyCodePattern}'
+    r')\b[ \t]*[-−+($€£]*[ \t]*\d[\d,]*\.\d{2}\b|\d\.\d{2}[ \t]*\)?[ \t]+('
+    '${StatementSectionTableInterpreter.currencyCodePattern}'
+    r')\b|\bcurrency\s*[:\-]?\s*('
+    '${StatementSectionTableInterpreter.currencyCodePattern}'
+    r')\b',
+    caseSensitive: false,
+  );
+
+  static List<String> _currencies(String text) => {
+    for (final entry in _currencyPatterns.entries)
+      if (entry.value.hasMatch(text)) entry.key,
+    for (final match in _currencyCodeEvidence.allMatches(text))
+      (match.group(1) ?? match.group(2) ?? match.group(3)!).toUpperCase(),
+  }.toList(growable: false);
+
+  static String? _currency(String text, [String? fallback]) {
+    final candidates = _currencies(text);
+    return switch (candidates) {
+      [final single] => single,
+      [] => fallback,
+      _ => null,
+    };
   }
 
   static String? _maskedAccountIdentifier(String text) {
@@ -1068,6 +1680,18 @@ final class LocalStatementExtractor {
     return match == null ? null : '••••${match.group(1)}';
   }
 
+  static final _pageLabel = RegExp(
+    r'\bpage\s+(\d+)\s*(?:of|/)\s*(\d+)\b',
+    caseSensitive: false,
+  );
+
+  static final _costcoVisaBranding = RegExp(
+    r'^[ \t]*(?:citi[ \t]+)?costco[ \t]+anywhere[ \t]+visa(?:[ \t]*[®™])?'
+    r'(?:[ \t]+card[ \t]+by\b|(?:[ \t]+card)?[ \t]*$)',
+    multiLine: true,
+    caseSensitive: false,
+  );
+
   static String? _institution(String text) {
     final labeled = RegExp(
       r'^(?:institution|bank|issuer)\s*[:\-]\s*(.+)$',
@@ -1075,6 +1699,14 @@ final class LocalStatementExtractor {
       multiLine: true,
     ).firstMatch(text)?.group(1)?.trim();
     if (labeled != null) return labeled;
+    if (_costcoVisaBranding.hasMatch(text) ||
+        RegExp(
+          r'^[ \t]*(?:citi(?:bank)?(?:[ \t]+(?:checking|credit[ \t]+card(?:[ \t]+statement)?|statement))?|(?:www\.)?citi\.com)[ \t]*$',
+          caseSensitive: false,
+          multiLine: true,
+        ).hasMatch(text)) {
+      return 'Citi';
+    }
     if (RegExp(
       r'\bDiscover\s+More\s+Card\b',
       caseSensitive: false,

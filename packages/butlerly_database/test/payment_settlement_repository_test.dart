@@ -68,6 +68,54 @@ void main() {
     },
   );
 
+  test('upgrades a v19 settlement without a funding source', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'legacy-settlement-',
+    );
+    final databasePath = directory.uri.resolve('workspace.sqlite').toFilePath();
+    final baseline = await File('database/schema/v1.sql').readAsString();
+    final deployment = await File(
+      'database/migrations/deployment.sql',
+    ).readAsString();
+    final legacy = ButlerlyDatabase(
+      factory: databaseFactoryFfi,
+      path: databasePath,
+      targetVersion: 19,
+      schemaSql: baseline.replaceFirst(
+        '      funding_payment_source_id TEXT REFERENCES payment_sources(id) ON DELETE SET NULL,\n',
+        '',
+      ),
+    );
+    final upgraded = ButlerlyDatabase(
+      factory: databaseFactoryFfi,
+      path: databasePath,
+      schemaSql: baseline,
+      migrations: parseDeploymentMigrations(deployment),
+    );
+    addTearDown(() async {
+      await legacy.close();
+      await upgraded.close();
+      await directory.delete(recursive: true);
+    });
+    await legacy.open();
+    await _insertPaymentSource(legacy, 'visa', 'Visa');
+    final original = _settlement();
+    await SqlitePaymentSettlementRepository(legacy).save(original);
+    await legacy.close();
+
+    await upgraded.open();
+    final repository = SqlitePaymentSettlementRepository(upgraded);
+    final migrated = (await repository.findById(original.id))!;
+    expect(migrated.payment, original.payment);
+    expect(migrated.paymentDate, original.paymentDate);
+    expect(migrated.fundingPaymentSourceId, isNull);
+    expect(
+      await upgraded.connection.getVersion(),
+      ButlerlyDatabase.databaseVersion,
+    );
+    expect(await upgraded.passesIntegrityCheck(), isTrue);
+  });
+
   test(
     'updates a legacy orphan without rewriting the source reference',
     () async {

@@ -10,6 +10,7 @@ import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.
 import 'package:butlerly/design_system/components/butlerly_desktop_transaction_table.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
+import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
@@ -124,11 +125,8 @@ class _PaymentSettlementsPageState extends State<PaymentSettlementsPage> {
       context: context,
       enableDrag: false,
       onHandleDismiss: _dismissIdleSettlementEditor,
-      builder: (_) => _SettlementEditorSheet(
-        sources: data.activeCardSources,
-        save: save,
-        id: id,
-      ),
+      builder: (_) =>
+          _SettlementEditorSheet(sources: data.sources, save: save, id: id),
     );
     if (mounted && saved == true) {
       _showMessage(context.l10n.text('paymentSettlementSaved'));
@@ -686,7 +684,17 @@ class _PaymentSettlementDetailPageState
               ],
             ],
             children: [
-              _SettlementBasicInfoCard(detail: detail, sourceName: sourceName),
+              _SettlementBasicInfoCard(
+                detail: detail,
+                sourceName: sourceName,
+                fundingSourceName: settlement.fundingPaymentSourceId == null
+                    ? null
+                    : _settlementSourceLabel(
+                        context,
+                        widget.sources,
+                        settlement.fundingPaymentSourceId!,
+                      ),
+              ),
               ButlerlySectionHeader(
                 title: context.l10n.text('paymentSettlementComparison'),
               ),
@@ -1570,10 +1578,12 @@ class _SettlementBasicInfoCard extends StatelessWidget {
   const _SettlementBasicInfoCard({
     required this.detail,
     required this.sourceName,
+    required this.fundingSourceName,
   });
 
   final PaymentSettlementDetailDto detail;
   final String sourceName;
+  final String? fundingSourceName;
 
   @override
   Widget build(BuildContext context) {
@@ -1593,6 +1603,10 @@ class _SettlementBasicInfoCard extends StatelessWidget {
           _SummaryLine(
             label: context.l10n.text('paymentSource'),
             value: sourceName,
+          ),
+          _SummaryLine(
+            label: context.l10n.text('paymentSettlementFundingSource'),
+            value: fundingSourceName ?? '—',
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementPeriod'),
@@ -1686,6 +1700,7 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
   late final TextEditingController _description;
   late final TextEditingController _externalReference;
   late String? _paymentSourceId;
+  String? _fundingPaymentSourceId;
   bool _saving = false;
   String? _saveError;
 
@@ -1697,6 +1712,7 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
     final existing = widget.existing;
     final settlement = existing?.settlement;
     _paymentSourceId = settlement?.paymentSourceId;
+    _fundingPaymentSourceId = settlement?.fundingPaymentSourceId;
     _amount = TextEditingController(
       text: settlement?.payment.amount.toString() ?? '',
     );
@@ -1798,6 +1814,8 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
       final result = await widget.save(
         id: widget.id,
         paymentSourceId: sourceId,
+        fundingPaymentSourceId: _fundingPaymentSourceId,
+        clearFundingPaymentSource: _fundingPaymentSourceId == null,
         payment: Money(
           amount: DecimalValue.parse(_amount.text),
           currency: currency,
@@ -1909,7 +1927,11 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                             field.value,
                           ),
                           entries: [
-                            for (final item in widget.sources)
+                            for (final item in widget.sources.where(
+                              (value) =>
+                                  value.type == PaymentSourceType.card &&
+                                  value.status == PaymentSourceStatus.active,
+                            ))
                               DropdownMenuEntry(
                                 value: item.id.value,
                                 label: paymentSourceDisplayLabel(item),
@@ -1923,6 +1945,9 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                             field.didChange(value);
                             setState(() {
                               _paymentSourceId = value;
+                              if (_fundingPaymentSourceId == value) {
+                                _fundingPaymentSourceId = null;
+                              }
                               final selected = widget.sources
                                   .where((item) => item.id.value == value)
                                   .firstOrNull;
@@ -1951,6 +1976,22 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                       ],
                     ),
                   ),
+                const SizedBox(height: ButlerlySpacing.small),
+                ButlerlyPaymentSourceSelector(
+                  value: _fundingPaymentSourceId,
+                  label: context.l10n.text('paymentSettlementFundingSource'),
+                  clearLabel: context.l10n.text('clear'),
+                  sources: widget.sources
+                      .where(
+                        (value) =>
+                            value.id.value != _paymentSourceId &&
+                            (value.status == PaymentSourceStatus.active ||
+                                value.id.value == _fundingPaymentSourceId),
+                      )
+                      .toList(),
+                  onChanged: (value) =>
+                      setState(() => _fundingPaymentSourceId = value),
+                ),
                 const SizedBox(height: ButlerlySpacing.standard),
                 TextFormField(
                   controller: _amount,

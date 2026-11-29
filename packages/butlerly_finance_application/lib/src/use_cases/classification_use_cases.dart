@@ -91,7 +91,8 @@ final class ProposeTransactionClassification {
         reason: 'built-in merchant default',
       );
     }
-    return const ClassificationProposal(
+    return ClassificationProposal(
+      merchantId: merchant?.id,
       categoryId: null,
       subcategoryId: null,
       source: ClassificationSource.unresolved,

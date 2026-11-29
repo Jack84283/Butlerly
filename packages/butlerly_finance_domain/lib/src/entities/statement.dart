@@ -9,9 +9,18 @@ enum StatementRowStatus {
   saved,
   linked,
   unresolved,
+  settled,
 }
 
-enum StatementRowKind { purchase, refund, payment, fee, credit, other }
+enum StatementRowKind {
+  purchase,
+  refund,
+  payment,
+  fee,
+  credit,
+  other,
+  interest,
+}
 
 final class FinancialStatement {
   FinancialStatement({
@@ -115,6 +124,16 @@ final class StatementRow {
         message: 'Statement row position or confidence is invalid.',
       );
     }
+    if (status == StatementRowStatus.settled &&
+        (kind != StatementRowKind.payment ||
+            sourceReferenceId?.startsWith('payment-settlement:') != true ||
+            transactionId != null)) {
+      invalid(
+        code: DomainErrorCode.invalidState,
+        field: 'sourceReferenceId',
+        message: 'A settled payment row must reference a payment settlement.',
+      );
+    }
     if ((status == StatementRowStatus.saved ||
             status == StatementRowStatus.linked) &&
         transactionId == null) {
@@ -132,6 +151,9 @@ final class StatementRow {
   final String originalText;
   final DateTime? transactionDate;
   final DateTime? postingDate;
+  DateTime? get effectiveDate =>
+      transactionDate ??
+      (kind == StatementRowKind.payment ? postingDate : null);
   final String? description;
   final String? amount;
   final String? currency;

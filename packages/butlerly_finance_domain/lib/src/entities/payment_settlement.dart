@@ -16,6 +16,7 @@ final class PaymentSettlement {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.statementBalance,
+    this.fundingPaymentSourceId,
     this.description,
     this.externalReference,
   }) : paymentDate = _financialDate(paymentDate, 'paymentDate'),
@@ -23,6 +24,13 @@ final class PaymentSettlement {
        periodEnd = _financialDate(periodEnd, 'periodEnd'),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
+    if (fundingPaymentSourceId == paymentSourceId) {
+      invalid(
+        code: DomainErrorCode.invalidState,
+        field: 'fundingPaymentSourceId',
+        message: 'The funding source must differ from the receiving card.',
+      );
+    }
     if (this.periodEnd.compareTo(this.periodStart) < 0) {
       invalid(
         code: DomainErrorCode.invalidState,
@@ -52,6 +60,7 @@ final class PaymentSettlement {
 
   /// Payment source whose activity is reconciled by this settlement.
   final PaymentSourceId paymentSourceId;
+  final PaymentSourceId? fundingPaymentSourceId;
 
   /// Payment amount and currency. A settlement is not a Transaction.
   final Money payment;

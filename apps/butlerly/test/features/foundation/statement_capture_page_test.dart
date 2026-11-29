@@ -96,6 +96,7 @@ void main() {
     Locale locale = const Locale('en'),
     ThemeData? theme,
     OcrRecognizer? ocrRecognizer,
+    Future<void> Function()? confirmContext,
   }) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await tester.pumpWidget(
@@ -135,6 +136,11 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump(const Duration(milliseconds: 20));
+      if (confirmContext != null &&
+          find.text('Confirm statement details').evaluate().isNotEmpty) {
+        await confirmContext();
+        confirmContext = null;
+      }
       // Capture results use ButlerlyCard; Material Card appears only in
       // optional recovery surfaces. Wait for the real persisted result row.
       if (find.byType(ButlerlyLoadingState).evaluate().isEmpty &&
@@ -156,6 +162,164 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets('a valid currency cannot submit a malformed statement year', (
+    tester,
+  ) async {
+    const text =
+        'Citi Credit Card Statement\n2026 totals year-to-date\n'
+        'Sale Date Post Date Description Amount\nPurchases\n11/04 11/05 MARKET 14.82';
+    messenger.setMockMethodCallHandler(channel, (_) async => {'text': text});
+    await capture(
+      tester,
+      confirmContext: () async {
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Year for transaction dates'),
+          '99',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Currency'),
+          'USD',
+        );
+        await tester.pump();
+        final confirm = find.widgetWithText(FilledButton, 'Confirm');
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Year for transaction dates'),
+          '2026',
+        );
+        await tester.pump();
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+        await tester.tap(confirm);
+      },
+    );
+    await tester.runAsync(() async {
+      final list =
+          await finance.statementServices!.list()
+              as ApplicationSuccess<List<FinancialStatement>>;
+      final rows =
+          await finance.statementServices!.rows(list.value.single.id)
+              as ApplicationSuccess<List<StatementRow>>;
+      expect(rows.value.single.transactionDate?.year, 2026);
+    });
+  });
+
+  testWidgets('fallback card review shows persisted reconciliation status', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(700, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'text':
+            'Citi Credit Card Statement\nBilling Currency USD\n'
+            '2026-11-17 ADJUSTMENT -\$23.20 USD',
+      },
+    );
+    await capture(tester, viewport: const Size(700, 1000));
+    await tester.tap(find.byType(ButlerlyCard).first);
+    final status = find.textContaining(
+      'Insufficient information to reconcile statement totals',
+    );
+    for (var i = 0; i < 80 && status.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 15)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(status, findsOneWidget);
+  });
+
+  testWidgets(
+    'statement review shows reconciliation and a distinct settlement action',
+    (tester) async {
+      tester.view.physicalSize = const Size(700, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const text = '''
+Costco Anywhere Visa Card by Citi
+Account number ending in: 1234
+Billing period: 10/19/2026 - 11/18/2026
+Page 1 of 2
+CARDHOLDER SUMMARY
+New Charges USD 14.82
+ACCOUNT SUMMARY
+Sale Date Post Date Description Amount
+Payments and Credits
+    11/15 AUTOPAY -542.90
+Purchases
+11/04 11/05 EXAMPLE MARKET 14.82
+''';
+      await tester.runAsync(
+        () => finance.savePaymentSource(
+          PaymentSource(
+            id: PaymentSourceId('sample-card'),
+            name: 'Example card',
+            type: PaymentSourceType.card,
+            lastFour: '1234',
+            issuer: 'Citi',
+            currency: 'USD',
+          ),
+        ),
+      );
+      messenger.setMockMethodCallHandler(channel, (_) async => {'text': text});
+      await capture(tester, viewport: const Size(700, 1000));
+      await tester.tap(find.byType(ButlerlyCard).first);
+      for (
+        var i = 0;
+        i < 80 &&
+            find
+                .textContaining('Purchase subtotal matches New Charges')
+                .evaluate()
+                .isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Purchase subtotal matches New Charges'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Full statement coverage is unverified'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Extracted purchases'), findsOneWidget);
+      final action = find.widgetWithText(
+        ButlerlyCompactActionButton,
+        'Payment settlement',
+      );
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      for (
+        var i = 0;
+        i < 80 && find.text('Funding payment source').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Funding payment source'), findsWidgets);
+      expect(
+        find.text(
+          'Confirm the billing period this payment covers (YYYY-MM-DD).',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   test('statement file picker uses supported platform filters', () {
     final ios = statementFileTypeGroupForPlatform(TargetPlatform.iOS);
@@ -790,7 +954,7 @@ void main() {
                     )
                     as ApplicationSuccess<StatementImportSummary>)
                 .value;
-        expect(imported.imported, 1);
+        expect(imported.imported, 0);
         expect(imported.needsReview, 1);
         expect(rows.single.status, StatementRowStatus.unresolved);
         expect(rows.single.confidence, lessThanOrEqualTo(.5));
@@ -803,32 +967,13 @@ void main() {
           logger: AppLogger(),
         );
         finance = services<FinanceServices>();
-        final review =
-            (await finance.listReviewItems()
-                    as ApplicationSuccess<List<ReviewItemDto>>)
-                .value;
-        expect(review, hasLength(2));
-        expect(
-          review.where(
-            (item) => item.reason == ReviewIssueReason.merchantNeedsReview.name,
-          ),
-          hasLength(1),
-        );
-        expect(
-          review
-              .where(
-                (item) =>
-                    item.reason != ReviewIssueReason.merchantNeedsReview.name,
-              )
-              .single
-              .description,
-          isNull,
-        );
+        final transactionCount = await database.database.query('transactions');
+        expect(transactionCount, isEmpty);
         final persistedRow = (await database.database.query(
           'statement_rows',
         )).single;
         expect(persistedRow['original_text'], rawText);
-        expect(persistedRow['status'], StatementRowStatus.saved.name);
+        expect(persistedRow['status'], StatementRowStatus.unresolved.name);
       });
     },
   );
