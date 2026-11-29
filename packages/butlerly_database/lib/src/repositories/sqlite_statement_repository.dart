@@ -517,8 +517,9 @@ final class SqliteStatementRepository
         final occupied = await tx.query(
           'statement_rows',
           columns: ['id'],
-          where: 'transaction_id = ? AND status IN (?, ?)',
+          where: 'statement_id = ? AND transaction_id = ? AND status IN (?, ?)',
           whereArgs: [
+            row.statementId,
             row.transactionId,
             StatementRowStatus.saved.name,
             StatementRowStatus.linked.name,

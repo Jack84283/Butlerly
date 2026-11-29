@@ -1190,7 +1190,12 @@ class _StatementDuplicateGroupCardState
     extends State<_StatementDuplicateGroupCard> {
   TransactionId? _selectedTransactionId;
   late Future<
-    (List<TransactionDto>, List<StatementRow>, TransactionMasterDataSnapshot)
+    (
+      List<TransactionDto>,
+      List<StatementRow>,
+      TransactionMasterDataSnapshot,
+      Map<String, Set<String>>,
+    )
   >
   _data;
 
@@ -1216,17 +1221,6 @@ class _StatementDuplicateGroupCardState
     }
   }
 
-  Future<List<TransactionDto>> _loadTransactions() => Future.wait(
-    widget.group.transactionIds.map(
-      (id) async => switch (await widget.finance.getTransaction(id.value)) {
-        ApplicationSuccess<TransactionDto>(:final value) => value,
-        ApplicationFailure<TransactionDto>() => throw StateError(
-          'Transaction unavailable',
-        ),
-      },
-    ),
-  );
-
   Future<List<StatementRow>> _loadStatementRows() async {
     final service = widget.finance.statementServices;
     if (service == null && widget.group.statementRows.isNotEmpty) {
@@ -1249,13 +1243,42 @@ class _StatementDuplicateGroupCardState
   }
 
   Future<
-    (List<TransactionDto>, List<StatementRow>, TransactionMasterDataSnapshot)
+    (
+      List<TransactionDto>,
+      List<StatementRow>,
+      TransactionMasterDataSnapshot,
+      Map<String, Set<String>>,
+    )
   >
-  _loadData() async => (
-    await _loadTransactions(),
-    await _loadStatementRows(),
-    await widget.masterData,
-  );
+  _loadData() async {
+    final rows = await _loadStatementRows();
+    final candidates = <String, TransactionDto>{};
+    final eligibleByRow = <String, Set<String>>{};
+    final service = widget.finance.statementServices;
+    if (service != null) {
+      for (final row in rows) {
+        final result = await service.statementReviewCandidates(
+          row,
+          widget.group.transactionIds,
+        );
+        if (result is! ApplicationSuccess<List<TransactionDto>>) {
+          throw StateError('Statement candidates unavailable');
+        }
+        eligibleByRow[row.id] = result.value
+            .map((candidate) => candidate.id)
+            .toSet();
+        for (final candidate in result.value) {
+          candidates[candidate.id] = candidate;
+        }
+      }
+    }
+    return (
+      candidates.values.toList(),
+      rows,
+      await widget.masterData,
+      eligibleByRow,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1271,6 +1294,7 @@ class _StatementDuplicateGroupCardState
                   List<TransactionDto>,
                   List<StatementRow>,
                   TransactionMasterDataSnapshot,
+                  Map<String, Set<String>>,
                 )
               >(
                 future: _data,
@@ -1283,6 +1307,14 @@ class _StatementDuplicateGroupCardState
                   }
                   final data = snapshot.requireData;
                   final transactions = data.$1;
+                  final selectedId =
+                      transactions.any(
+                        (entry) => entry.id == _selectedTransactionId?.value,
+                      )
+                      ? _selectedTransactionId
+                      : transactions.firstOrNull == null
+                      ? null
+                      : TransactionId(transactions.first.id);
                   final rows = data.$2;
                   final masterData = data.$3;
                   if (rows.isEmpty &&
@@ -1345,12 +1377,13 @@ class _StatementDuplicateGroupCardState
                                 context.l10n.text('statementCreateNew'),
                               ),
                             ),
-                            if (_selectedTransactionId != null)
+                            if (data.$4[row.id]?.contains(selectedId?.value) ??
+                                false)
                               FilledButton(
                                 onPressed: () => widget.onResolve(
                                   row,
                                   _StatementDuplicateResolution.link,
-                                  _selectedTransactionId,
+                                  selectedId,
                                 ),
                                 child: Text(context.l10n.text('statementLink')),
                               ),
@@ -1380,15 +1413,14 @@ class _StatementDuplicateGroupCardState
                                 transaction.id,
                               ),
                             ),
-                            selectedTransactionId:
-                                _selectedTransactionId?.value,
+                            selectedTransactionId: selectedId?.value,
                             onSelectionChanged: (id) => setState(
                               () => _selectedTransactionId = TransactionId(id),
                             ),
                           )
                         else
                           RadioGroup<TransactionId>(
-                            groupValue: _selectedTransactionId,
+                            groupValue: selectedId,
                             onChanged: (id) =>
                                 setState(() => _selectedTransactionId = id),
                             child: ButlerlyTransactionList(

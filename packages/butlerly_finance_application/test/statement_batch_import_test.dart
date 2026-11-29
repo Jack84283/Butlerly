@@ -187,6 +187,7 @@ void main() {
   test(
     'nearby amount stays in review instead of creating another purchase',
     () async {
+      statements.assignedSource = 'source';
       await transactions.save(
         _transaction(
           'nearby',
@@ -217,6 +218,14 @@ void main() {
       expect(
         (await groups.list()).single.transactionIds,
         isNot(contains(TransactionId('nearby'))),
+      );
+      final stored = (await statements.listRows('statement')).single;
+      final candidates = await service.statementReviewCandidates(stored, []);
+      expect(
+        (candidates as ApplicationSuccess<List<TransactionDto>>).value.map(
+          (candidate) => candidate.id,
+        ),
+        contains('nearby'),
       );
     },
   );
@@ -1309,8 +1318,10 @@ final class _Statements
     FinancialStatement value,
     List<StatementRow> valueRows,
   ) async => rows.addAll(valueRows);
+  String? assignedSource;
   @override
-  Future<FinancialStatement?> findStatement(String id) async => _statement();
+  Future<FinancialStatement?> findStatement(String id) async =>
+      _statement(paymentSourceId: assignedSource);
   @override
   Future<List<FinancialStatement>> listStatements({
     bool includeArchived = false,

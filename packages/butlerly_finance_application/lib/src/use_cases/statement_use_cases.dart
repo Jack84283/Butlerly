@@ -427,12 +427,16 @@ final class StatementServices {
         }),
       );
 
-  Future<Set<String>> _occupiedStatementTargets(Set<String> candidates) async {
+  Future<Set<String>> _occupiedStatementTargets(
+    Set<String> candidates, {
+    String? withinStatement,
+  }) async {
     if (candidates.isEmpty) return const {};
     final occupied = <String>{};
     for (final statement in await statements.listStatements(
       includeArchived: true,
     )) {
+      if (withinStatement != null && statement.id != withinStatement) continue;
       for (final row in await statements.listRows(statement.id)) {
         final id = row.transactionId;
         if (id != null &&
@@ -445,6 +449,42 @@ final class StatementServices {
     }
     return occupied;
   }
+
+  Future<ApplicationResult<List<TransactionDto>>> statementReviewCandidates(
+    StatementRow row,
+    List<TransactionId> canonicalCandidates,
+  ) => _runExclusive(
+    () => runApplication('load statement review candidates', () async {
+      final source = (await statements.findStatement(
+        row.statementId,
+      ))?.paymentSourceId;
+      final candidates = <String, TransactionDto>{};
+      for (final id in canonicalCandidates) {
+        final transaction = await transactions.findById(id);
+        if (transaction != null &&
+            transaction.status == TransactionStatus.active) {
+          candidates[id.value] = TransactionDto.fromDomain(transaction);
+        }
+      }
+      if (source != null) {
+        final result = await likelyMatches(row, source);
+        if (result case ApplicationSuccess<List<ReconciliationMatchCandidate>>(
+          :final value,
+        )) {
+          for (final candidate in value) {
+            candidates[candidate.transaction.id] = candidate.transaction;
+          }
+        }
+      }
+      final occupied = await _occupiedStatementTargets(
+        candidates.keys.toSet(),
+        withinStatement: row.statementId,
+      );
+      return List.unmodifiable(
+        candidates.values.where((entry) => !occupied.contains(entry.id)),
+      );
+    }),
+  );
 
   Future<StatementMatchAssessment> _assessMatch(
     StatementRow row,
@@ -1435,7 +1475,9 @@ final class StatementServices {
         );
       }
       if (!alreadyLinked &&
-          (await _occupiedStatementTargets({transactionId})).isNotEmpty) {
+          (await _occupiedStatementTargets({
+            transactionId,
+          }, withinStatement: row.statementId)).isNotEmpty) {
         throw const RepositoryException(
           RepositoryFailureCode.constraint,
           'statement transaction already linked',
