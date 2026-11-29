@@ -233,6 +233,8 @@ class AppLocalizations {
       'statementPaymentSettled': 'Payment settled',
       'statementSettlementNeedsReview': 'Confirm the payment settlement.',
       'statementDistinctPayment': 'Record a distinct payment',
+      'statementOccupiedPaymentMatch':
+          'A similar payment is already linked from another statement. Confirm that this is a separate payment to continue.',
       'statementUnlinkPayment': 'Unlink payment',
       'statementUnlinkBeforeSourceChange':
           'Unlink the statement payments before changing the payment source.',
@@ -1491,6 +1493,7 @@ class AppLocalizations {
       'statementPaymentSettled': '付款已结算',
       'statementSettlementNeedsReview': '请确认付款结算。',
       'statementDistinctPayment': '记录另一笔付款',
+      'statementOccupiedPaymentMatch': '类似付款已关联到另一份账单。请确认这是一笔不同的付款后继续。',
       'statementUnlinkPayment': '解除付款关联',
       'statementUnlinkBeforeSourceChange': '请先解除账单付款的关联，再更改付款来源。',
       'statementUnlinkPaymentBody': '将此账单行退回审核并保留付款结算？',
@@ -2603,6 +2606,8 @@ class AppLocalizations {
       'statementPaymentSettled': 'Pago liquidado',
       'statementSettlementNeedsReview': 'Confirma la liquidación del pago.',
       'statementDistinctPayment': 'Registrar un pago distinto',
+      'statementOccupiedPaymentMatch':
+          'Un pago similar ya está vinculado desde otro estado de cuenta. Confirma que es un pago distinto para continuar.',
       'statementUnlinkPayment': 'Desvincular pago',
       'statementUnlinkBeforeSourceChange':
           'Desvincula los pagos antes de cambiar la fuente de pago.',

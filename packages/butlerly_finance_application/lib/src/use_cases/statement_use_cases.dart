@@ -115,6 +115,19 @@ final class StatementServices {
     )).map(PaymentSettlementDto.fromDomain).toList(growable: false),
   );
 
+  Future<ApplicationResult<bool>> hasOccupiedMatchingSettlement(
+    StatementRow row,
+    String receivingCardId,
+  ) => runApplication('check occupied statement payment matches', () async {
+    final matches = await _matchingSettlements(row, receivingCardId);
+    if (matches.isNotEmpty) return false;
+    return (await _matchingSettlements(
+      row,
+      receivingCardId,
+      includeOccupied: true,
+    )).isNotEmpty;
+  });
+
   Future<List<PaymentSettlement>> _matchingSettlements(
     StatementRow row,
     String receivingCardId, {

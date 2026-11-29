@@ -575,6 +575,14 @@ void main() {
           (duplicateCardStatement, duplicateCardRow),
           (duplicateBankStatement, duplicateBankRow),
         ]) {
+          expect(
+            await paymentService.hasOccupiedMatchingSettlement(row, 'card'),
+            isA<ApplicationSuccess<bool>>().having(
+              (result) => result.value,
+              'occupied match',
+              isTrue,
+            ),
+          );
           final matches = await paymentService.matchingSettlements(row, 'card');
           expect(
             (matches as ApplicationSuccess<List<PaymentSettlementDto>>).value,

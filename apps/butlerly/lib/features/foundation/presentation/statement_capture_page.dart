@@ -2043,8 +2043,34 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         fundingUnknown;
     final matches = result.value;
     const distinct = (id: null, distinct: true);
+    var occupiedMatch = false;
+    if (matches.isEmpty) {
+      final occupiedResult = await widget.service.hasOccupiedMatchingSettlement(
+        row,
+        cardId,
+      );
+      if (!mounted) return;
+      if (occupiedResult is! ApplicationSuccess<bool>) {
+        _message(context.l10n.text('paymentSettlementSaveFailed'));
+        return;
+      }
+      occupiedMatch = occupiedResult.value;
+    }
     final selection = matches.isEmpty
-        ? null
+        ? occupiedMatch
+              ? await showButlerlySelectionSheet<({String? id, bool distinct})>(
+                  context: context,
+                  title: context.l10n.text('statementOccupiedPaymentMatch'),
+                  options: [
+                    ButlerlySelectionOption(
+                      value: distinct,
+                      child: Text(
+                        context.l10n.text('statementDistinctPayment'),
+                      ),
+                    ),
+                  ],
+                )
+              : null
         : await showButlerlySelectionSheet<({String? id, bool distinct})>(
             context: context,
             title: context.l10n.text('statementMatchingSettlements'),
@@ -2073,7 +2099,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             ],
           );
     final existingId = selection?.id;
-    if (!mounted || (matches.isNotEmpty && selection == null)) return;
+    if (!mounted ||
+        ((matches.isNotEmpty || occupiedMatch) && selection == null)) {
+      return;
+    }
     final existing = matches
         .where((value) => value.id == existingId)
         .firstOrNull;
