@@ -2103,6 +2103,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                       .where(
                         (value) =>
                             value.id.value != cardId &&
+                            value.type == PaymentSourceType.account &&
                             value.status == PaymentSourceStatus.active,
                       )
                       .toList(),

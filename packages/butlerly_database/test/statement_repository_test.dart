@@ -892,4 +892,83 @@ void main() {
     );
     expect(await statements.findStatement(statement.id), isNull);
   });
+
+  test(
+    'settled statement payment must reference a bank account funding source',
+    () async {
+      final now = DateTime.utc(2026, 11, 28);
+      await SqlitePaymentSourceRepository(database).save(
+        PaymentSource(
+          id: PaymentSourceId('cash'),
+          name: 'Cash',
+          type: PaymentSourceType.cash,
+        ),
+      );
+      await statements.saveStatement(
+        FinancialStatement(
+          id: 'card-payment-statement',
+          evidenceId: 'evidence',
+          paymentSourceId: 'source',
+          status: StatementStatus.ready,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final row = StatementRow(
+        id: 'card-payment-row',
+        statementId: 'card-payment-statement',
+        position: 0,
+        originalText: 'AUTOPAY',
+        postingDate: DateTime.utc(2026, 11, 15),
+        description: 'AUTOPAY',
+        amount: '-542.90',
+        currency: 'USD',
+        direction: TransactionDirection.transfer.name,
+        kind: StatementRowKind.payment,
+        status: StatementRowStatus.unresolved,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await statements.saveRows([row]);
+      await SqlitePaymentSettlementRepository(database).save(
+        PaymentSettlement(
+          id: PaymentSettlementId('cash-funded-settlement'),
+          paymentSourceId: PaymentSourceId('source'),
+          fundingPaymentSourceId: PaymentSourceId('cash'),
+          payment: Money(
+            amount: DecimalValue.parse('542.90'),
+            currency: CurrencyCode('USD'),
+          ),
+          paymentDate: '2026-11-15',
+          periodStart: '2026-10-20',
+          periodEnd: '2026-11-19',
+          status: PaymentSettlementStatus.open,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      await expectLater(
+        statements.updateRow(
+          StatementRow(
+            id: row.id,
+            statementId: row.statementId,
+            position: row.position,
+            originalText: row.originalText,
+            postingDate: row.postingDate,
+            description: row.description,
+            amount: row.amount,
+            currency: row.currency,
+            direction: row.direction,
+            kind: row.kind,
+            status: StatementRowStatus.settled,
+            sourceReferenceId: 'payment-settlement:cash-funded-settlement',
+            createdAt: row.createdAt,
+            updatedAt: now,
+          ),
+        ),
+        throwsA(isA<RepositoryException>()),
+      );
+    },
+  );
 }

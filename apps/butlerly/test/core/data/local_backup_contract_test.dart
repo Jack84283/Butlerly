@@ -79,6 +79,131 @@ void main() {
   });
 
   test(
+    'encrypted backup and restore preserves settlement links on both statements',
+    () async {
+      final fixture = await _Fixture.create();
+      addTearDown(fixture.dispose);
+      final db = fixture.database.database;
+      const timestamp = '2026-11-28T00:00:00.000Z';
+      for (final (id, name, type) in [
+        ('restore-card', 'Citi card', 'card'),
+        ('restore-bank', 'Checking account', 'account'),
+      ]) {
+        await db.insert('payment_sources', {
+          'id': id,
+          'name': name,
+          'type': type,
+          'status': 'active',
+          'created_at': timestamp,
+          'updated_at': timestamp,
+        });
+      }
+      await db.insert('payment_settlements', {
+        'id': 'restore-settlement',
+        'payment_source_id': 'restore-card',
+        'funding_payment_source_id': 'restore-bank',
+        'payment_amount_coefficient': '54290',
+        'payment_amount_scale': 2,
+        'payment_currency': 'USD',
+        'payment_date': '2026-11-15',
+        'period_start': '2026-10-20',
+        'period_end': '2026-11-19',
+        'status': 'open',
+        'description': 'AUTOPAY',
+        'created_at': timestamp,
+        'updated_at': timestamp,
+      });
+      for (final (index, id, sourceId, postingDate) in [
+        (0, 'restore-card-row', 'restore-card', '2026-11-15'),
+        (1, 'restore-bank-row', 'restore-bank', '2026-11-16'),
+      ]) {
+        final evidenceId = '$id-evidence';
+        final provenanceId = '$id-provenance';
+        await db.insert('provenances', {
+          'id': provenanceId,
+          'source_type': 'scan',
+          'captured_at': timestamp,
+        });
+        await db.insert('evidence_items', {
+          'id': evidenceId,
+          'type': 'document',
+          'original_name': '$id.pdf',
+          'media_type': 'application/pdf',
+          'provenance_id': provenanceId,
+          'created_at': timestamp,
+        });
+        final statementId = '$id-statement';
+        await db.insert('financial_statements', {
+          'id': statementId,
+          'evidence_id': evidenceId,
+          'payment_source_id': sourceId,
+          'status': 'completed',
+          'created_at': timestamp,
+          'updated_at': timestamp,
+        });
+        await db.insert('statement_rows', {
+          'id': id,
+          'statement_id': statementId,
+          'position': index,
+          'original_text': index == 0 ? 'AUTOPAY' : 'CARD PAYMENT',
+          'posting_date': postingDate,
+          'description': index == 0 ? 'AUTOPAY' : 'CARD PAYMENT',
+          'amount': '-542.90',
+          'currency': 'USD',
+          'direction': 'transfer',
+          'row_kind': 'payment',
+          'status': 'settled',
+          'source_reference_id': 'payment-settlement:restore-settlement',
+          'created_at': timestamp,
+          'updated_at': timestamp,
+        });
+      }
+
+      const password = 'correct horse battery staple';
+      final exportDirectory = await Directory.systemTemp.createTemp(
+        'butlerly-portable-export-',
+      );
+      addTearDown(() => exportDirectory.delete(recursive: true));
+      final encrypted = File(
+        path.join(exportDirectory.path, 'settlement-links.butlerlybackup'),
+      );
+      await fixture.manager.createPortableBackup(encrypted, password: password);
+      expect(await fixture.manager.isEncryptedBackup(encrypted), isTrue);
+
+      await db.delete('statement_rows');
+      await db.delete('financial_statements');
+      await db.delete('payment_settlements');
+      await fixture.manager.restore(
+        encrypted,
+        mode: LocalRestoreMode.replace,
+        password: password,
+      );
+
+      final settlement = (await fixture.database.database.query(
+        'payment_settlements',
+        where: 'id = ?',
+        whereArgs: ['restore-settlement'],
+      )).single;
+      expect(settlement['payment_source_id'], 'restore-card');
+      expect(settlement['funding_payment_source_id'], 'restore-bank');
+      final rows = await fixture.database.database.query(
+        'statement_rows',
+        orderBy: 'id',
+      );
+      expect(rows, hasLength(2));
+      expect(rows.map((row) => row['status']), everyElement('settled'));
+      expect(
+        rows.map((row) => row['source_reference_id']),
+        everyElement('payment-settlement:restore-settlement'),
+      );
+      expect(
+        await fixture.database.database.query('financial_statements'),
+        hasLength(2),
+      );
+    },
+  );
+
+  test(
     'backup and replace restore preserves rule definitions exactly',
     () async {
       final fixture = await _Fixture.create();

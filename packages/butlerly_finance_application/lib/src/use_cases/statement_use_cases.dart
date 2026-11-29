@@ -208,9 +208,15 @@ final class StatementServices {
           receiving.type != PaymentSourceType.card ||
           (source.type == PaymentSourceType.card &&
               source.id != receiving.id) ||
-          (source.type != PaymentSourceType.card &&
+          (source.type == PaymentSourceType.account &&
               fundingSourceId != statementSourceId)) {
         _invalidSettlement('The selected sources do not match the statement.');
+      }
+      if (source.type != PaymentSourceType.card &&
+          source.type != PaymentSourceType.account) {
+        _invalidSettlement(
+          'A statement payment must come from a card or bank account.',
+        );
       }
       // The staged row revision identifies a retry of the same confirmation.
       // Unlinking advances the revision, leaving retained settlements intact.
@@ -230,11 +236,16 @@ final class StatementServices {
       }
       final confirmedFunding =
           fundingSourceId ?? existing?.fundingPaymentSourceId?.value;
+      final funding = confirmedFunding == null
+          ? null
+          : await sources.findById(PaymentSourceId(confirmedFunding));
       if (confirmedFunding == null ||
           confirmedFunding == receivingCardId ||
-          await sources.findById(PaymentSourceId(confirmedFunding)) == null) {
+          funding == null ||
+          funding.type != PaymentSourceType.account ||
+          funding.status != PaymentSourceStatus.active) {
         _invalidSettlement(
-          'Confirm the funding source before completing this payment.',
+          'Confirm an active bank account before completing this payment.',
         );
       }
       if (existing?.fundingPaymentSourceId case final funding?

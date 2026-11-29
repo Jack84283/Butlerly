@@ -171,11 +171,14 @@ final class SqliteStatementRepository
     );
     final matches = await tx.rawQuery(
       '''SELECT p.*, fs.payment_source_id AS statement_source_id,
-                source.type AS statement_source_type, receiving.type AS receiving_type
+                source.type AS statement_source_type,
+                receiving.type AS receiving_type,
+                funding.type AS funding_type
          FROM financial_statements fs
          JOIN payment_sources source ON source.id = fs.payment_source_id
          JOIN payment_settlements p ON p.id = ?
          JOIN payment_sources receiving ON receiving.id = p.payment_source_id
+         LEFT JOIN payment_sources funding ON funding.id = p.funding_payment_source_id
          WHERE fs.id = ?
            AND NOT EXISTS (
              SELECT 1 FROM statement_rows occupied
@@ -191,11 +194,14 @@ final class SqliteStatementRepository
         row.amount == null ||
         match['receiving_type'] != PaymentSourceType.card.name ||
         match['funding_payment_source_id'] == null ||
+        match['funding_type'] != PaymentSourceType.account.name ||
         match['payment_currency'] != row.currency ||
         (match['statement_source_type'] == PaymentSourceType.card.name
             ? match['payment_source_id'] != match['statement_source_id']
-            : match['funding_payment_source_id'] !=
-                  match['statement_source_id']) ||
+            : match['statement_source_type'] !=
+                      PaymentSourceType.account.name ||
+                  match['funding_payment_source_id'] !=
+                      match['statement_source_id']) ||
         DecimalValue.fromParts(
               coefficient: BigInt.parse(
                 match['payment_amount_coefficient']! as String,

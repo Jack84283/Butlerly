@@ -327,10 +327,11 @@ void main() {
             type: PaymentSourceType.account,
           ),
         );
-        for (final type in [
-          PaymentSourceType.debitCard,
-          PaymentSourceType.wallet,
-        ]) {
+        for (final type in PaymentSourceType.values.where(
+          (type) =>
+              type != PaymentSourceType.account &&
+              type != PaymentSourceType.card,
+        )) {
           await sources.save(
             PaymentSource(
               id: PaymentSourceId(type.name),
@@ -414,6 +415,44 @@ void main() {
           ),
           isA<ApplicationSuccess<void>>(),
         );
+
+        for (final unsupportedFunding in [
+          'debitCard',
+          'cash',
+          'wallet',
+          'other',
+        ]) {
+          expect(
+            await before.settlePayment(
+              statementId: distinctStatement.id,
+              rowId: distinctRow.id,
+              statementSourceId: 'card',
+              receivingCardId: 'card',
+              fundingSourceId: unsupportedFunding,
+              confirmDistinctPayment: true,
+              periodStart: '2026-09-20',
+              periodEnd: '2026-10-19',
+            ),
+            isA<ApplicationFailure<void>>(),
+            reason: '$unsupportedFunding cannot be a bank funding source',
+          );
+        }
+        for (final (statement, row) in otherFundingRows) {
+          final sourceId = statement.paymentSourceId!;
+          expect(
+            await before.settlePayment(
+              statementId: statement.id,
+              rowId: row.id,
+              statementSourceId: sourceId,
+              receivingCardId: 'card',
+              fundingSourceId: sourceId,
+              periodStart: '2026-09-20',
+              periodEnd: '2026-10-19',
+            ),
+            isA<ApplicationFailure<void>>(),
+            reason: '$sourceId cannot be treated as a bank statement',
+          );
+        }
 
         await database.close();
         database = await open();
