@@ -170,6 +170,82 @@ void main() {
     },
   );
 
+  test(
+    'a low-confidence exact match stays unresolved after confirmation',
+    () async {
+      await transactions.save(
+        _transaction(
+          'existing-low',
+          amount: '32',
+          paymentSourceId: 'source',
+          description: 'Merchant uncertain',
+        ),
+      );
+      final row = _row('uncertain', amount: '32', confidence: .5);
+      final result = await service.assessMatches([row], 'source');
+      final assessed =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessed[row.id]?.status, StatementMatchStatus.needsReview);
+      final confirmation = await service.importBatch(
+        _statement(),
+        [row],
+        'source',
+        reviewedMatches: assessed,
+      );
+      final summary =
+          (confirmation as ApplicationSuccess<StatementImportSummary>).value;
+      expect(summary.linked, 0);
+      expect(summary.imported, 0);
+      expect(
+        (await statements.listRows('statement')).single.status,
+        StatementRowStatus.unresolved,
+      );
+    },
+  );
+
+  test('pending statement evidence keeps a resolved group visible', () async {
+    final row = _row('pending-evidence', status: StatementRowStatus.unresolved);
+    await service.create(_statement(), [row]);
+    final decision = DuplicateCandidateGroup(
+      id: 'keep-both',
+      transactionIds: [TransactionId('one'), TransactionId('two')],
+      duplicateKey: DuplicateTransactionKey(
+        transactionDate: '2026-08-20',
+        amount: DecimalValue.parse('12'),
+        currency: 'USD',
+        direction: 'expense',
+      ),
+      status: DuplicateCandidateGroupStatus.keepBoth,
+      statementRows: [
+        DuplicateCandidateStatementRow(
+          statementId: row.statementId,
+          rowId: row.id,
+        ),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    );
+    await groups.save(decision);
+    final list = ListDuplicateCandidateGroups(groups, statements: statements);
+    final result = await list();
+    expect(
+      (result as ApplicationSuccess<List<DuplicateCandidateGroup>>).value,
+      [decision],
+    );
+    expect(
+      (await groups.list()).single.status,
+      DuplicateCandidateGroupStatus.keepBoth,
+    );
+    final persisted = (await statements.listRows('statement')).single;
+    await service.setDisposition(persisted, StatementRowStatus.deferred);
+    final deferred = await list();
+    expect(
+      (deferred as ApplicationSuccess<List<DuplicateCandidateGroup>>).value,
+      isEmpty,
+    );
+  });
+
   test('assessment counts every same-batch duplicate row once', () async {
     final result = await service.assessBatch(_statement(), [
       _row('same-a', amount: '12'),

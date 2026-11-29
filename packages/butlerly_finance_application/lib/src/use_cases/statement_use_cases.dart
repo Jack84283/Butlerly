@@ -540,6 +540,7 @@ final class StatementServices {
     }
     final candidate = matches.value.length == 1 ? matches.value.single : null;
     if (candidate != null &&
+        !intakePolicy.needsConfidenceReview(row.confidence) &&
         candidate.assessment.conflicts.isEmpty &&
         candidate.assessment.reasons.contains('transaction date matches') &&
         candidate.assessment.reasons.contains('merchant text matches') &&
@@ -1127,7 +1128,7 @@ final class StatementServices {
       final result = <StatementReviewException>[];
       final groups = await duplicateGroups.list();
       final duplicateReferences = {
-        for (final group in groups.where((group) => group.isUnresolved))
+        for (final group in groups)
           for (final reference in group.statementRows) reference.canonical,
       };
       final knownReferences = {
@@ -1840,7 +1841,7 @@ final class StatementServices {
         updatedAt: now,
       ),
     );
-    return status == DuplicateCandidateGroupStatus.unresolved;
+    return statementRows.isNotEmpty;
   }
 
   Future<List<String>> _candidateTransactionIdsForRow(StatementRow row) async {

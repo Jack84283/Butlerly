@@ -61,10 +61,9 @@ final class SqliteStatementRepository
   @override
   Future<FinancialStatement?> findStatement(String id) async {
     return _mapped('find statement', () async {
-      final rows = await database.connection.query(
-        'financial_statements',
-        where: 'id = ?',
-        whereArgs: [id],
+      final rows = await database.connection.rawQuery(
+        '$_statementsWithProgress WHERE s.id = ?',
+        [id],
       );
       return rows.isEmpty ? null : _statement(rows.single);
     });
@@ -75,13 +74,34 @@ final class SqliteStatementRepository
     bool includeArchived = false,
   }) => _mapped(
     'list statements',
-    () async => (await database.connection.query(
-      'financial_statements',
-      where: includeArchived ? null : 'status != ?',
-      whereArgs: includeArchived ? null : [StatementStatus.archived.name],
-      orderBy: 'updated_at DESC',
+    () async => (await database.connection.rawQuery(
+      '$_statementsWithProgress '
+      '${includeArchived ? '' : 'WHERE s.status != ? '}'
+      'ORDER BY s.updated_at DESC',
+      includeArchived ? [] : [StatementStatus.archived.name],
     )).map(_statement).toList(growable: false),
   );
+
+  // Derive progress on reads too, so legacy databases and restored backups
+  // report exclusion-aware status without a migration or rewrite.
+  static const _statementsWithProgress = """
+    SELECT s.*, CASE
+      WHEN s.status = 'archived' OR p.row_count IS NULL THEN s.status
+      WHEN s.payment_source_id IS NULL THEN 'needsSource'
+      WHEN p.outstanding = 0 AND p.excluded > 0 THEN 'completedWithExclusions'
+      WHEN p.outstanding = 0 THEN 'completed'
+      WHEN p.confirmed > 0 THEN 'partial'
+      ELSE 'ready'
+    END AS effective_status
+    FROM financial_statements s
+    LEFT JOIN (
+      SELECT statement_id, COUNT(*) AS row_count,
+        SUM(status = 'skipped') AS excluded,
+        SUM(status IN ('saved', 'linked', 'settled')) AS confirmed,
+        SUM(status NOT IN ('saved', 'linked', 'settled', 'skipped')) AS outstanding
+      FROM statement_rows GROUP BY statement_id
+    ) p ON p.statement_id = s.id
+  """;
 
   @override
   Future<List<StatementRow>> listRows(String statementId) => _mapped(
@@ -559,52 +579,18 @@ final class SqliteStatementRepository
     String statementId,
     DateTime updatedAt,
   ) async {
-    final parents = await tx.query(
-      'financial_statements',
-      columns: ['status', 'payment_source_id'],
-      where: 'id = ?',
-      whereArgs: [statementId],
-      limit: 1,
+    final parents = await tx.rawQuery(
+      '$_statementsWithProgress WHERE s.id = ?',
+      [statementId],
     );
-    if (parents.isEmpty) return;
-    final currentStatus = parents.single['status'] as String;
-    if (currentStatus == StatementStatus.archived.name) return;
-    final statementRows = await tx.query(
-      'statement_rows',
-      columns: ['status'],
-      where: 'statement_id = ?',
-      whereArgs: [statementId],
-    );
-    if (statementRows.isEmpty) return;
-    final terminal = statementRows.every(
-      (row) => const [
-        'saved',
-        'linked',
-        'skipped',
-        'settled',
-      ].contains(row['status']),
-    );
-    final hasConfirmed = statementRows.any(
-      (row) => const ['saved', 'linked', 'settled'].contains(row['status']),
-    );
-    final hasExclusions = statementRows.any(
-      (row) => row['status'] == StatementRowStatus.skipped.name,
-    );
-    final status = parents.single['payment_source_id'] == null
-        ? StatementStatus.needsSource
-        : terminal
-        ? (hasExclusions
-              ? StatementStatus.completedWithExclusions
-              : StatementStatus.completed)
-        : hasConfirmed
-        ? StatementStatus.partial
-        : StatementStatus.ready;
+    final parent = parents.firstOrNull;
+    if (parent == null || parent['status'] == StatementStatus.archived.name) {
+      return;
+    }
+    final status = parent['effective_status'] as String;
     await tx.update(
       'financial_statements',
-      {
-        'status': status.name,
-        'updated_at': updatedAt.toUtc().toIso8601String(),
-      },
+      {'status': status, 'updated_at': updatedAt.toUtc().toIso8601String()},
       where: 'id = ?',
       whereArgs: [statementId],
     );
@@ -635,7 +621,9 @@ final class SqliteStatementRepository
         id: r['id']! as String,
         evidenceId: r['evidence_id']! as String,
         paymentSourceId: r['payment_source_id'] as String?,
-        status: StatementStatus.values.byName(r['status']! as String),
+        status: StatementStatus.values.byName(
+          (r['effective_status'] ?? r['status'])! as String,
+        ),
         institution: r['institution'] as String?,
         maskedAccountIdentifier: r['masked_account_identifier'] as String?,
         periodStart: _parseDate(r['period_start']),

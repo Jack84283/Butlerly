@@ -618,6 +618,12 @@ void main() {
       );
 
       await statements.assignPaymentSource('progress-statement', 'source', now);
+      await database.connection.update(
+        'financial_statements',
+        {'status': StatementStatus.partial.name},
+        where: 'id = ?',
+        whereArgs: ['progress-statement'],
+      );
       expect(
         (await statements.findStatement('progress-statement'))?.status,
         StatementStatus.ready,
@@ -635,6 +641,16 @@ void main() {
       );
       expect(
         (await statements.findStatement('progress-statement'))?.status,
+        StatementStatus.completedWithExclusions,
+      );
+      await database.connection.update(
+        'financial_statements',
+        {'status': StatementStatus.completed.name},
+        where: 'id = ?',
+        whereArgs: ['progress-statement'],
+      );
+      expect(
+        (await statements.listStatements()).single.status,
         StatementStatus.completedWithExclusions,
       );
       await database.connection.update(
