@@ -1984,6 +1984,7 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                   sources: widget.sources
                       .where(
                         (value) =>
+                            value.type == PaymentSourceType.account &&
                             value.id.value != _paymentSourceId &&
                             (value.status == PaymentSourceStatus.active ||
                                 value.id.value == _fundingPaymentSourceId),

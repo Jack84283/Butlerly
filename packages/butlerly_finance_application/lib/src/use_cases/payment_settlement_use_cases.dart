@@ -68,11 +68,19 @@ final class SavePaymentSettlement {
         : clearFundingPaymentSource
         ? null
         : existing?.fundingPaymentSourceId;
-    if (fundingPaymentSourceId != null &&
-        await paymentSources.findById(funding!) == null) {
+    final fundingSource = funding == null
+        ? null
+        : await paymentSources.findById(funding);
+    if (fundingPaymentSourceId != null && fundingSource == null) {
       throw const RepositoryException(
         RepositoryFailureCode.notFound,
         'save payment settlement funding source',
+      );
+    }
+    if (funding != null && fundingSource?.type != PaymentSourceType.account) {
+      throw const RepositoryException(
+        RepositoryFailureCode.constraint,
+        'payment settlement funding source must be a bank account',
       );
     }
     final paymentFactsChanged =

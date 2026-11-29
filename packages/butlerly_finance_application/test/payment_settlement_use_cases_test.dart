@@ -236,6 +236,29 @@ void main() {
     expect(result, isA<ApplicationFailure<PaymentSettlementDto>>());
   });
 
+  test('requires a bank account as the funding source', () async {
+    await sources.save(
+      PaymentSource(
+        id: PaymentSourceId('wallet'),
+        name: 'Wallet',
+        type: PaymentSourceType.wallet,
+      ),
+    );
+
+    final result = await SavePaymentSettlement(settlements, sources, clock)(
+      id: 'settlement-wallet-funding',
+      paymentSourceId: 'visa',
+      fundingPaymentSourceId: 'wallet',
+      payment: money('10.00'),
+      paymentDate: '2026-09-20',
+      periodStart: '2026-08-15',
+      periodEnd: '2026-09-14',
+    );
+
+    expect(result, isA<ApplicationFailure<PaymentSettlementDto>>());
+    expect(settlements.values, isEmpty);
+  });
+
   test('only active credit cards can start a new settlement', () async {
     final save = SavePaymentSettlement(settlements, sources, clock);
     for (final type in PaymentSourceType.values) {

@@ -18,8 +18,17 @@ final class SqlitePaymentSourceRepository implements PaymentSourceRepository {
             UNION ALL
             SELECT 1 FROM payment_settlements
             WHERE payment_source_id = ? AND ? != 'card'
+            UNION ALL
+            SELECT 1 FROM payment_settlements
+            WHERE funding_payment_source_id = ? AND ? != 'account'
             LIMIT 1""",
-        [value.id.value, value.id.value, value.type.name],
+        [
+          value.id.value,
+          value.id.value,
+          value.type.name,
+          value.id.value,
+          value.type.name,
+        ],
       );
       if (links.isNotEmpty) {
         throw const RepositoryException(

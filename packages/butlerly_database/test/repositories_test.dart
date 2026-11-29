@@ -951,6 +951,113 @@ void main() {
     },
   );
 
+  test(
+    'blocks a funding source type change while a card statement row is settled',
+    () async {
+      final sources = SqlitePaymentSourceRepository(database);
+      final card = PaymentSource(
+        id: PaymentSourceId('linked-card'),
+        name: 'Credit card',
+        type: PaymentSourceType.card,
+      );
+      final bank = PaymentSource(
+        id: PaymentSourceId('linked-bank'),
+        name: 'Checking account',
+        type: PaymentSourceType.account,
+      );
+      await sources.save(card);
+      await sources.save(bank);
+      await SqliteEvidenceRepository(database).save(
+        EvidenceItem(
+          id: EvidenceId('linked-card-evidence'),
+          type: EvidenceType.document,
+          originalName: 'synthetic-statement.pdf',
+          mediaType: 'application/pdf',
+          provenance: Provenance(
+            id: ProvenanceId('linked-card-provenance'),
+            sourceType: ProvenanceSourceType.scan,
+            capturedAt: now,
+            originalRepresentation: 'Synthetic statement',
+          ),
+          createdAt: now,
+        ),
+      );
+      final statement = FinancialStatement(
+        id: 'linked-card-statement',
+        evidenceId: 'linked-card-evidence',
+        paymentSourceId: card.id.value,
+        status: StatementStatus.ready,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final row = StatementRow(
+        id: 'linked-card-payment-row',
+        statementId: statement.id,
+        position: 0,
+        originalText: 'AUTOPAY',
+        postingDate: DateTime.utc(2026, 8, 9),
+        amount: '-10.00',
+        currency: 'USD',
+        direction: TransactionDirection.transfer.name,
+        kind: StatementRowKind.payment,
+        status: StatementRowStatus.unresolved,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final statementRepository = SqliteStatementRepository(database);
+      await statementRepository.saveStatementWithRows(statement, [row]);
+      await SqlitePaymentSettlementRepository(database).save(
+        PaymentSettlement(
+          id: PaymentSettlementId('linked-card-settlement'),
+          paymentSourceId: card.id,
+          fundingPaymentSourceId: bank.id,
+          payment: Money(
+            amount: DecimalValue.parse('10.00'),
+            currency: CurrencyCode('USD'),
+          ),
+          paymentDate: '2026-08-09',
+          periodStart: '2026-07-01',
+          periodEnd: '2026-07-31',
+          status: PaymentSettlementStatus.open,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await statementRepository.updateRow(
+        StatementRow(
+          id: row.id,
+          statementId: row.statementId,
+          position: row.position,
+          originalText: row.originalText,
+          postingDate: row.postingDate,
+          amount: row.amount,
+          currency: row.currency,
+          direction: row.direction,
+          kind: row.kind,
+          status: StatementRowStatus.settled,
+          sourceReferenceId: 'payment-settlement:linked-card-settlement',
+          createdAt: row.createdAt,
+          updatedAt: now,
+        ),
+      );
+
+      await expectLater(
+        sources.save(
+          PaymentSource(
+            id: bank.id,
+            name: bank.name,
+            type: PaymentSourceType.debitCard,
+          ),
+        ),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect(
+        (await sources.findById(bank.id))?.type,
+        PaymentSourceType.account,
+      );
+    },
+  );
+
   test('round-trips a complete transaction aggregate', () async {
     final paymentSource = PaymentSource(
       id: PaymentSourceId('source-1'),
