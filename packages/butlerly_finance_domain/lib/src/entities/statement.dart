@@ -151,9 +151,9 @@ final class StatementRow {
   final String originalText;
   final DateTime? transactionDate;
   final DateTime? postingDate;
-  DateTime? get effectiveDate =>
-      transactionDate ??
-      (kind == StatementRowKind.payment ? postingDate : null);
+  DateTime? get effectiveDate => kind == StatementRowKind.payment
+      ? postingDate ?? transactionDate
+      : transactionDate;
   final String? description;
   final String? amount;
   final String? currency;

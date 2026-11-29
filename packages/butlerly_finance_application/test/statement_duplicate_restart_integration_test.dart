@@ -284,11 +284,13 @@ void main() {
         FinancialStatement statement,
         DateTime date, {
         StatementRowKind kind = StatementRowKind.payment,
+        DateTime? transactionDate,
       }) => StatementRow(
         id: '${statement.id}-payment',
         statementId: statement.id,
         position: 0,
         originalText: 'Synthetic card payment',
+        transactionDate: transactionDate,
         postingDate: date,
         amount: '542.90',
         currency: 'USD',
@@ -305,8 +307,13 @@ void main() {
         cardStatement,
         DateTime(2026, 11, 15),
         kind: StatementRowKind.other,
+        transactionDate: DateTime(2026, 11, 1),
       );
-      final bankRow = payment(bankStatement, DateTime(2026, 11, 17));
+      final bankRow = payment(
+        bankStatement,
+        DateTime(2026, 11, 17),
+        transactionDate: DateTime(2026, 11, 1),
+      );
       final distinctStatement = record('distinct-card-statement', 'card');
       final distinctRow = payment(distinctStatement, DateTime(2026, 11, 16));
       final otherFundingRows = <(FinancialStatement, StatementRow)>[];
@@ -514,7 +521,7 @@ void main() {
           final row = (await statements.listRows(statement.id)).single;
           expect(row.status, StatementRowStatus.settled);
           expect(row.sourceReferenceId, 'payment-settlement:${existing.id}');
-          expect(row.transactionDate, isNull);
+          expect(row.transactionDate, DateTime(2026, 11, 1));
           expect(row.postingDate, isNotNull);
         }
         final paymentRepository = SqlitePaymentSettlementRepository(database);
