@@ -14,6 +14,7 @@ final class PaymentSettlementDto {
     required this.createdAt,
     required this.updatedAt,
     this.statementBalance,
+    this.fundingPaymentSourceId,
     this.description,
     this.externalReference,
   });
@@ -22,6 +23,7 @@ final class PaymentSettlementDto {
       PaymentSettlementDto(
         id: value.id.value,
         paymentSourceId: value.paymentSourceId.value,
+        fundingPaymentSourceId: value.fundingPaymentSourceId?.value,
         payment: value.payment,
         paymentDate: value.paymentDate,
         periodStart: value.periodStart,
@@ -36,6 +38,7 @@ final class PaymentSettlementDto {
 
   final String id;
   final String paymentSourceId;
+  final String? fundingPaymentSourceId;
   final Money payment;
   final String paymentDate;
   final String periodStart;

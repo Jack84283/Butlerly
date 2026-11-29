@@ -50,4 +50,26 @@ void main() {
       same(expected),
     );
   });
+  test(
+    'treats Citi and Citibank as one issuer and rejects issuer conflicts',
+    () {
+      final expected = source('citi', issuer: 'Citibank');
+      expect(
+        confidentlyMatchStatementSource(
+          maskedAccountIdentifier: '••••1234',
+          institution: 'Citi',
+          sources: [expected],
+        ),
+        same(expected),
+      );
+      expect(
+        confidentlyMatchStatementSource(
+          maskedAccountIdentifier: '••••1234',
+          institution: 'Citi',
+          sources: [source('other', issuer: 'Other Bank')],
+        ),
+        isNull,
+      );
+    },
+  );
 }

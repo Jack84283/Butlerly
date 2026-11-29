@@ -513,6 +513,8 @@ final class FinanceServices {
                statements as StatementWorkflowRepository,
                const SystemApplicationClock(),
                evidence: evidence,
+               paymentSettlements: paymentSettlements,
+               paymentSources: paymentSources,
                merchants: merchants,
                invalidateAnalysis: analysisInvalidation,
                consistencyGate: consistencyGate,

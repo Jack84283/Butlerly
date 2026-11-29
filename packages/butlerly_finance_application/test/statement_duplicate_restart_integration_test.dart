@@ -177,6 +177,7 @@ void main() {
           confidence: pending.confidence,
           sourceContext: 'User correction survives retry',
           status: StatementRowStatus.unresolved,
+          reviewReason: pending.reviewReason,
           createdAt: pending.createdAt,
           updatedAt: pending.updatedAt.add(const Duration(seconds: 1)),
         );
@@ -218,6 +219,633 @@ void main() {
       } finally {
         await Directory(directory.path).delete(recursive: true);
       }
+    },
+  );
+  test(
+    'card and funding statements share one settlement across reload',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'statement-settlement-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/butlerly.db';
+      final schema = await File(
+        '../butlerly_database/database/schema/v1.sql',
+      ).readAsString();
+      final now = DateTime.utc(2026, 11, 19);
+      final migrations = parseDeploymentMigrations(
+        await File(
+          '../butlerly_database/database/migrations/deployment.sql',
+        ).readAsString(),
+      );
+      Future<ButlerlyDatabase> open({
+        int version = ButlerlyDatabase.databaseVersion,
+      }) async {
+        final database = ButlerlyDatabase(
+          factory: databaseFactoryFfi,
+          path: path,
+          targetVersion: version,
+          schemaSql: version == 19
+              ? schema.replaceFirst(
+                  '      funding_payment_source_id TEXT REFERENCES payment_sources(id) ON DELETE SET NULL,\n',
+                  '',
+                )
+              : schema,
+          migrations: migrations,
+        );
+        await database.open();
+        return database;
+      }
+
+      StatementServices service(ButlerlyDatabase database) {
+        final statements = SqliteStatementRepository(database);
+        final transactions = SqliteTransactionRepository(database);
+        return StatementServices(
+          statements,
+          transactions,
+          statements,
+          _Clock(now),
+          duplicateGroups: SqliteDuplicateCandidateGroupRepository(database),
+          duplicateChecker: DuplicateTransactionChecker(transactions),
+          paymentSources: SqlitePaymentSourceRepository(database),
+          paymentSettlements: SqlitePaymentSettlementRepository(database),
+        );
+      }
+
+      FinancialStatement record(String id, String source) => FinancialStatement(
+        id: id,
+        paymentSourceId: source,
+        evidenceId: '$id-evidence',
+        status: StatementStatus.ready,
+        createdAt: now,
+        updatedAt: now,
+      );
+      StatementRow payment(
+        FinancialStatement statement,
+        DateTime date, {
+        StatementRowKind kind = StatementRowKind.payment,
+        DateTime? transactionDate,
+        StatementRowStatus status = StatementRowStatus.unresolved,
+        String? sourceReferenceId,
+      }) => StatementRow(
+        id: '${statement.id}-payment',
+        statementId: statement.id,
+        position: 0,
+        originalText: 'Synthetic card payment',
+        transactionDate: transactionDate,
+        postingDate: date,
+        amount: '542.90',
+        currency: 'USD',
+        direction: 'transfer',
+        kind: kind,
+        status: status,
+        sourceReferenceId: sourceReferenceId,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final cardStatement = record('card-statement', 'card');
+      final bankStatement = record('bank-statement', 'bank');
+      final cardRow = payment(
+        cardStatement,
+        DateTime(2026, 11, 15),
+        kind: StatementRowKind.other,
+        transactionDate: DateTime(2026, 11, 1),
+      );
+      final bankRow = payment(
+        bankStatement,
+        DateTime(2026, 11, 17),
+        transactionDate: DateTime(2026, 11, 1),
+      );
+      final distinctStatement = record('distinct-card-statement', 'card');
+      final distinctRow = payment(distinctStatement, DateTime(2026, 11, 16));
+      final otherFundingRows = <(FinancialStatement, StatementRow)>[];
+      var database = await open(version: 19);
+      try {
+        final sources = SqlitePaymentSourceRepository(database);
+        await sources.save(
+          PaymentSource(
+            id: PaymentSourceId('card'),
+            name: 'Example card',
+            type: PaymentSourceType.card,
+          ),
+        );
+        await sources.save(
+          PaymentSource(
+            id: PaymentSourceId('bank'),
+            name: 'Example checking',
+            type: PaymentSourceType.account,
+          ),
+        );
+        for (final type in PaymentSourceType.values.where(
+          (type) =>
+              type != PaymentSourceType.account &&
+              type != PaymentSourceType.card,
+        )) {
+          await sources.save(
+            PaymentSource(
+              id: PaymentSourceId(type.name),
+              name: type.name,
+              type: type,
+            ),
+          );
+          final statement = record('${type.name}-statement', type.name);
+          otherFundingRows.add((
+            statement,
+            payment(statement, DateTime(2026, 11, 17)),
+          ));
+        }
+        for (final (statement, row) in [
+          (cardStatement, cardRow),
+          (bankStatement, bankRow),
+          (distinctStatement, distinctRow),
+          ...otherFundingRows,
+        ]) {
+          await SqliteEvidenceRepository(database).save(
+            EvidenceItem(
+              id: EvidenceId(statement.evidenceId),
+              type: EvidenceType.document,
+              originalName: 'synthetic.pdf',
+              mediaType: 'application/pdf',
+              provenance: Provenance(
+                id: ProvenanceId('${statement.id}-provenance'),
+                sourceType: ProvenanceSourceType.scan,
+                capturedAt: now,
+                originalRepresentation: 'Synthetic evidence',
+              ),
+              createdAt: now,
+            ),
+          );
+          await SqliteStatementRepository(
+            database,
+          ).saveStatementWithRows(statement, [row]);
+        }
+        await database.close();
+        database = await open();
+        final before = service(database);
+        final loadedCardRows =
+            await before.rows(cardStatement.id)
+                as ApplicationSuccess<List<StatementRow>>;
+        expect(loadedCardRows.value.single.kind, StatementRowKind.payment);
+        final batch = await before.importBatch(cardStatement, [
+          cardRow,
+        ], 'card');
+        expect(
+          (batch as ApplicationSuccess<StatementImportSummary>).value.imported,
+          0,
+        );
+        expect(
+          (await before.rows(cardStatement.id)
+                  as ApplicationSuccess<List<StatementRow>>)
+              .value
+              .single
+              .status,
+          StatementRowStatus.unresolved,
+        );
+        expect(
+          await before.settlePayment(
+            statementId: cardStatement.id,
+            rowId: cardRow.id,
+            statementSourceId: 'card',
+            receivingCardId: 'card',
+            periodStart: '2026-09-20',
+            periodEnd: '2026-10-19',
+          ),
+          isA<ApplicationFailure<void>>(),
+        );
+        expect(
+          await before.settlePayment(
+            statementId: cardStatement.id,
+            rowId: cardRow.id,
+            statementSourceId: 'card',
+            receivingCardId: 'card',
+            fundingSourceId: 'bank',
+            periodStart: '2026-09-20',
+            periodEnd: '2026-10-19',
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+
+        for (final unsupportedFunding in [
+          'debitCard',
+          'cash',
+          'wallet',
+          'other',
+        ]) {
+          expect(
+            await before.settlePayment(
+              statementId: distinctStatement.id,
+              rowId: distinctRow.id,
+              statementSourceId: 'card',
+              receivingCardId: 'card',
+              fundingSourceId: unsupportedFunding,
+              confirmDistinctPayment: true,
+              periodStart: '2026-09-20',
+              periodEnd: '2026-10-19',
+            ),
+            isA<ApplicationFailure<void>>(),
+            reason: '$unsupportedFunding cannot be a bank funding source',
+          );
+        }
+        for (final (statement, row) in otherFundingRows) {
+          final sourceId = statement.paymentSourceId!;
+          expect(
+            await before.settlePayment(
+              statementId: statement.id,
+              rowId: row.id,
+              statementSourceId: sourceId,
+              receivingCardId: 'card',
+              fundingSourceId: sourceId,
+              periodStart: '2026-09-20',
+              periodEnd: '2026-10-19',
+            ),
+            isA<ApplicationFailure<void>>(),
+            reason: '$sourceId cannot be treated as a bank statement',
+          );
+        }
+
+        await database.close();
+        database = await open();
+        final after = service(database);
+        final matches = await after.matchingSettlements(bankRow, 'card');
+        final existing =
+            (matches as ApplicationSuccess<List<PaymentSettlementDto>>)
+                .value
+                .single;
+        expect(existing.fundingPaymentSourceId, 'bank');
+        for (final (_, row) in otherFundingRows) {
+          final candidates = await after.matchingSettlements(row, 'card');
+          expect(
+            (candidates as ApplicationSuccess<List<PaymentSettlementDto>>)
+                .value,
+            isEmpty,
+          );
+        }
+        expect(
+          await after.setDisposition(bankRow, StatementRowStatus.deferred),
+          isA<ApplicationSuccess<void>>(),
+        );
+        expect(
+          await after.settlePayment(
+            statementId: bankStatement.id,
+            rowId: bankRow.id,
+            statementSourceId: 'bank',
+            receivingCardId: 'card',
+            fundingSourceId: 'bank',
+            periodStart: '2026-09-20',
+            periodEnd: '2026-10-19',
+          ),
+          isA<ApplicationFailure<void>>(),
+        );
+        expect(
+          await after.settlePayment(
+            statementId: bankStatement.id,
+            rowId: bankRow.id,
+            statementSourceId: 'bank',
+            receivingCardId: 'card',
+            fundingSourceId: 'bank',
+            existingSettlementId: existing.id,
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+
+        await database.close();
+        database = await open();
+        final value = (await SqlitePaymentSettlementRepository(
+          database,
+        ).listAll()).single;
+        expect(value.payment.amount, DecimalValue.parse('542.90'));
+        expect(value.paymentSourceId.value, 'card');
+        expect(value.fundingPaymentSourceId?.value, 'bank');
+        expect(value.paymentDate, '2026-11-15');
+        expect(await SqliteTransactionRepository(database).listAll(), isEmpty);
+        final statements = SqliteStatementRepository(database);
+        for (final statement in [cardStatement, bankStatement]) {
+          final row = (await statements.listRows(statement.id)).single;
+          expect(row.status, StatementRowStatus.settled);
+          expect(row.sourceReferenceId, 'payment-settlement:${existing.id}');
+          expect(row.transactionDate, DateTime(2026, 11, 1));
+          expect(row.postingDate, isNotNull);
+        }
+        final paymentRepository = SqlitePaymentSettlementRepository(database);
+        final paymentService = service(database);
+        final duplicateCardStatement = record(
+          'duplicate-card-statement',
+          'card',
+        );
+        final duplicateCardRow = payment(
+          duplicateCardStatement,
+          DateTime(2026, 11, 15),
+        );
+        final duplicateBankStatement = record(
+          'duplicate-bank-statement',
+          'bank',
+        );
+        final duplicateBankRow = payment(
+          duplicateBankStatement,
+          DateTime(2026, 11, 17),
+        );
+        for (final statement in [
+          duplicateCardStatement,
+          duplicateBankStatement,
+        ]) {
+          await SqliteEvidenceRepository(database).save(
+            EvidenceItem(
+              id: EvidenceId(statement.evidenceId),
+              type: EvidenceType.document,
+              originalName: 'synthetic.pdf',
+              mediaType: 'application/pdf',
+              provenance: Provenance(
+                id: ProvenanceId('${statement.id}-provenance'),
+                sourceType: ProvenanceSourceType.scan,
+                capturedAt: now,
+                originalRepresentation: 'Synthetic evidence',
+              ),
+              createdAt: now,
+            ),
+          );
+        }
+        await statements.saveStatementWithRows(duplicateCardStatement, [
+          duplicateCardRow,
+        ]);
+        await statements.saveStatementWithRows(duplicateBankStatement, [
+          duplicateBankRow,
+        ]);
+        for (final (statement, row) in [
+          (duplicateCardStatement, duplicateCardRow),
+          (duplicateBankStatement, duplicateBankRow),
+        ]) {
+          expect(
+            await paymentService.hasOccupiedMatchingSettlement(row, 'card'),
+            isA<ApplicationSuccess<bool>>().having(
+              (result) => result.value,
+              'occupied match',
+              isTrue,
+            ),
+          );
+          final matches = await paymentService.matchingSettlements(row, 'card');
+          expect(
+            (matches as ApplicationSuccess<List<PaymentSettlementDto>>).value,
+            isEmpty,
+            reason: 'A linked settlement is already occupied for this side.',
+          );
+          expect(
+            await paymentService.settlePayment(
+              statementId: statement.id,
+              rowId: row.id,
+              statementSourceId: statement.paymentSourceId!,
+              receivingCardId: 'card',
+              fundingSourceId: 'bank',
+              existingSettlementId: existing.id,
+            ),
+            isA<ApplicationFailure<void>>(),
+          );
+          await expectLater(
+            statements.updateRow(
+              payment(
+                statement,
+                row.postingDate!,
+                status: StatementRowStatus.settled,
+                sourceReferenceId: 'payment-settlement:${existing.id}',
+              ),
+            ),
+            throwsA(isA<RepositoryException>()),
+          );
+        }
+        expect(
+          await paymentService.settlePayment(
+            statementId: distinctStatement.id,
+            rowId: distinctRow.id,
+            statementSourceId: 'card',
+            receivingCardId: 'card',
+            fundingSourceId: 'bank',
+            periodStart: '2026-09-20',
+            periodEnd: '2026-10-19',
+          ),
+          isA<ApplicationFailure<void>>(),
+        );
+        expect(
+          await paymentService.settlePayment(
+            statementId: distinctStatement.id,
+            rowId: distinctRow.id,
+            statementSourceId: 'card',
+            receivingCardId: 'card',
+            fundingSourceId: 'bank',
+            confirmDistinctPayment: true,
+            periodStart: '2026-09-20',
+            periodEnd: '2026-10-19',
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+        expect(await paymentRepository.listAll(), hasLength(2));
+        await expectLater(
+          paymentRepository.save(
+            PaymentSettlement(
+              id: value.id,
+              paymentSourceId: value.paymentSourceId,
+              fundingPaymentSourceId: value.fundingPaymentSourceId,
+              payment: Money(
+                amount: DecimalValue.parse('100'),
+                currency: CurrencyCode('USD'),
+              ),
+              paymentDate: value.paymentDate,
+              periodStart: value.periodStart,
+              periodEnd: value.periodEnd,
+              status: value.status,
+              createdAt: value.createdAt,
+              updatedAt: value.updatedAt,
+            ),
+          ),
+          throwsA(isA<RepositoryException>()),
+        );
+        await expectLater(
+          statements.assignPaymentSource(cardStatement.id, 'bank', now),
+          throwsA(isA<RepositoryException>()),
+        );
+        expect(
+          (await statements.findStatement(cardStatement.id))!.paymentSourceId,
+          'card',
+        );
+        final sourceRepository = SqlitePaymentSourceRepository(database);
+        await expectLater(
+          sourceRepository.save(
+            PaymentSource(
+              id: PaymentSourceId('card'),
+              name: 'Example card',
+              type: PaymentSourceType.account,
+            ),
+          ),
+          throwsA(isA<RepositoryException>()),
+        );
+        expect(
+          (await sourceRepository.findById(PaymentSourceId('card')))!.type,
+          PaymentSourceType.card,
+        );
+        expect(await statements.canDeleteStatement(cardStatement.id), isFalse);
+        await expectLater(
+          statements.removeStatement(cardStatement.id),
+          throwsA(isA<RepositoryException>()),
+        );
+        expect(
+          await service(database).unlinkPayment(cardStatement.id, cardRow.id),
+          isA<ApplicationSuccess<void>>(),
+        );
+        final preview = (await statements.listRows(cardStatement.id)).single;
+        final correction = StatementRow(
+          id: preview.id,
+          statementId: preview.statementId,
+          position: preview.position,
+          originalText: preview.originalText,
+          transactionDate: preview.transactionDate,
+          postingDate: preview.postingDate,
+          description: preview.description,
+          amount: '515.25',
+          currency: preview.currency,
+          direction: preview.direction,
+          kind: preview.kind,
+          status: StatementRowStatus.unresolved,
+          createdAt: preview.createdAt,
+          updatedAt: preview.updatedAt.add(const Duration(seconds: 1)),
+        );
+        expect(
+          await service(database).correct(correction),
+          isA<ApplicationSuccess<void>>(),
+        );
+        await database.close();
+        database = await open();
+        final retry = service(database);
+        expect(
+          await retry.settlePayment(
+            statementId: cardStatement.id,
+            rowId: cardRow.id,
+            statementSourceId: 'card',
+            receivingCardId: 'card',
+            fundingSourceId: 'bank',
+            confirmDistinctPayment: true,
+            periodStart: value.periodStart,
+            periodEnd: value.periodEnd,
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+        final restartedPayments = SqlitePaymentSettlementRepository(database);
+        expect(
+          (await restartedPayments.findById(value.id))!.payment.amount,
+          DecimalValue.parse('542.90'),
+        );
+        expect(await restartedPayments.listAll(), hasLength(3));
+        final occupied = (await restartedPayments.listAll()).singleWhere(
+          (settlement) =>
+              settlement.payment.amount == DecimalValue.parse('515.25'),
+        );
+        final additional = StatementRow(
+          id: 'another-payment-on-card-statement',
+          statementId: cardStatement.id,
+          position: 1,
+          originalText: 'Second payment, same amount',
+          postingDate: correction.postingDate,
+          amount: correction.amount,
+          currency: 'USD',
+          direction: 'transfer',
+          kind: StatementRowKind.payment,
+          status: StatementRowStatus.pending,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await SqliteStatementRepository(database).saveRows([additional]);
+        final candidates = await retry.matchingSettlements(additional, 'card');
+        expect(
+          (candidates as ApplicationSuccess<List<PaymentSettlementDto>>).value,
+          isEmpty,
+        );
+        expect(
+          await retry.settlePayment(
+            statementId: cardStatement.id,
+            rowId: additional.id,
+            statementSourceId: 'card',
+            receivingCardId: 'card',
+            fundingSourceId: 'bank',
+            existingSettlementId: occupied.id.value,
+          ),
+          isA<ApplicationFailure<void>>(),
+        );
+
+        expect(
+          await retry.unlinkPayment(cardStatement.id, cardRow.id),
+          isA<ApplicationSuccess<void>>(),
+        );
+        final restartedStatements = SqliteStatementRepository(database);
+        expect(
+          await restartedStatements.canDeleteStatement(cardStatement.id),
+          isTrue,
+        );
+        await SqlitePaymentSettlementRepository(database).remove(value.id);
+        for (final statement in [cardStatement, bankStatement]) {
+          final reopened = (await restartedStatements.listRows(
+            statement.id,
+          )).singleWhere((row) => row.position == 0);
+          expect(reopened.status, StatementRowStatus.unresolved);
+          expect(reopened.sourceReferenceId, isNull);
+          expect(
+            (await restartedStatements.findStatement(statement.id))!.status,
+            StatementStatus.ready,
+          );
+        }
+      } finally {
+        await database.close();
+      }
+    },
+  );
+  test(
+    'production catalog resolves statement descriptors without store identities',
+    () async {
+      final schema = await File(
+        '../butlerly_database/database/schema/v1.sql',
+      ).readAsString();
+      final catalog = await File(
+        '../butlerly_database/database/seed/catalog.sql',
+      ).readAsString();
+      final database = ButlerlyDatabase(
+        factory: databaseFactoryFfi,
+        path: ':memory:',
+        schemaSql: schema,
+        seedSql: [catalog],
+      );
+      await database.open();
+      addTearDown(database.close);
+      final merchants = SqliteMerchantRepository(database);
+      final classify = ProposeTransactionClassification(
+        SqliteTransactionRepository(database),
+        merchants,
+      );
+      for (final (descriptor, merchantId) in [
+        ('7-ELEVEN 14315 EXAMPLE CITY', 'merchant.7_eleven'),
+        ('SAFEWAY #1682 EXAMPLE CITY', 'merchant.safeway'),
+        ('THE HOME DEPOT 6603 EXAMPLE CITY', 'merchant.home_depot'),
+        ('COSTCO WHSE #0143 EXAMPLE CITY', 'merchant.costco'),
+        ('USPS PO 123456 EXAMPLE CITY', 'merchant.usps'),
+        ('OPENAI *CHATGPT SUBSCR', 'merchant.openai_chatgpt'),
+        ('APPLE.COM/BILL', 'merchant.apple'),
+      ]) {
+        final proposal =
+            (await classify(description: descriptor)
+                    as ApplicationSuccess<ClassificationProposal>)
+                .value;
+        expect(proposal.merchantId?.value, merchantId, reason: descriptor);
+        if (merchantId == 'merchant.apple' ||
+            merchantId == 'merchant.7_eleven') {
+          expect(
+            proposal.categoryId,
+            CategoryId('category.uncategorized'),
+            reason: descriptor,
+          );
+        }
+      }
+      final broad = await merchants.findById(MerchantId('merchant.costco'));
+      final specific = await merchants.findById(
+        MerchantId('merchant.costco_gas'),
+      );
+      expect(broad?.name, 'Costco');
+      expect(specific?.name, 'Costco Gas');
     },
   );
 }

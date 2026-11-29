@@ -750,6 +750,7 @@ END;
 CREATE TABLE payment_settlements (
       id TEXT PRIMARY KEY NOT NULL,
       payment_source_id TEXT NOT NULL REFERENCES payment_sources(id),
+      funding_payment_source_id TEXT REFERENCES payment_sources(id) ON DELETE SET NULL,
       payment_amount_coefficient TEXT NOT NULL,
       payment_amount_scale INTEGER NOT NULL CHECK(payment_amount_scale >= 0),
       payment_currency TEXT NOT NULL,

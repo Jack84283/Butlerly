@@ -1849,6 +1849,7 @@ String _reason(String value, BuildContext context) => switch (value) {
 String _statementReviewReasonLabel(BuildContext context, String reason) {
   return switch (reason) {
     'statementInvalidRow' ||
+    'statementSettlementNeedsReview' ||
     'statementDuplicateCandidate' ||
     'statementDuplicateCheckUnavailable' => context.l10n.text(reason),
     _ => reason,

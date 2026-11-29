@@ -8,7 +8,8 @@ import 'package:butlerly/core/data/raw_restore_service.dart';
 import 'package:butlerly/core/data/storage_space_preflight.dart';
 import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
-import 'package:butlerly_database/butlerly_database.dart' show sha256FileRange;
+import 'package:butlerly_database/butlerly_database.dart'
+    show SqliteStatementRepository, sha256FileRange;
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -126,6 +127,10 @@ final class RawMergeService {
           }
           await onStage?.call('transactional merge write lock acquired');
           await _importStagedRows(tx);
+          await SqliteStatementRepository.reconcileSettlementLinks(
+            tx,
+            DateTime.now().toUtc(),
+          );
           await onStage?.call('original SQLite preserved');
           final violations = await tx.rawQuery('PRAGMA foreign_key_check');
           if (violations.isNotEmpty) {

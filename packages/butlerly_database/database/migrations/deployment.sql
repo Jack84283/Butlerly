@@ -1118,3 +1118,7 @@ CREATE TABLE IF NOT EXISTS financial_profiles (
         OR (monthly_savings_target IS NOT NULL AND monthly_savings_target_currency IS NOT NULL)
       )
     );
+-- BUTLERLY_MIGRATION_TARGET: 20
+-- Source: v19_to_v20.sql
+ALTER TABLE payment_settlements ADD COLUMN funding_payment_source_id
+  TEXT REFERENCES payment_sources(id) ON DELETE SET NULL;

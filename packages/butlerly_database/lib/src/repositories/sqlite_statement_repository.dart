@@ -102,6 +102,17 @@ final class SqliteStatementRepository
   ) async {
     try {
       await database.transaction((tx) async {
+        final locked = await tx.rawQuery(
+          'SELECT 1 FROM statement_rows r JOIN financial_statements s ON s.id = r.statement_id '
+          'WHERE r.statement_id = ? AND r.status = ? AND s.payment_source_id != ? LIMIT 1',
+          [id, StatementRowStatus.settled.name, paymentSourceId],
+        );
+        if (locked.isNotEmpty) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'unlink the statement payments before changing their source',
+          );
+        }
         final count = await tx.update(
           'financial_statements',
           {
@@ -118,7 +129,7 @@ final class SqliteStatementRepository
             'assign statement payment source',
           );
         }
-        await _refreshStatementStatus(tx, id, updatedAt);
+        await refreshStatementStatus(tx, id, updatedAt);
       });
     } on DatabaseException catch (error) {
       throw mapDatabaseException(error, 'assign statement payment source');
@@ -129,6 +140,9 @@ final class SqliteStatementRepository
   Future<void> updateRow(StatementRow row) async {
     try {
       await database.transaction((tx) async {
+        if (row.status == StatementRowStatus.settled) {
+          await _validateSettlementLink(tx, row);
+        }
         final count = await tx.update(
           'statement_rows',
           _row(row),
@@ -141,10 +155,107 @@ final class SqliteStatementRepository
             'update statement row',
           );
         }
-        await _refreshStatementStatus(tx, row.statementId, row.updatedAt);
+        await refreshStatementStatus(tx, row.statementId, row.updatedAt);
       });
     } on DatabaseException catch (error) {
       throw mapDatabaseException(error, 'update statement row');
+    }
+  }
+
+  static Future<void> _validateSettlementLink(
+    DatabaseExecutor tx,
+    StatementRow row,
+  ) async {
+    final settlementId = row.sourceReferenceId!.substring(
+      'payment-settlement:'.length,
+    );
+    final matches = await tx.rawQuery(
+      '''SELECT p.*, fs.payment_source_id AS statement_source_id,
+                source.type AS statement_source_type,
+                receiving.type AS receiving_type,
+                funding.type AS funding_type
+         FROM financial_statements fs
+         JOIN payment_sources source ON source.id = fs.payment_source_id
+         JOIN payment_settlements p ON p.id = ?
+         JOIN payment_sources receiving ON receiving.id = p.payment_source_id
+         LEFT JOIN payment_sources funding ON funding.id = p.funding_payment_source_id
+         WHERE fs.id = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM statement_rows occupied
+             JOIN financial_statements occupied_statement
+               ON occupied_statement.id = occupied.statement_id
+             WHERE occupied.status = 'settled'
+               AND occupied.source_reference_id = ? AND occupied.id != ?
+               AND occupied_statement.payment_source_id = fs.payment_source_id
+           )''',
+      [settlementId, row.statementId, row.sourceReferenceId, row.id],
+    );
+    final match = matches.singleOrNull;
+    final date = row.effectiveDate;
+    if (match == null ||
+        date == null ||
+        row.amount == null ||
+        match['receiving_type'] != PaymentSourceType.card.name ||
+        match['funding_payment_source_id'] == null ||
+        match['funding_type'] != PaymentSourceType.account.name ||
+        match['payment_currency'] != row.currency ||
+        (match['statement_source_type'] == PaymentSourceType.card.name
+            ? match['payment_source_id'] != match['statement_source_id']
+            : match['statement_source_type'] !=
+                      PaymentSourceType.account.name ||
+                  match['funding_payment_source_id'] !=
+                      match['statement_source_id']) ||
+        DecimalValue.fromParts(
+              coefficient: BigInt.parse(
+                match['payment_amount_coefficient']! as String,
+              ),
+              scale: match['payment_amount_scale']! as int,
+            ).abs() !=
+            DecimalValue.parse(row.amount!).abs() ||
+        DateTime.parse('${match['payment_date']}T00:00:00Z')
+                .difference(DateTime.utc(date.year, date.month, date.day))
+                .inDays
+                .abs() >
+            3) {
+      throw const RepositoryException(
+        RepositoryFailureCode.constraint,
+        'statement payment no longer matches the settlement',
+      );
+    }
+  }
+
+  /// Revalidates links after imports that reconcile tables independently.
+  static Future<void> reconcileSettlementLinks(
+    DatabaseExecutor tx,
+    DateTime updatedAt,
+  ) async {
+    final settlements = await tx.query(
+      'statement_rows',
+      where: 'status = ?',
+      whereArgs: [StatementRowStatus.settled.name],
+    );
+    final affected = <String>{};
+    for (final raw in settlements) {
+      final row = _statementRowFromDb(raw);
+      try {
+        await _validateSettlementLink(tx, row);
+      } on RepositoryException catch (error) {
+        if (error.code != RepositoryFailureCode.constraint) rethrow;
+        await tx.update(
+          'statement_rows',
+          {
+            'status': StatementRowStatus.unresolved.name,
+            'source_reference_id': null,
+            'updated_at': updatedAt.toUtc().toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [row.id],
+        );
+        affected.add(row.statementId);
+      }
+    }
+    for (final statementId in affected) {
+      await refreshStatementStatus(tx, statementId, updatedAt);
     }
   }
 
@@ -163,8 +274,9 @@ final class SqliteStatementRepository
       final rows = await tx.query(
         'statement_rows',
         columns: ['transaction_id'],
-        where: 'statement_id = ? AND transaction_id IS NOT NULL',
-        whereArgs: [id],
+        where:
+            'statement_id = ? AND (transaction_id IS NOT NULL OR status = ?)',
+        whereArgs: [id, StatementRowStatus.settled.name],
         limit: 1,
       );
       if (rows.isNotEmpty) return false;
@@ -208,8 +320,9 @@ final class SqliteStatementRepository
         final savedRows = await tx.query(
           'statement_rows',
           columns: ['transaction_id'],
-          where: 'statement_id = ? AND transaction_id IS NOT NULL',
-          whereArgs: [id],
+          where:
+              'statement_id = ? AND (transaction_id IS NOT NULL OR status = ?)',
+          whereArgs: [id, StatementRowStatus.settled.name],
           limit: 1,
         );
         if (savedRows.isNotEmpty) {
@@ -309,7 +422,7 @@ final class SqliteStatementRepository
                   return current;
                 });
             if (latest != null) {
-              await _refreshStatementStatus(tx, statementId, latest);
+              await refreshStatementStatus(tx, statementId, latest);
             }
           }
         }),
@@ -337,7 +450,7 @@ final class SqliteStatementRepository
               'complete statement row once',
             );
           }
-          await _refreshStatementStatus(tx, row.statementId, row.updatedAt);
+          await refreshStatementStatus(tx, row.statementId, row.updatedAt);
         }),
       );
 
@@ -361,15 +474,15 @@ final class SqliteStatementRepository
             'link statement row once',
           );
         }
-        await _refreshStatementStatus(tx, row.statementId, row.updatedAt);
+        await refreshStatementStatus(tx, row.statementId, row.updatedAt);
       });
     } on DatabaseException catch (error) {
       throw mapDatabaseException(error, 'link statement row');
     }
   }
 
-  static Future<void> _refreshStatementStatus(
-    sqflite.Transaction tx,
+  static Future<void> refreshStatementStatus(
+    DatabaseExecutor tx,
     String statementId,
     DateTime updatedAt,
   ) async {
@@ -391,10 +504,20 @@ final class SqliteStatementRepository
     );
     if (statementRows.isEmpty) return;
     final terminal = statementRows.every(
-      (row) => const ['saved', 'linked', 'skipped'].contains(row['status']),
+      (row) => const [
+        'saved',
+        'linked',
+        'skipped',
+        'settled',
+      ].contains(row['status']),
     );
     final hasTerminal = statementRows.any(
-      (row) => const ['saved', 'linked', 'skipped'].contains(row['status']),
+      (row) => const [
+        'saved',
+        'linked',
+        'skipped',
+        'settled',
+      ].contains(row['status']),
     );
     final status = parents.single['payment_source_id'] == null
         ? StatementStatus.needsSource
@@ -496,7 +619,18 @@ final class SqliteStatementRepository
         amount: r['amount'] as String?,
         currency: r['currency'] as String?,
         direction: r['direction'] as String?,
-        kind: StatementRowKind.values.byName(r['row_kind']! as String),
+        // Earlier versions staged identified transfers with the default kind.
+        // Preserve rows that already produced a canonical transaction.
+        kind: switch (r) {
+          {
+            'row_kind': 'other',
+            'direction': 'transfer',
+            'transaction_id': null,
+            'status': 'pending' || 'unresolved' || 'deferred' || 'skipped',
+          } =>
+            StatementRowKind.payment,
+          _ => StatementRowKind.values.byName(r['row_kind']! as String),
+        },
         confidence: (r['confidence'] as num?)?.toDouble(),
         sourceContext: r['source_context'] as String?,
         status: StatementRowStatus.values.byName(r['status']! as String),

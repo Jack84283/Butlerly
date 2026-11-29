@@ -20,6 +20,8 @@ final class SavePaymentSettlement {
   Future<ApplicationResult<PaymentSettlementDto>> call({
     required String id,
     required String paymentSourceId,
+    String? fundingPaymentSourceId,
+    bool clearFundingPaymentSource = false,
     required Money payment,
     required String paymentDate,
     required String periodStart,
@@ -61,6 +63,26 @@ final class SavePaymentSettlement {
       );
     }
 
+    final funding = fundingPaymentSourceId != null
+        ? PaymentSourceId(fundingPaymentSourceId)
+        : clearFundingPaymentSource
+        ? null
+        : existing?.fundingPaymentSourceId;
+    final fundingSource = funding == null
+        ? null
+        : await paymentSources.findById(funding);
+    if (fundingPaymentSourceId != null && fundingSource == null) {
+      throw const RepositoryException(
+        RepositoryFailureCode.notFound,
+        'save payment settlement funding source',
+      );
+    }
+    if (funding != null && fundingSource?.type != PaymentSourceType.account) {
+      throw const RepositoryException(
+        RepositoryFailureCode.constraint,
+        'payment settlement funding source must be a bank account',
+      );
+    }
     final paymentFactsChanged =
         existing != null &&
         (existing.payment.amount != payment.amount ||
@@ -75,6 +97,7 @@ final class SavePaymentSettlement {
     final value = PaymentSettlement(
       id: settlementId,
       paymentSourceId: source,
+      fundingPaymentSourceId: funding,
       payment: payment,
       paymentDate: paymentDate,
       periodStart: periodStart,
@@ -167,6 +190,7 @@ final class SetPaymentSettlementStatus {
     final updated = PaymentSettlement(
       id: current.id,
       paymentSourceId: current.paymentSourceId,
+      fundingPaymentSourceId: current.fundingPaymentSourceId,
       payment: current.payment,
       paymentDate: current.paymentDate,
       periodStart: current.periodStart,

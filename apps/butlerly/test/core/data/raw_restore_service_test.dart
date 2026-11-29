@@ -11,6 +11,7 @@ import 'package:butlerly/core/data/raw_merge_service.dart';
 import 'package:butlerly/core/data/raw_restore_service.dart';
 import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
+import 'package:butlerly_database/butlerly_database.dart' show ButlerlyDatabase;
 import 'package:butlerly_finance_application/butlerly_finance_application.dart'
     show NewerBackupSchemaException, RestoreRecoveryRequiredException;
 import 'package:flutter/services.dart';
@@ -1349,7 +1350,7 @@ void main() {
 
       expect(await getProbe(), 'older-backup-value');
       final version = await database.database.rawQuery('PRAGMA user_version');
-      expect(version.single.values.single, 19);
+      expect(version.single.values.single, ButlerlyDatabase.databaseVersion);
       final profileTables = await database.database.rawQuery(
         "SELECT name FROM sqlite_master WHERE name = 'financial_profiles'",
       );
@@ -1395,7 +1396,7 @@ void main() {
       );
       expect(imported.single['value'], 'import-me');
       final version = await database.database.rawQuery('PRAGMA user_version');
-      expect(version.single.values.single, 19);
+      expect(version.single.values.single, ButlerlyDatabase.databaseVersion);
     },
   );
 
@@ -1421,7 +1422,7 @@ void main() {
       (await database.database.rawQuery(
         'PRAGMA user_version',
       )).single.values.single,
-      19,
+      ButlerlyDatabase.databaseVersion,
     );
     final tables = await database.database.rawQuery(
       "SELECT name FROM sqlite_master "
@@ -1435,7 +1436,10 @@ void main() {
 
   test('newer unsupported schema rejects without mutating live data', () async {
     await setProbe('never-change-live');
-    final archive = await archivedSchema(version: 20, label: 'future-schema');
+    final archive = await archivedSchema(
+      version: ButlerlyDatabase.databaseVersion + 1,
+      label: 'future-schema',
+    );
     final originalArchiveBytes = await archive.readAsBytes();
 
     // The user sees an update-required prompt during the read-only preview,
@@ -1444,8 +1448,16 @@ void main() {
       backups.inspect(archive, password: 'correct horse battery staple'),
       throwsA(
         isA<NewerBackupSchemaException>()
-            .having((error) => error.backupVersion, 'backupVersion', 20)
-            .having((error) => error.supportedVersion, 'supportedVersion', 19),
+            .having(
+              (error) => error.backupVersion,
+              'backupVersion',
+              ButlerlyDatabase.databaseVersion + 1,
+            )
+            .having(
+              (error) => error.supportedVersion,
+              'supportedVersion',
+              ButlerlyDatabase.databaseVersion,
+            ),
       ),
     );
     await expectLater(
@@ -1457,7 +1469,7 @@ void main() {
     );
     expect(await getProbe(), 'never-change-live');
     final version = await database.database.rawQuery('PRAGMA user_version');
-    expect(version.single.values.single, 19);
+    expect(version.single.values.single, ButlerlyDatabase.databaseVersion);
     expect(await archive.readAsBytes(), originalArchiveBytes);
   });
 

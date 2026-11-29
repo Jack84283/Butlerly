@@ -2,10 +2,12 @@ import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 
 import '../analysis/invalidation.dart';
 import '../dto/transaction_dto.dart';
+import '../dto/payment_settlement_dto.dart';
 import '../result/application_result.dart';
 import 'classification_use_cases.dart';
 import 'duplicate_transaction_use_cases.dart';
 import 'merchant_review_use_cases.dart';
+import 'payment_settlement_use_cases.dart';
 import 'reconciliation_use_cases.dart';
 import 'statement_intake_policy.dart';
 import 'transaction_use_cases.dart';
@@ -82,6 +84,8 @@ final class StatementServices {
     required this.duplicateGroups,
     required this.duplicateChecker,
     this.classifier,
+    this.paymentSettlements,
+    this.paymentSources,
     this.intakePolicy = const StatementIntakePolicy(),
   });
   final StatementIntakePolicy intakePolicy;
@@ -97,6 +101,280 @@ final class StatementServices {
   final DuplicateCandidateGroupRepository duplicateGroups;
   final DuplicateTransactionChecker duplicateChecker;
   final ProposeTransactionClassification? classifier;
+  final PaymentSettlementRepository? paymentSettlements;
+  final PaymentSourceRepository? paymentSources;
+
+  Future<ApplicationResult<List<PaymentSettlementDto>>> matchingSettlements(
+    StatementRow row,
+    String receivingCardId,
+  ) => runApplication(
+    'find statement payment settlements',
+    () async => (await _matchingSettlements(
+      row,
+      receivingCardId,
+    )).map(PaymentSettlementDto.fromDomain).toList(growable: false),
+  );
+
+  Future<ApplicationResult<bool>> hasOccupiedMatchingSettlement(
+    StatementRow row,
+    String receivingCardId,
+  ) => runApplication('check occupied statement payment matches', () async {
+    final matches = await _matchingSettlements(row, receivingCardId);
+    if (matches.isNotEmpty) return false;
+    return (await _matchingSettlements(
+      row,
+      receivingCardId,
+      includeOccupied: true,
+    )).isNotEmpty;
+  });
+
+  Future<List<PaymentSettlement>> _matchingSettlements(
+    StatementRow row,
+    String receivingCardId, {
+    bool includeOccupied = false,
+  }) async {
+    final date = row.effectiveDate;
+    if (date == null ||
+        row.amount == null ||
+        row.currency == null ||
+        row.kind != StatementRowKind.payment ||
+        paymentSettlements == null) {
+      return [];
+    }
+    final money = Money(
+      amount: DecimalValue.parse(row.amount!),
+      currency: CurrencyCode(row.currency!),
+    );
+    final statement = await statements.findStatement(row.statementId);
+    final sourceId = statement?.paymentSourceId;
+    final source = sourceId == null || paymentSources == null
+        ? null
+        : await paymentSources!.findById(PaymentSourceId(sourceId));
+    final expectedFunding = source?.type == PaymentSourceType.card
+        ? null
+        : source?.id;
+    final occupiedBySource = <String, Set<String>>{};
+    for (final value in await statements.listStatements(
+      includeArchived: true,
+    )) {
+      final paymentSourceId = value.paymentSourceId;
+      if (paymentSourceId == null) continue;
+      final references = (await statements.listRows(value.id))
+          .where(
+            (candidate) =>
+                candidate.id != row.id &&
+                candidate.status == StatementRowStatus.settled &&
+                candidate.sourceReferenceId != null,
+          )
+          .map((candidate) => candidate.sourceReferenceId!);
+      occupiedBySource
+          .putIfAbsent(paymentSourceId, () => <String>{})
+          .addAll(references);
+    }
+    final financialDate = DateTime.utc(date.year, date.month, date.day);
+    return (await paymentSettlements!.listAll())
+        .where(
+          (value) =>
+              (includeOccupied ||
+                  !(occupiedBySource[sourceId]?.contains(
+                        'payment-settlement:${value.id.value}',
+                      ) ??
+                      false)) &&
+              value.paymentSourceId.value == receivingCardId &&
+              value.payment.amount.abs() == money.amount.abs() &&
+              value.payment.currency == money.currency &&
+              (expectedFunding == null ||
+                  value.fundingPaymentSourceId == null ||
+                  value.fundingPaymentSourceId == expectedFunding) &&
+              DateTime.parse(
+                    '${value.paymentDate}T00:00:00Z',
+                  ).difference(financialDate).inDays.abs() <=
+                  3,
+        )
+        .toList(growable: false);
+  }
+
+  /// The covered period must be confirmed separately from the capture period.
+  Future<ApplicationResult<void>> settlePayment({
+    required String statementId,
+    required String rowId,
+    required String statementSourceId,
+    required String receivingCardId,
+    String? fundingSourceId,
+    String? existingSettlementId,
+    bool confirmDistinctPayment = false,
+    String? periodStart,
+    String? periodEnd,
+  }) => _runExclusive(
+    () => runApplication('settle statement payment', () async {
+      final stored = await statements.findStatement(statementId);
+      final row = (await statements.listRows(
+        statementId,
+      )).where((value) => value.id == rowId).firstOrNull;
+      final sources = paymentSources;
+      final settlements = paymentSettlements;
+      if (stored == null ||
+          row == null ||
+          sources == null ||
+          settlements == null ||
+          row.kind != StatementRowKind.payment ||
+          row.status == StatementRowStatus.skipped ||
+          stored.paymentSourceId != statementSourceId ||
+          row.amount == null ||
+          row.currency == null ||
+          row.effectiveDate == null) {
+        _invalidSettlement(
+          'The statement payment requires verified payment facts.',
+        );
+      }
+      if (row.status == StatementRowStatus.settled) return;
+      final source = await sources.findById(PaymentSourceId(statementSourceId));
+      final receiving = await sources.findById(
+        PaymentSourceId(receivingCardId),
+      );
+      if (source == null ||
+          receiving == null ||
+          receiving.type != PaymentSourceType.card ||
+          (source.type == PaymentSourceType.card &&
+              source.id != receiving.id) ||
+          (source.type == PaymentSourceType.account &&
+              fundingSourceId != statementSourceId)) {
+        _invalidSettlement('The selected sources do not match the statement.');
+      }
+      if (source.type != PaymentSourceType.card &&
+          source.type != PaymentSourceType.account) {
+        _invalidSettlement(
+          'A statement payment must come from a card or bank account.',
+        );
+      }
+      // The staged row revision identifies a retry of the same confirmation.
+      // Unlinking advances the revision, leaving retained settlements intact.
+      final generatedId =
+          'statement-payment-${row.id}-${row.updatedAt.microsecondsSinceEpoch}';
+      final matches = await _matchingSettlements(row, receivingCardId);
+      final potentialMatches = matches.isEmpty
+          ? await _matchingSettlements(
+              row,
+              receivingCardId,
+              includeOccupied: true,
+            )
+          : matches;
+      final existing = matches
+          .where(
+            (value) => value.id.value == (existingSettlementId ?? generatedId),
+          )
+          .firstOrNull;
+      if ((existingSettlementId != null && existing == null) ||
+          (existing == null &&
+              potentialMatches.isNotEmpty &&
+              !confirmDistinctPayment)) {
+        _invalidSettlement(
+          'Confirm the matching settlement before creating a new one.',
+        );
+      }
+      final confirmedFunding =
+          fundingSourceId ?? existing?.fundingPaymentSourceId?.value;
+      final funding = confirmedFunding == null
+          ? null
+          : await sources.findById(PaymentSourceId(confirmedFunding));
+      if (confirmedFunding == null ||
+          confirmedFunding == receivingCardId ||
+          funding == null ||
+          funding.type != PaymentSourceType.account ||
+          funding.status != PaymentSourceStatus.active) {
+        _invalidSettlement(
+          'Confirm an active bank account before completing this payment.',
+        );
+      }
+      if (existing?.fundingPaymentSourceId case final funding?
+          when fundingSourceId != null && funding.value != fundingSourceId) {
+        _invalidSettlement(
+          'The funding source conflicts with the existing settlement.',
+        );
+      }
+      final start = existing?.periodStart ?? periodStart;
+      final end = existing?.periodEnd ?? periodEnd;
+      if (start == null || end == null) {
+        _invalidSettlement(
+          'Confirm the billing period covered by this payment.',
+        );
+      }
+      if (existing == null &&
+          await settlements.findById(PaymentSettlementId(generatedId)) !=
+              null) {
+        _invalidSettlement(
+          'The previous settlement attempt has different payment facts.',
+        );
+      }
+      final id = existing?.id.value ?? generatedId;
+      if (existing == null || existing.fundingPaymentSourceId == null) {
+        final result = await SavePaymentSettlement(settlements, sources, clock)(
+          id: id,
+          paymentSourceId: receivingCardId,
+          fundingPaymentSourceId: confirmedFunding,
+          payment:
+              existing?.payment ??
+              Money(
+                amount: DecimalValue.parse(row.amount!),
+                currency: CurrencyCode(row.currency!),
+              ),
+          paymentDate:
+              existing?.paymentDate ??
+              row.effectiveDate!.toIso8601String().substring(0, 10),
+          periodStart: start,
+          periodEnd: end,
+          status: existing?.status ?? PaymentSettlementStatus.open,
+          statementBalance: existing?.statementBalance,
+          description: existing?.description ?? row.description,
+          externalReference: existing?.externalReference,
+        );
+        if (result is! ApplicationSuccess<PaymentSettlementDto>) {
+          _invalidSettlement('The settlement could not be saved.');
+        }
+      }
+      final linkedAt = clock.now();
+      await statements.updateRow(
+        _copy(
+          row,
+          status: StatementRowStatus.settled,
+          sourceReferenceId: 'payment-settlement:$id',
+          clearTransactionId: true,
+          updatedAt: linkedAt.isAfter(row.updatedAt) ? linkedAt : row.updatedAt,
+        ),
+      );
+    }),
+  );
+
+  Future<ApplicationResult<void>> unlinkPayment(
+    String statementId,
+    String rowId,
+  ) => _runExclusive(
+    () => runApplication('unlink statement payment', () async {
+      final row = (await statements.listRows(
+        statementId,
+      )).where((value) => value.id == rowId).firstOrNull;
+      if (row == null || row.status != StatementRowStatus.settled) return;
+      final now = clock.now();
+      final nextRevision = now.isAfter(row.updatedAt)
+          ? now
+          : row.updatedAt.add(const Duration(microseconds: 1));
+      await statements.updateRow(
+        _copy(
+          row,
+          status: StatementRowStatus.unresolved,
+          clearSourceReference: true,
+          updatedAt: nextRevision,
+        ),
+      );
+    }),
+  );
+
+  static Never _invalidSettlement(String message) =>
+      throw DomainValidationException(
+        code: DomainErrorCode.invalidState,
+        field: 'statementPayment',
+        message: message,
+      );
 
   Future<ApplicationResult<StatementImportAssessment>> assessBatch(
     FinancialStatement statement,
@@ -112,15 +390,20 @@ final class StatementServices {
           message: 'The selected payment source does not match the statement.',
         );
       }
+      final candidates = rows.where((row) => !_isPaymentRow(row)).toList();
       final possibleDuplicateRowIds = <String>{
-        ..._sameBatchDuplicateRowIds(rows),
+        ..._sameBatchDuplicateRowIds(candidates),
       };
       var duplicateCheckUnavailableCount = 0;
-      for (final row in rows) {
+      for (final row in candidates) {
+        if (row.status == StatementRowStatus.unresolved &&
+            row.reviewReason != 'statementDuplicateCandidate') {
+          continue;
+        }
         if (row.amount == null ||
             row.currency == null ||
             row.transactionDate == null ||
-            row.direction == null) {
+            _canonicalDirection(row) == null) {
           continue;
         }
         final result = await duplicates(
@@ -136,12 +419,13 @@ final class StatementServices {
           duplicateCheckUnavailableCount++;
         }
       }
-      final valid = rows.where(
+      final valid = candidates.where(
         (row) =>
             row.amount != null &&
             row.currency != null &&
             row.transactionDate != null &&
-            row.direction != null,
+            _canonicalDirection(row) != null &&
+            row.status != StatementRowStatus.unresolved,
       );
       final currencies = valid.map((row) => row.currency!).toSet();
       String? aggregate;
@@ -153,7 +437,7 @@ final class StatementServices {
         ).toString();
       }
       return StatementImportAssessment(
-        candidateCount: rows.length,
+        candidateCount: candidates.length,
         aggregateAmount: aggregate,
         currency: currency,
         lowConfidenceCount: rows
@@ -161,7 +445,7 @@ final class StatementServices {
             .length,
         possibleDuplicateCount: possibleDuplicateRowIds.length,
         duplicateCheckUnavailableCount: duplicateCheckUnavailableCount,
-        invalidCount: rows.length - valid.length,
+        invalidCount: candidates.length - valid.length,
       );
     }),
   );
@@ -188,23 +472,37 @@ final class StatementServices {
       final duplicateMetadataRowIds = <String>{};
       final duplicateCandidateIdsByRow = <String, List<String>>{};
       final exceptionReasons = <String, String>{};
-      final sameBatchDuplicateRows = _sameBatchDuplicateRowIds(rows);
       final persistedRows = {
         for (final value in await statements.listRows(statement.id))
           value.id: value,
       };
+      final sameBatchDuplicateRows = _sameBatchDuplicateRowIds(
+        rows.map((row) => persistedRows[row.id] ?? row),
+      );
       final prepared = <StatementRowTransaction>[];
       for (final row in rows) {
         final persisted = persistedRows[row.id];
-        final effectiveRow =
-            persisted?.status == StatementRowStatus.unresolved &&
-                persisted?.reviewReason == 'statementDuplicateCandidate'
-            ? persisted!
-            : row;
+        final effectiveRow = persisted ?? row;
+        if (_isPaymentRow(effectiveRow)) {
+          if (persisted?.status != StatementRowStatus.settled &&
+              persisted?.status != StatementRowStatus.skipped &&
+              persisted?.status != StatementRowStatus.deferred) {
+            needsReview++;
+            if (effectiveRow.status != StatementRowStatus.unresolved) {
+              exceptionReasons[row.id] = 'statementSettlementNeedsReview';
+            }
+          }
+          continue;
+        }
+        if (effectiveRow.status == StatementRowStatus.unresolved &&
+            effectiveRow.reviewReason != 'statementDuplicateCandidate') {
+          needsReview++;
+          continue;
+        }
         if (effectiveRow.amount == null ||
             effectiveRow.currency == null ||
             effectiveRow.transactionDate == null ||
-            effectiveRow.direction == null) {
+            _canonicalDirection(effectiveRow) == null) {
           failed++;
           exceptionReasons[row.id] = 'statementInvalidRow';
           continue;
@@ -349,11 +647,11 @@ final class StatementServices {
                     value.amount != null &&
                     value.currency != null &&
                     value.transactionDate != null &&
-                    value.direction != null &&
+                    _canonicalDirection(value) != null &&
                     repairRow.amount != null &&
                     repairRow.currency != null &&
                     repairRow.transactionDate != null &&
-                    repairRow.direction != null &&
+                    _canonicalDirection(repairRow) != null &&
                     _duplicateKeyForRow(value) ==
                         _duplicateKeyForRow(repairRow),
               )
@@ -400,7 +698,7 @@ final class StatementServices {
     if (row.amount == null ||
         row.currency == null ||
         row.transactionDate == null ||
-        row.direction == null) {
+        _canonicalDirection(row) == null) {
       return const ApplicationSuccess(DuplicateTransactionCheckResult([]));
     }
     return duplicateChecker(
@@ -651,7 +949,7 @@ final class StatementServices {
           updated.amount != null &&
           updated.currency != null &&
           updated.transactionDate != null &&
-          updated.direction != null;
+          _canonicalDirection(updated) != null;
       if (status == StatementRowStatus.unresolved) {
         if (hasDuplicateFacts) {
           final activeIds = await duplicateGroups
@@ -695,12 +993,12 @@ final class StatementServices {
           previous.amount != null &&
           previous.currency != null &&
           previous.transactionDate != null &&
-          previous.direction != null;
+          _canonicalDirection(previous) != null;
       final currentHasDuplicateFacts =
           row.amount != null &&
           row.currency != null &&
           row.transactionDate != null &&
-          row.direction != null;
+          _canonicalDirection(row) != null;
       final previousKey = previousHasDuplicateFacts
           ? _duplicateKeyForRow(previous)
           : null;
@@ -737,7 +1035,8 @@ final class StatementServices {
     () => runApplication('cross-check statement row', () async {
       if (row.amount == null ||
           row.currency == null ||
-          row.transactionDate == null) {
+          row.transactionDate == null ||
+          _canonicalDirection(row) == null) {
         return const [];
       }
       final result =
@@ -783,6 +1082,9 @@ final class StatementServices {
       final persisted = (await statements.listRows(
         row.statementId,
       )).where((value) => value.id == row.id).firstOrNull;
+      if (_isPaymentRow(persisted ?? row)) {
+        _invalidSettlement('A card payment must link to a payment settlement.');
+      }
       final alreadyLinked =
           persisted?.status == StatementRowStatus.linked &&
           persisted?.transactionId == transactionId;
@@ -921,7 +1223,7 @@ final class StatementServices {
     if (row.amount == null ||
         row.currency == null ||
         row.transactionDate == null ||
-        row.direction == null) {
+        _canonicalDirection(row) == null) {
       throw const DomainValidationException(
         code: DomainErrorCode.invalidState,
         field: 'statementRow',
@@ -1203,10 +1505,14 @@ final class StatementServices {
   static Set<String> _sameBatchDuplicateRowIds(Iterable<StatementRow> rows) {
     final rowsByDuplicateKey = <String, List<String>>{};
     for (final row in rows) {
+      if (row.status == StatementRowStatus.unresolved &&
+          row.reviewReason != 'statementDuplicateCandidate') {
+        continue;
+      }
       if (row.amount == null ||
           row.currency == null ||
           row.transactionDate == null ||
-          row.direction == null) {
+          _canonicalDirection(row) == null) {
         continue;
       }
       final key = _duplicateKeyForRow(row);
@@ -1222,11 +1528,13 @@ final class StatementServices {
     StatementRow row, {
     required StatementRowStatus status,
     String? transactionId,
+    String? sourceReferenceId,
     String? reviewReason,
     String? dispositionReason,
     StatementRowStatus? statusBeforeSkip,
     bool clearStatusBeforeSkip = false,
     bool clearTransactionId = false,
+    bool clearSourceReference = false,
     required DateTime updatedAt,
   }) => StatementRow(
     id: row.id,
@@ -1251,7 +1559,9 @@ final class StatementServices {
     subcategoryId: row.subcategoryId,
     tagIds: row.tagIds,
     paymentSourceId: row.paymentSourceId,
-    sourceReferenceId: row.sourceReferenceId,
+    sourceReferenceId: clearSourceReference
+        ? null
+        : sourceReferenceId ?? row.sourceReferenceId,
     reviewReason: reviewReason ?? row.reviewReason,
     dispositionReason: dispositionReason ?? row.dispositionReason,
     statusBeforeSkip: clearStatusBeforeSkip
@@ -1261,14 +1571,26 @@ final class StatementServices {
     updatedAt: updatedAt,
   );
 
-  static TransactionDirection _directionForRow(StatementRow row) {
-    if (row.direction == TransactionDirection.income.name) {
-      return TransactionDirection.income;
-    }
-    if (row.direction == TransactionDirection.refund.name ||
-        row.kind == StatementRowKind.refund) {
-      return TransactionDirection.refund;
-    }
-    return TransactionDirection.expense;
+  static bool _isPaymentRow(StatementRow row) =>
+      row.kind == StatementRowKind.payment ||
+      row.direction == TransactionDirection.transfer.name;
+
+  static TransactionDirection? _canonicalDirection(StatementRow row) {
+    if (_isPaymentRow(row)) return null;
+    return switch (row.direction) {
+      'income' => TransactionDirection.income,
+      'refund' => TransactionDirection.refund,
+      'expense' => TransactionDirection.expense,
+      _ => null,
+    };
   }
+
+  static TransactionDirection _directionForRow(StatementRow row) =>
+      _canonicalDirection(row) ??
+      (throw const DomainValidationException(
+        code: DomainErrorCode.invalidState,
+        field: 'direction',
+        message:
+            'This statement row requires a supported transaction direction.',
+      ));
 }

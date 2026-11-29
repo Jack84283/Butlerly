@@ -14,6 +14,99 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   test(
+    'merge reopens a local statement row when a remote settlement was deleted',
+    () async {
+      final source = await _Fixture.create();
+      final target = await _Fixture.create();
+      addTearDown(source.dispose);
+      addTearDown(target.dispose);
+      const time = '2025-01-01T00:00:00.000Z';
+      for (final fixture in [source, target]) {
+        final db = fixture.database.database;
+        for (final (id, type) in [
+          ('sample-card', 'card'),
+          ('sample-bank', 'account'),
+        ]) {
+          await db.insert('payment_sources', {
+            'id': id,
+            'name': id,
+            'type': type,
+            'status': 'active',
+            'created_at': time,
+            'updated_at': time,
+          });
+        }
+        await db.insert('payment_settlements', {
+          'id': 'sample-repayment',
+          'payment_source_id': 'sample-card',
+          'funding_payment_source_id': 'sample-bank',
+          'payment_amount_coefficient': '5429',
+          'payment_amount_scale': 1,
+          'payment_currency': 'USD',
+          'payment_date': '2025-01-02',
+          'period_start': '2024-12-01',
+          'period_end': '2024-12-31',
+          'status': 'open',
+          'created_at': time,
+          'updated_at': time,
+        });
+      }
+      final db = target.database.database;
+      await db.insert('provenances', {
+        'id': 'bank-proof',
+        'source_type': 'scan',
+        'captured_at': time,
+      });
+      await db.insert('evidence_items', {
+        'id': 'bank-document',
+        'type': 'document',
+        'original_name': 'synthetic.pdf',
+        'media_type': 'application/pdf',
+        'provenance_id': 'bank-proof',
+        'created_at': time,
+      });
+      await db.insert('financial_statements', {
+        'id': 'bank-statement',
+        'evidence_id': 'bank-document',
+        'payment_source_id': 'sample-bank',
+        'status': 'completed',
+        'created_at': time,
+        'updated_at': time,
+      });
+      await db.insert('statement_rows', {
+        'id': 'bank-observation',
+        'statement_id': 'bank-statement',
+        'position': 0,
+        'original_text': 'Synthetic card debit',
+        'posting_date': '2025-01-03',
+        'amount': '542.90',
+        'currency': 'USD',
+        'direction': 'transfer',
+        'row_kind': 'payment',
+        'status': 'settled',
+        'source_reference_id': 'payment-settlement:sample-repayment',
+        'created_at': time,
+        'updated_at': time,
+      });
+      await source.database.database.delete('payment_settlements');
+      final backup = File(
+        path.join(source.root.path, 'deleted-settlement.butlerlybackup'),
+      );
+      await source.manager.createBackup(backup);
+      await target.manager.restore(backup, mode: LocalRestoreMode.merge);
+      expect(await db.query('payment_settlements'), isEmpty);
+      final row = (await db.query('statement_rows')).single;
+      expect(row['status'], 'unresolved');
+      expect(row['source_reference_id'], isNull);
+      expect(row['posting_date'], '2025-01-03');
+      expect(
+        (await db.query('financial_statements')).single['status'],
+        'ready',
+      );
+    },
+  );
+
+  test(
     'merge does not resurrect a review issue deleted after backup',
     () async {
       final fixture = await _Fixture.create();

@@ -138,6 +138,16 @@ String _statementStatusLabel(BuildContext context, String? statusKey) {
   };
 }
 
+String? _statementReconciliationKey(StatementExtraction? extraction) =>
+    switch (extraction?.reconciliation?.status) {
+      StatementReconciliationStatus.matched => 'statementReconciliationMatched',
+      StatementReconciliationStatus.mismatch =>
+        'statementReconciliationMismatch',
+      StatementReconciliationStatus.insufficientInformation =>
+        'statementReconciliationInsufficient',
+      null => null,
+    };
+
 String _statementRowStatusLabel(
   BuildContext context,
   StatementRowStatus status,
@@ -148,6 +158,7 @@ String _statementRowStatusLabel(
   StatementRowStatus.skipped => context.l10n.text('statementSkipped'),
   StatementRowStatus.saved => context.l10n.text('statementSaved'),
   StatementRowStatus.linked => context.l10n.text('statementLinked'),
+  StatementRowStatus.settled => context.l10n.text('statementPaymentSettled'),
 };
 
 String _paymentSourceTypeLabel(BuildContext context, PaymentSourceType type) =>
@@ -168,7 +179,7 @@ String _statementDirectionLabel(BuildContext context, String? direction) =>
     switch (direction) {
       'income' => context.l10n.text('income'),
       'expense' => context.l10n.text('expense'),
-      'transfer' => context.l10n.text('transfer'),
+      'transfer' => context.l10n.text('paymentSettlement'),
       'refund' => context.l10n.text('refund'),
       'adjustment' => context.l10n.text('adjustment'),
       _ => context.l10n.text('directionNeedsReview'),
@@ -502,13 +513,8 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
       try {
         final localFile = await store.fileForPreserved(preserved);
         if (localFile != null) {
-          extraction = await LocalStatementExtractor(
-            recognizer:
-                widget.ocrRecognizer ??
-                (services.isRegistered<OcrRecognizer>()
-                    ? services<OcrRecognizer>()
-                    : platformOcrRecognizer()),
-          ).extract(localFile.path);
+          extraction = await _extractStatement(localFile.path);
+          if (!mounted) return false;
         }
       } on Object {
         // The original is still retained so unreadable statements can be fixed.
@@ -521,11 +527,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
       }
       final matchedSource = extraction == null
           ? null
-          : confidentlyMatchStatementSource(
-              maskedAccountIdentifier: extraction.maskedAccountIdentifier,
-              institution: extraction.institution,
-              sources: _sources,
-            );
+          : _sourceForExtraction(extraction.context);
       final rows = extraction == null
           ? <StatementRow>[]
           : _extractedRows(id, extraction.rows, now, matchedSource?.id.value);
@@ -578,7 +580,11 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
             Extraction(
               id: ExtractionId('$id-ocr'),
               evidenceId: evidence.id,
-              values: {'rawText': extraction.rawText},
+              values: {
+                'rawText': extraction.rawText,
+                if (extraction.reconciliation case final reconciliation?)
+                  ...reconciliation.toEvidence(),
+              },
               provenance: Provenance(
                 id: ProvenanceId('$id-ocr-provenance'),
                 sourceType: ProvenanceSourceType.scan,
@@ -610,23 +616,25 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
             rawTextReference: rawTextReference,
             createdAt: now,
             updatedAt: now,
-            extractionMessage: rows.isNotEmpty
-                ? extraction!.rows.any((row) => row.isUnresolved)
-                      ? 'statementUnresolvedEvidence'
-                      : null
-                : extraction == null
-                ? 'statementProcessingFailed'
-                : switch (extraction.outcome) {
-                    StatementExtractionOutcome.noText => 'statementNoText',
-                    StatementExtractionOutcome.textWithoutCandidates =>
-                      'statementNoRows',
-                    StatementExtractionOutcome.unresolvedEvidence =>
-                      'statementUnresolvedEvidence',
-                    StatementExtractionOutcome.reconstructedCandidates =>
-                      'statementNoRows',
-                    StatementExtractionOutcome.technicalOcrFailure =>
-                      'statementProcessingFailed',
-                  },
+            extractionMessage:
+                _statementReconciliationKey(extraction) ??
+                (rows.isNotEmpty
+                    ? extraction!.rows.any((row) => row.isUnresolved)
+                          ? 'statementUnresolvedEvidence'
+                          : null
+                    : extraction == null
+                    ? 'statementProcessingFailed'
+                    : switch (extraction.outcome) {
+                        StatementExtractionOutcome.noText => 'statementNoText',
+                        StatementExtractionOutcome.textWithoutCandidates =>
+                          'statementNoRows',
+                        StatementExtractionOutcome.unresolvedEvidence =>
+                          'statementUnresolvedEvidence',
+                        StatementExtractionOutcome.reconstructedCandidates =>
+                          'statementNoRows',
+                        StatementExtractionOutcome.technicalOcrFailure =>
+                          'statementProcessingFailed',
+                      }),
           ),
           rows,
         );
@@ -706,6 +714,118 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
     }
   }
 
+  Future<StatementExtraction> _extractStatement(String filePath) async {
+    final extractor = LocalStatementExtractor(
+      recognizer:
+          widget.ocrRecognizer ??
+          (services.isRegistered<OcrRecognizer>()
+              ? services<OcrRecognizer>()
+              : platformOcrRecognizer()),
+    );
+    final first = await extractor.extract(
+      filePath,
+      matchedSource: _sourceForExtraction,
+    );
+    if (!mounted) return first;
+    final correction = await _confirmExtractionContext(first);
+    if (correction == null || !mounted) return first;
+    final updated = await extractor.extract(
+      filePath,
+      confirmedYear: correction.year,
+      confirmedCurrency: correction.currency,
+      matchedSource: _sourceForExtraction,
+    );
+    return updated.rows.isEmpty ? first : updated;
+  }
+
+  PaymentSource? _sourceForExtraction(StatementExtractionContext value) =>
+      confidentlyMatchStatementSource(
+        maskedAccountIdentifier: value.maskedAccountIdentifier,
+        institution: value.institution,
+        sources: value.isCreditCard
+            ? _sources.where((source) => source.type == PaymentSourceType.card)
+            : _sources,
+      );
+
+  Future<({int? year, String? currency})?> _confirmExtractionContext(
+    StatementExtraction extraction,
+  ) async {
+    final facts = extraction.context;
+    if (!facts.isCreditCard || extraction.reconciliation == null) return null;
+    final needsYear =
+        facts.periodStart == null &&
+        facts.statementYear != null &&
+        extraction.rows.any(
+          (row) =>
+              row.unresolvedReason == StatementUnresolvedReason.unresolvedDate,
+        );
+    final needsCurrency = facts.defaultCurrency == null;
+    if (!needsYear && !needsCurrency) return null;
+    var year = needsYear ? facts.statementYear : null;
+    var invalidYear = false;
+    String? currency;
+    var invalidCurrency = false;
+    return showButlerlyBottomSheet<({int? year, String? currency})>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => ButlerlySheet(
+          title: Text(context.l10n.text('statementConfirmExtractionContext')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (needsYear)
+                TextFormField(
+                  initialValue: year?.toString(),
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.text('statementYear'),
+                  ),
+                  onChanged: (text) => setDialogState(() {
+                    final input = text.trim();
+                    final parsed = int.tryParse(input);
+                    year = parsed != null && parsed >= 1900 && parsed <= 2200
+                        ? parsed
+                        : null;
+                    invalidYear = input.isNotEmpty && year == null;
+                  }),
+                ),
+              if (needsCurrency)
+                TextField(
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.text('currency'),
+                  ),
+                  onChanged: (text) => setDialogState(() {
+                    final code = text.trim().toUpperCase();
+                    currency = RegExp(r'^[A-Z]{3}$').hasMatch(code)
+                        ? code
+                        : null;
+                    invalidCurrency = code.isNotEmpty && currency == null;
+                  }),
+                ),
+            ],
+          ),
+          actions: [
+            ButlerlyCancelButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.text('reviewLater')),
+            ),
+            FilledButton(
+              onPressed:
+                  !invalidYear &&
+                      !invalidCurrency &&
+                      (year != null || currency != null)
+                  ? () =>
+                        Navigator.pop(context, (year: year, currency: currency))
+                  : null,
+              child: Text(context.l10n.text('confirm')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<StatementRow> _extractedRows(
     String statementId,
     List<StatementExtractedRow> extracted,
@@ -716,16 +836,20 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
         final (position, value) = entry;
         final complete =
             !value.isUnresolved &&
-            value.date != null &&
+            value.effectiveDate != null &&
             value.amount != null &&
             value.currency != null &&
-            value.direction != null;
+            value.direction != null &&
+            value.direction != TransactionDirection.transfer.name;
         return StatementRow(
           id: '$statementId-row-$position',
           statementId: statementId,
           position: position,
           originalText: value.originalText,
           transactionDate: value.date,
+          kind: value.direction == TransactionDirection.transfer.name
+              ? StatementRowKind.payment
+              : value.kind,
           postingDate: value.postingDate,
           description: value.description,
           amount: value.amount,
@@ -749,6 +873,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
     final results = await Future.wait([
       statement.rows(item.id),
       TransactionMasterDataProvider(services<FinanceServices>()).load(),
+      services<FinanceServices>().getExtractionForEvidence(item.evidenceId),
     ]);
     if (!mounted ||
         results[0] is! ApplicationSuccess<List<StatementRow>> ||
@@ -757,10 +882,20 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
     }
     final rowsResult = results[0] as ApplicationSuccess<List<StatementRow>>;
     final masterData = results[1] as TransactionMasterDataSnapshot;
+    final result = results[2];
+    final extraction = result is ApplicationSuccess<Extraction?>
+        ? result.value
+        : null;
+    final reconciliation = extraction?.values;
     if (_desktop) {
       setState(() {
         _selectedStatementId = item.id;
-        _panelData = _StatementPanelData(item, rowsResult.value, masterData);
+        _panelData = _StatementPanelData(
+          item,
+          rowsResult.value,
+          masterData,
+          reconciliation,
+        );
       });
       return;
     }
@@ -772,6 +907,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
           rows: rowsResult.value,
           sources: _sources,
           masterData: masterData,
+          reconciliation: reconciliation,
           service: statement,
         ),
       ),
@@ -944,19 +1080,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
         return;
       }
 
-      final extraction = await LocalStatementExtractor(
-        recognizer:
-            widget.ocrRecognizer ??
-            (services.isRegistered<OcrRecognizer>()
-                ? services<OcrRecognizer>()
-                : platformOcrRecognizer()),
-      ).extract(file.path);
+      final extraction = await _extractStatement(file.path);
+      if (!mounted) return;
       final now = DateTime.now().toUtc();
-      final matchedSource = confidentlyMatchStatementSource(
-        maskedAccountIdentifier: extraction.maskedAccountIdentifier,
-        institution: extraction.institution,
-        sources: _sources,
-      );
+      final matchedSource = _sourceForExtraction(extraction.context);
       // A source selected by the user is durable correction data. OCR retry
       // may improve the match, but an uncertain retry must not erase it.
       final paymentSourceId =
@@ -972,7 +1099,11 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
           : Extraction(
               id: ExtractionId('${retryItem.id}-ocr'),
               evidenceId: EvidenceId(retryItem.evidenceId),
-              values: {'rawText': extraction.rawText},
+              values: {
+                'rawText': extraction.rawText,
+                if (extraction.reconciliation case final reconciliation?)
+                  ...reconciliation.toEvidence(),
+              },
               provenance: Provenance(
                 id: ProvenanceId('${retryItem.id}-ocr-provenance'),
                 sourceType: ProvenanceSourceType.scan,
@@ -982,21 +1113,23 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
               ),
               createdAt: now,
             );
-      final message = rows.isNotEmpty
-          ? extraction.rows.any((row) => row.isUnresolved)
-                ? 'statementUnresolvedEvidence'
-                : null
-          : switch (extraction.outcome) {
-              StatementExtractionOutcome.noText => 'statementNoText',
-              StatementExtractionOutcome.textWithoutCandidates =>
-                'statementNoRows',
-              StatementExtractionOutcome.unresolvedEvidence =>
-                'statementUnresolvedEvidence',
-              StatementExtractionOutcome.reconstructedCandidates =>
-                'statementNoRows',
-              StatementExtractionOutcome.technicalOcrFailure =>
-                'statementProcessingFailed',
-            };
+      final message =
+          _statementReconciliationKey(extraction) ??
+          (rows.isNotEmpty
+              ? extraction.rows.any((row) => row.isUnresolved)
+                    ? 'statementUnresolvedEvidence'
+                    : null
+              : switch (extraction.outcome) {
+                  StatementExtractionOutcome.noText => 'statementNoText',
+                  StatementExtractionOutcome.textWithoutCandidates =>
+                    'statementNoRows',
+                  StatementExtractionOutcome.unresolvedEvidence =>
+                    'statementUnresolvedEvidence',
+                  StatementExtractionOutcome.reconstructedCandidates =>
+                    'statementNoRows',
+                  StatementExtractionOutcome.technicalOcrFailure =>
+                    'statementProcessingFailed',
+                });
       final updated = FinancialStatement(
         id: retryItem.id,
         evidenceId: retryItem.evidenceId,
@@ -1437,6 +1570,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
         rows: selection.rows,
         sources: _sources,
         masterData: selection.masterData,
+        reconciliation: selection.reconciliation,
         service: statement,
         onClose: _closeStatementPanel,
       ),
@@ -1452,10 +1586,16 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
 }
 
 class _StatementPanelData {
-  const _StatementPanelData(this.statement, this.rows, this.masterData);
+  const _StatementPanelData(
+    this.statement,
+    this.rows,
+    this.masterData,
+    this.reconciliation,
+  );
   final FinancialStatement statement;
   final List<StatementRow> rows;
   final TransactionMasterDataSnapshot masterData;
+  final Map<String, String>? reconciliation;
 }
 
 class _StatementReviewPage extends StatefulWidget {
@@ -1466,11 +1606,13 @@ class _StatementReviewPage extends StatefulWidget {
     required this.masterData,
     required this.service,
     this.onClose,
+    this.reconciliation,
   });
   final FinancialStatement statement;
   final List<StatementRow> rows;
   final List<PaymentSource> sources;
   final TransactionMasterDataSnapshot masterData;
+  final Map<String, String>? reconciliation;
   final StatementServices service;
   final VoidCallback? onClose;
   @override
@@ -1861,6 +2003,271 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     }
   }
 
+  Future<void> _settlePayment(StatementRow row) async {
+    final source = _sources
+        .where((source) => source.id.value == _sourceId)
+        .firstOrNull;
+    if (source == null ||
+        row.effectiveDate == null ||
+        row.currency == null ||
+        row.amount == null) {
+      return;
+    }
+    final cardId = source.type == PaymentSourceType.card
+        ? source.id.value
+        : await showButlerlySelectionSheet<String>(
+            context: context,
+            title: context.l10n.text('paymentSettlementReceivingCard'),
+            options: [
+              for (final card in _sources.where(
+                (value) =>
+                    value.type == PaymentSourceType.card &&
+                    value.status == PaymentSourceStatus.active,
+              ))
+                ButlerlySelectionOption(
+                  value: card.id.value,
+                  child: Text(card.name),
+                ),
+            ],
+          );
+    if (cardId == null || !mounted) return;
+    final result = await widget.service.matchingSettlements(row, cardId);
+    if (!mounted) return;
+    if (result is! ApplicationSuccess<List<PaymentSettlementDto>>) {
+      _message(context.l10n.text('paymentSettlementSaveFailed'));
+      return;
+    }
+    final fundingUnknown = context.l10n.text('needsReview');
+    String fundingLabel(String? id) =>
+        _sources.where((value) => value.id.value == id).firstOrNull?.name ??
+        fundingUnknown;
+    final matches = result.value;
+    const distinct = (id: null, distinct: true);
+    var occupiedMatch = false;
+    if (matches.isEmpty) {
+      final occupiedResult = await widget.service.hasOccupiedMatchingSettlement(
+        row,
+        cardId,
+      );
+      if (!mounted) return;
+      if (occupiedResult is! ApplicationSuccess<bool>) {
+        _message(context.l10n.text('paymentSettlementSaveFailed'));
+        return;
+      }
+      occupiedMatch = occupiedResult.value;
+    }
+    final selection = matches.isEmpty
+        ? occupiedMatch
+              ? await showButlerlySelectionSheet<({String? id, bool distinct})>(
+                  context: context,
+                  title: context.l10n.text('statementOccupiedPaymentMatch'),
+                  options: [
+                    ButlerlySelectionOption(
+                      value: distinct,
+                      child: Text(
+                        context.l10n.text('statementDistinctPayment'),
+                      ),
+                    ),
+                  ],
+                )
+              : null
+        : await showButlerlySelectionSheet<({String? id, bool distinct})>(
+            context: context,
+            title: context.l10n.text('statementMatchingSettlements'),
+            options: [
+              for (final match in matches)
+                ButlerlySelectionOption(
+                  value: (id: match.id, distinct: false),
+                  child: Text(
+                    [
+                      '${match.paymentDate} · ${match.payment.currency.value} ${match.payment.amount}',
+                      '${match.periodStart} – ${match.periodEnd}',
+                      '${context.l10n.text('paymentSettlementFundingSource')} · ${fundingLabel(match.fundingPaymentSourceId)}',
+                      if (match.description case final description?
+                          when description.trim().isNotEmpty)
+                        description,
+                      if (match.externalReference case final reference?
+                          when reference.trim().isNotEmpty)
+                        reference,
+                    ].join('\n'),
+                  ),
+                ),
+              ButlerlySelectionOption(
+                value: distinct,
+                child: Text(context.l10n.text('statementDistinctPayment')),
+              ),
+            ],
+          );
+    final existingId = selection?.id;
+    if (!mounted ||
+        ((matches.isNotEmpty || occupiedMatch) && selection == null)) {
+      return;
+    }
+    final existing = matches
+        .where((value) => value.id == existingId)
+        .firstOrNull;
+    var funding = source.type == PaymentSourceType.card
+        ? existing?.fundingPaymentSourceId
+        : source.id.value;
+    var start = '';
+    var end = '';
+    final accepted = await showButlerlyBottomSheet<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => ButlerlySheet(
+          title: Text(context.l10n.text('paymentSettlement')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${row.effectiveDate!.toIso8601String().substring(0, 10)} · ${row.currency} ${row.amount}',
+              ),
+              if (source.type == PaymentSourceType.card &&
+                  existing?.fundingPaymentSourceId == null)
+                ButlerlyPaymentSourceSelector(
+                  value: funding,
+                  label: context.l10n.text('paymentSettlementFundingSource'),
+                  clearLabel: context.l10n.text('clear'),
+                  sources: _sources
+                      .where(
+                        (value) =>
+                            value.id.value != cardId &&
+                            value.type == PaymentSourceType.account &&
+                            value.status == PaymentSourceStatus.active,
+                      )
+                      .toList(),
+                  onChanged: (value) => setDialogState(() => funding = value),
+                ),
+              if (funding != null &&
+                  (source.type != PaymentSourceType.card ||
+                      existing?.fundingPaymentSourceId != null))
+                Text(
+                  '${context.l10n.text('paymentSettlementFundingSource')} · ${fundingLabel(funding)}',
+                ),
+              if (existing == null) ...[
+                Text(context.l10n.text('statementCoveredPaymentPeriod')),
+                TextField(
+                  decoration: InputDecoration(
+                    labelText: context.l10n.text('paymentSettlementStart'),
+                  ),
+                  onChanged: (value) =>
+                      setDialogState(() => start = value.trim()),
+                ),
+                TextField(
+                  decoration: InputDecoration(
+                    labelText: context.l10n.text('paymentSettlementEnd'),
+                  ),
+                  onChanged: (value) =>
+                      setDialogState(() => end = value.trim()),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            ButlerlyCancelButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.text('cancel')),
+            ),
+            FilledButton(
+              onPressed:
+                  funding != null &&
+                      (existing != null || _validSettlementPeriod(start, end))
+                  ? () => Navigator.pop(context, true)
+                  : null,
+              child: Text(context.l10n.text('confirm')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    final saved = await widget.service.settlePayment(
+      statementId: widget.statement.id,
+      rowId: row.id,
+      statementSourceId: source.id.value,
+      receivingCardId: cardId,
+      fundingSourceId: funding,
+      existingSettlementId: existingId,
+      confirmDistinctPayment: selection?.distinct ?? false,
+      periodStart: start,
+      periodEnd: end,
+    );
+    if (!mounted) return;
+    if (saved is! ApplicationSuccess<void>) {
+      _message(context.l10n.text('paymentSettlementSaveFailed'));
+      return;
+    }
+    notifyPaymentSettlementChanged();
+    final refreshed = await widget.service.rows(widget.statement.id);
+    if (!mounted) return;
+    if (refreshed case ApplicationSuccess<List<StatementRow>>(
+      value: final values,
+    )) {
+      setState(() => _rows = values);
+    }
+  }
+
+  Future<void> _unlinkPayment(StatementRow row) async {
+    final accepted = await showButlerlyConfirmationSheet(
+      context: context,
+      title: context.l10n.text('statementUnlinkPayment'),
+      message: context.l10n.text('statementUnlinkPaymentBody'),
+      cancelLabel: context.l10n.text('cancel'),
+      confirmLabel: context.l10n.text('confirm'),
+    );
+    if (accepted != true || !mounted) return;
+    final result = await widget.service.unlinkPayment(
+      widget.statement.id,
+      row.id,
+    );
+    if (!mounted) return;
+    if (result is! ApplicationSuccess<void>) {
+      _message(context.l10n.text('paymentSettlementSaveFailed'));
+      return;
+    }
+    final refreshed = await widget.service.rows(widget.statement.id);
+    if (!mounted) return;
+    if (refreshed case ApplicationSuccess<List<StatementRow>>(
+      value: final values,
+    )) {
+      setState(() => _rows = values);
+    }
+  }
+
+  Widget _extractionSummary(BuildContext context, String status) {
+    final evidence = widget.reconciliation;
+    final details = <String>[context.l10n.text(status)];
+    if (evidence != null) {
+      if (evidence['statementCompleteDocument'] != 'true') {
+        details.add(context.l10n.text('statementPartialExtraction'));
+      }
+      final currency = evidence['statementCurrency'];
+      for (final (key, label) in [
+        ('statementPurchases', 'statementExtractedPurchases'),
+        ('statementPayments', 'statementExtractedPayments'),
+        ('statementFees', 'statementExtractedFees'),
+        ('statementInterest', 'statementExtractedInterest'),
+        ('statementNetActivity', 'statementExtractedNetActivity'),
+      ]) {
+        final amount = evidence[key];
+        if (currency != null && amount != null) {
+          details.add('${context.l10n.text(label)} · $currency $amount');
+        }
+      }
+    }
+    return Text(details.join('\n'));
+  }
+
+  bool _validSettlementPeriod(String start, String end) {
+    final from = LocalStatementExtractor.parseDate(start);
+    final to = LocalStatementExtractor.parseDate(end);
+    return from != null &&
+        to != null &&
+        !to.isBefore(from) &&
+        from.toIso8601String().substring(0, 10) == start &&
+        to.toIso8601String().substring(0, 10) == end;
+  }
+
   Future<void> _edit(StatementRow row) async {
     final date = TextEditingController(
       text: row.transactionDate?.toIso8601String().substring(0, 10),
@@ -1959,14 +2366,36 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                             labelText: context.l10n.text('currency'),
                           ),
                         ),
-                        ButlerlyDirectionFilter(
-                          value: direction == null
-                              ? null
-                              : TransactionDirection.values.byName(direction!),
+                        ButlerlySelectField<TransactionDirection>(
+                          value: TransactionDirection.values
+                              .where(
+                                (value) =>
+                                    value.name == direction &&
+                                    value != TransactionDirection.adjustment,
+                              )
+                              .firstOrNull,
                           label: context.l10n.text('direction'),
-                          anyLabel: context.l10n.text('clear'),
-                          onChanged: (v) =>
-                              setDialogState(() => direction = v?.name),
+                          entries: [
+                            for (final value in [
+                              TransactionDirection.expense,
+                              TransactionDirection.income,
+                              TransactionDirection.refund,
+                              TransactionDirection.transfer,
+                            ])
+                              DropdownMenuEntry(
+                                value: value,
+                                label: _statementDirectionLabel(
+                                  context,
+                                  value.name,
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setDialogState(() => direction = value?.name),
+                          onClear: direction == null
+                              ? null
+                              : () => setDialogState(() => direction = null),
+                          clearTooltip: context.l10n.text('clear'),
                         ),
                       ]
                       .expand((child) sync* {
@@ -1982,7 +2411,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               child: Text(context.l10n.text('cancel')),
             ),
             FilledButton(
-              onPressed: direction == null
+              onPressed:
+                  direction == null ||
+                      direction == TransactionDirection.adjustment.name
                   ? null
                   : () => Navigator.pop(context, true),
               child: Text(context.l10n.text('saveCorrections')),
@@ -2021,7 +2452,15 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       amount: normalizedAmount,
       currency: correctedCurrency,
       direction: direction,
-      kind: row.kind,
+      kind: switch (direction) {
+        'transfer' => StatementRowKind.payment,
+        'refund' => StatementRowKind.refund,
+        _
+            when row.kind == StatementRowKind.payment ||
+                row.kind == StatementRowKind.refund =>
+          StatementRowKind.other,
+        _ => row.kind,
+      },
       confidence: row.confidence,
       sourceContext:
           '${row.sourceContext ?? 'Local extraction'}; user corrected',
@@ -2273,24 +2712,50 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             clearLabel: context.l10n.text('clear'),
             sources: _sources,
             onChanged: (value) async {
+              if (value == _sourceId) return;
+              if (_rows.any(
+                (row) => row.status == StatementRowStatus.settled,
+              )) {
+                _message(
+                  context.l10n.text('statementUnlinkBeforeSourceChange'),
+                );
+                return;
+              }
               if (value == null) {
                 setState(() => _sourceId = null);
                 return;
               }
-              await widget.service.assignSource(widget.statement.id, value);
-              setState(() => _sourceId = value);
+              final assigned = await widget.service.assignSource(
+                widget.statement.id,
+                value,
+              );
+              if (!context.mounted) return;
+              if (assigned is ApplicationSuccess<void>) {
+                setState(() => _sourceId = value);
+              } else {
+                _message(context.l10n.text('sourceCreatedCouldNotBeLinked'));
+              }
             },
           ),
           const SizedBox(height: ButlerlySpacing.standard),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              onPressed: _createSource,
+              onPressed:
+                  _rows.any((row) => row.status == StatementRowStatus.settled)
+                  ? null
+                  : _createSource,
               icon: const Icon(Icons.add_card_outlined),
               label: Text(context.l10n.text('createNewPaymentSource')),
             ),
           ),
           const SizedBox(height: ButlerlySpacing.compact),
+          if (widget.statement.extractionMessage case final message?
+              when message.startsWith('statementReconciliation'))
+            Padding(
+              padding: const EdgeInsets.only(bottom: ButlerlySpacing.cardGap),
+              child: _extractionSummary(context, message),
+            ),
           if (_rows.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -2323,11 +2788,16 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                       ),
                       Text(
                         [
-                          row.transactionDate?.toIso8601String().substring(
-                                0,
-                                10,
-                              ) ??
-                              context.l10n.text('dateNeedsReview'),
+                          if (row.transactionDate != null ||
+                              row.kind != StatementRowKind.payment ||
+                              row.postingDate == null)
+                            row.transactionDate?.toIso8601String().substring(
+                                  0,
+                                  10,
+                                ) ??
+                                context.l10n.text('dateNeedsReview'),
+                          if (row.postingDate case final posting?)
+                            '${context.l10n.text('postingDate')} ${posting.toIso8601String().substring(0, 10)}',
                           row.currency ??
                               context.l10n.text('currencyNeedsReview'),
                           row.amount ?? context.l10n.text('amountNeedsReview'),
@@ -2335,6 +2805,17 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                           _statementRowStatusLabel(context, row.status),
                         ].join(' · '),
                       ),
+                      if (row.status == StatementRowStatus.settled)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: ButlerlyCompactActionButton(
+                            onPressed: () => _unlinkPayment(row),
+                            icon: Icons.link_off,
+                            child: Text(
+                              context.l10n.text('statementUnlinkPayment'),
+                            ),
+                          ),
+                        ),
                       if (row.status == StatementRowStatus.pending ||
                           row.status == StatementRowStatus.unresolved ||
                           row.status == StatementRowStatus.deferred ||
@@ -2352,14 +2833,38 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                                   icon: Icons.edit_outlined,
                                   child: Text(context.l10n.text('edit')),
                                 ),
-                              if (row.status != StatementRowStatus.skipped)
+                              if (row.kind == StatementRowKind.payment &&
+                                  (row.status == StatementRowStatus.pending ||
+                                      row.status ==
+                                          StatementRowStatus.deferred ||
+                                      row.status ==
+                                          StatementRowStatus.unresolved))
+                                ButlerlyCompactActionButton(
+                                  onPressed:
+                                      _sourceId == null ||
+                                          row.effectiveDate == null ||
+                                          row.amount == null ||
+                                          row.currency == null
+                                      ? null
+                                      : () => _settlePayment(row),
+                                  icon: Icons.payments_outlined,
+                                  child: Text(
+                                    context.l10n.text('paymentSettlement'),
+                                  ),
+                                ),
+                              if (row.status != StatementRowStatus.skipped &&
+                                  row.kind != StatementRowKind.payment)
                                 ButlerlyCompactActionButton(
                                   onPressed:
                                       _sourceId != null &&
                                           row.transactionDate != null &&
                                           row.amount != null &&
                                           row.currency != null &&
-                                          row.direction != null
+                                          row.direction != null &&
+                                          row.kind !=
+                                              StatementRowKind.payment &&
+                                          row.direction !=
+                                              TransactionDirection.transfer.name
                                       ? () =>
                                             _act(row, StatementRowStatus.saved)
                                       : null,

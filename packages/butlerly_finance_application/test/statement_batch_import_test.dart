@@ -71,7 +71,7 @@ void main() {
   });
 
   test(
-    'batch import persists minimum-valid exceptions and leaves invalid rows unsaved',
+    'batch import saves complete rows and preserves unresolved evidence',
     () async {
       final result = await service.importBatch(_statement(), [
         _row('low', amount: '12', confidence: .49),
@@ -86,7 +86,7 @@ void main() {
       ], 'source');
       final value =
           (result as ApplicationSuccess<StatementImportSummary>).value;
-      expect(value.imported, 3);
+      expect(value.imported, 2);
       expect(value.needsReview, 2);
       expect(value.possibleDuplicates, 0);
       expect(value.failed, 1);
@@ -94,10 +94,7 @@ void main() {
         transactions.values['statement-statement-row-low']!.reviewIssues,
         hasLength(2),
       );
-      expect(
-        transactions.values['statement-statement-row-unresolved']!.reviewIssues,
-        hasLength(2),
-      );
+      expect(transactions.values['statement-statement-row-unresolved'], isNull);
       expect(transactions.values['statement-statement-row-invalid'], isNull);
       expect(
         transactions.values['statement-statement-row-high']!.reviewIssues,
@@ -105,6 +102,23 @@ void main() {
       );
     },
   );
+
+  test('batch import puts the remaining payment in statement review', () async {
+    final payment = _row('autopay', amount: '542.90', direction: 'transfer');
+    final result = await service.importBatch(_statement(), [
+      _row('purchase', amount: '18'),
+      payment,
+    ], 'source');
+    final summary =
+        (result as ApplicationSuccess<StatementImportSummary>).value;
+    expect(summary.imported, 1);
+    expect(summary.needsReview, 1);
+    final review = await service.reviewExceptions();
+    final rows =
+        (review as ApplicationSuccess<List<StatementReviewException>>).value;
+    expect(rows.single.rowId, payment.id);
+    expect(rows.single.reason, 'statementSettlementNeedsReview');
+  });
 
   test('statement import applies persisted transaction rules', () async {
     final rule = TransactionRule(
@@ -500,6 +514,41 @@ void main() {
     );
   });
 
+  test(
+    'an unresolved OCR reason survives a coincident transaction and retry',
+    () async {
+      final statement = _statement();
+      final row = _row(
+        'ocr-review',
+        status: StatementRowStatus.unresolved,
+        reviewReason: 'incompleteTransactionEvidence',
+      );
+      await service.create(statement, [row]);
+      transactions.values['existing'] = _transaction('existing', amount: '12');
+      final first = await service.importBatch(statement, [row], 'source');
+      expect(
+        (first as ApplicationSuccess<StatementImportSummary>)
+            .value
+            .possibleDuplicates,
+        0,
+      );
+      expect(
+        statements.rows.single.reviewReason,
+        'incompleteTransactionEvidence',
+      );
+      transactions.values.remove('existing');
+      final retry = await service.importBatch(statement, [row], 'source');
+      expect(
+        (retry as ApplicationSuccess<StatementImportSummary>).value.imported,
+        0,
+      );
+      expect(
+        statements.rows.single.reviewReason,
+        'incompleteTransactionEvidence',
+      );
+    },
+  );
+
   test('retry preserves corrections on an unresolved duplicate row', () async {
     transactions.values['existing'] = _transaction('existing', amount: '12');
     final sourceRow = _row('retry-correction', amount: '12');
@@ -855,6 +904,7 @@ StatementRow _row(
   String? direction = 'expense',
   String? categoryId,
   String? subcategoryId,
+  String? reviewReason,
 }) => StatementRow(
   id: 'row-$id',
   statementId: 'statement',
@@ -870,6 +920,7 @@ StatementRow _row(
   confidence: confidence,
   transactionId: transactionId,
   status: status,
+  reviewReason: reviewReason,
   createdAt: DateTime.utc(2026, 8, 1),
   updatedAt: DateTime.utc(2026, 8, 1),
 );
