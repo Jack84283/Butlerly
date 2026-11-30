@@ -44,139 +44,38 @@ Do not implement documents marked Draft, Proposed, Superseded, or Pending Decisi
 
 For a `codex-ready` issue:
 
-1. Synchronize with the latest `main` branch and create or reuse a task branch.
-2. Read every linked authoritative document completely.
-3. Map each acceptance criterion to implementation and tests.
-4. Inspect existing migrations and persisted compatibility requirements.
-5. Implement all in-scope work.
-6. Run `./tool/validate.sh`.
-7. Fix all in-scope failures.
-8. Perform the mandatory iterative pre-PR self-review described below. Fix every in-scope problem found and repeat review/validation until no consequential in-scope defect remains.
-9. Perform the mandatory fresh independent pre-PR review described below. Fix every actionable P1/P2-equivalent finding and repeat that review until none remain.
-10. Perform the pre-PR CI parity gate described below and leave the working tree clean.
-11. Review the final complete diff against `main` one last time.
-12. Commit and push the branch.
-13. Create or update the pull request only after the self-review, fresh independent review, and CI-parity exit criteria are satisfied.
-14. Monitor all required GitHub checks after every PR push and perform the mandatory post-PR CI repair loop below until all required checks pass.
-15. When current-head CI is green, post a standardized **Ready for independent ChatGPT review** comment on the PR and wait for the independent review outcome.
-16. If the independent review outcome is **CHANGES REQUIRED**, address every actionable finding on the same PR branch, rerun affected self-review/validation, push, return to the CI repair loop, and request independent review again after CI is green.
-17. Continue the review/fix/CI cycle until the PR receives an explicit **APPROVED FOR MERGE** independent-review outcome on the current head.
-18. Include requirement-to-test traceability, completed self-review evidence, fresh independent-review evidence, validation evidence, final CI status, and independent post-PR review status in the PR description or PR conversation.
+1. Synchronize with latest main and create or reuse a task branch.
+2. Read applicable authoritative sources and map acceptance criteria to implementation and tests.
+3. Inspect affected dependencies and persisted compatibility where relevant.
+4. Implement all in-scope work and run impact-based local validation below.
+5. Review the final diff and fix consequential defects; repeat only affected checks.
+6. Commit and push; create or update the PR with scope, test evidence and limitations.
+7. Monitor required current-head GitHub checks and repair failures on the same branch.
+8. Once CI is green, post the standardized independent ChatGPT review handoff and wait for the outcome.
+9. Address actionable findings, run affected local checks, push and repeat the CI/review gate until approved on the current head.
 
-Continue until the complete task is reviewable and independently approved. Do not stop after an intermediate increment, after merely creating the PR, after only reaching green CI, or while a known in-scope problem remains.
+Do not stop with known consequential defects. Stop for material ambiguity affecting financial meaning, persisted compatibility, privacy, security or destructive behavior, or genuine external blockers.
 
-Stop only when a material ambiguity could change financial meaning, persisted compatibility, privacy, security, or destructive behavior, or when a genuine external blocker prevents further progress.
+## Impact-based local testing and review
 
-## Mandatory iterative pre-PR self-review
+Choose validation by functional impact and dependencies, not the number of edited files.
 
-Opening or updating a pull request is a quality gate, not the first review step. Before creating a new PR for implementation work, Codex must perform several deliberate self-review passes over its completed work. Do not assume that passing tests proves the implementation is complete.
+- For isolated UI, spacing, labels, localization or documentation changes, run relevant widget or documentation checks, applicable formatting and static analysis. Do not run unrelated package suites or platform builds.
+- For application behavior, run affected application, widget and integration tests, including regression coverage for changed defaults and error paths.
+- For shared components, trace callers and downstream consumers and expand testing to affected packages.
+- For high-risk changes (financial calculations, transaction lifecycle, reconciliation, duplicate prevention, persistence, migrations, backup/restore, security, privacy or shared architecture), run comprehensive affected regression and production-path tests. Use full local validation when impact cannot be bounded, equivalent CI coverage is unavailable, or release preparation requires it.
+- Use existing validation commands and targeted test entry points. Do not weaken tests, CI workflows or required checks.
+- After a correction, rerun only checks affected by the correction unless broader impact warrants more. Reuse passing evidence for unchanged scope; never represent earlier results as current-head CI.
+- Perform one proportionate final self-review of requirements, production integration, architecture, edge cases and regressions. For high-risk or complex work, perform additional focused review or a fresh independent pre-PR review when warranted. Do not mandate multiple complete review cycles or separate reviewer contexts for routine changes.
+- Fix every actionable consequential finding and add regression coverage where appropriate. Passing tests alone do not establish correctness.
+- Before pushing, run applicable formatting, static analysis, targeted tests and `git diff --check`; ensure no unintended generated or test-induced changes. Record tool versions when relevant to reproducibility.
+- Report changed scope, affected dependencies, executed checks and results, omitted checks and justification, and any blockers. Never claim full validation from targeted tests.
 
-For non-trivial changes, complete at least two full end-to-end self-review cycles. A cycle means running all applicable passes below, fixing every consequential issue found, adding regression coverage where appropriate, and re-running validation. If the second cycle still finds a consequential defect, continue additional cycles until a complete cycle finds no consequential in-scope defect. The number of review cycles is therefore a minimum, not a stopping condition.
+## CI and release validation
 
-At minimum, each cycle must include these review passes:
+GitHub CI is the mandatory comprehensive automated regression gate before merge. Do not routinely duplicate equivalent full CI validation locally, including on PR review iterations. Run `./tool/validate.sh` in full locally only when justified by risk, unavailable equivalent CI coverage, release preparation or an explicit task requirement. Run platform-specific checks locally when affected and not equivalently covered in CI, if the toolchain permits; disclose unavailable checks.
 
-### Pass 1 — Requirements and product behavior
-
-- Re-read the issue and every linked authoritative source after implementation.
-- Verify every acceptance criterion against the actual production behavior, not merely the presence of classes, methods, tests, or configuration.
-- Confirm user-visible features are reachable through the real UI/navigation path and behave as specified.
-- Check empty, error, loading, retry, localization, and relevant accessibility states.
-- Identify anything implemented in code but not actually wired into the user experience.
-
-### Pass 2 — Architecture and integration
-
-- Review the complete diff against `main`, including callers and downstream consumers outside the edited files.
-- Verify new services, use cases, repositories, rules, routes, and configuration are actually invoked where intended.
-- Trace important data end-to-end through presentation, application, domain, persistence, and back again.
-- Look for partial integrations, dead registrations, duplicate calculations, layer violations, and behavior accidentally implemented in presentation code.
-- Verify generic/declarative mechanisms implement every semantic they accept; unsupported semantics must fail validation rather than be silently ignored.
-
-### Pass 3 — Persistence, compatibility, and real-data edge cases
-
-- Exercise write/read/reload or install/reconstruct paths for persisted definitions and state, not only in-memory fixtures.
-- Check migrations, historical versions, upgrade behavior, defaults, nullability, and backward compatibility.
-- Test realistic boundary cases relevant to the change, including zero/empty data, one item, multiple groups/dates, same-currency and foreign-currency data, missing normalization/FX data, reconciliation/deduplication, period/timezone boundaries, and unresolved dimensions when applicable.
-- For financial calculations, independently sanity-check sign conventions, filters, units, currency basis, canonical transaction scope, and arithmetic relationships.
-
-### Pass 4 — Adversarial regression review
-
-- Review the implementation as if reviewing another engineer's PR and actively try to find reasons it should not merge.
-- Apply the repository Code Review Rules below to the final diff.
-- Explicitly search for P1/P2-class defects: production-path failure, incorrect financial values, persistence/reload breakage, unreachable required UI, silently ignored supported semantics, data loss, privacy/security regressions, misleading success/all-clear states, environment-dependent parsing, shell/toolchain assumptions, and platform-specific failures.
-- Inspect nearby existing behavior for regressions that task-specific tests may miss.
-- Add targeted regression tests for every defect discovered during self-review.
-- Re-run `./tool/validate.sh` after corrections.
-
-If any pass finds a consequential in-scope defect, fix it, add or improve tests where appropriate, and repeat the affected passes. More than one iteration is expected when changes are non-trivial. Do not create the PR merely because a fixed number of passes has been completed.
-
-## Mandatory fresh independent pre-PR review
-
-Self-review is necessary but not sufficient. For every non-trivial implementation, Codex must perform a **fresh independent review in a separate review context** after implementation and self-review are complete, and before opening the PR.
-
-The independent reviewer must not rely on the implementation conversation, implementation notes, rationale, intermediate plans, or the author's assumptions. It must start from only:
-
-- the approved GitHub issue and linked authoritative repository sources;
-- `AGENTS.md` and `.github/codex/prompts/review.md`;
-- the final diff against `main`;
-- the final test/validation evidence.
-
-The independent review must use the same severity standard as the later GitHub PR review and actively search for defects rather than confirm the implementation. It must inspect production behavior, integration, persistence/reconstruction, financial semantics where applicable, UI reachability, failure states, data loss/privacy/security risks, declarative semantics, shell/toolchain portability, environment-dependent behavior, and tests that may merely mirror the implementation.
-
-### Fresh-review execution rules
-
-- Treat the independent review as a new reviewer assignment, not another continuation of the implementation reasoning.
-- Do not prime the reviewer with statements such as “the implementation is complete,” “all tests pass,” or explanations of why particular design choices were made beyond what exists in authoritative sources and the final diff.
-- Require explicit P0/P1/P2-style findings with file/line evidence when issues exist.
-- If the fresh review finds any actionable P1/P2-equivalent issue, return to implementation, fix it, add regression coverage, rerun validation, and then run a **new fresh independent review again** over the updated final diff.
-- Repeat until a fresh independent review returns no actionable P1/P2-equivalent findings.
-- P3-only cleanup may be deferred when clearly non-consequential and outside acceptance criteria, but it must be documented in the PR description.
-
-### Fresh-review evidence
-
-The PR description must record:
-
-- that a fresh independent pre-PR review was executed;
-- the final reviewed commit/diff state;
-- any P1/P2 findings discovered before PR creation and how they were fixed;
-- confirmation that the final fresh review found no unresolved actionable P1/P2-equivalent issue.
-
-If the environment or available Codex tooling cannot create a genuinely separate review context, do not silently substitute ordinary self-review. Report that limitation on the issue before PR creation and use the strongest available independent-review mechanism.
-
-## Pre-PR CI parity gate
-
-The first GitHub CI run should be confirmation, not the first time CI-compatible validation is attempted.
-
-Before creating or updating an implementation PR:
-
-1. Run `./tool/setup.sh` when dependency/tool setup is required.
-2. Record `dart --version` and `flutter --version` in the implementation log/PR evidence.
-3. Run `./tool/validate.sh` from a clean working tree.
-4. If formatting changes any file, treat that as a validation failure: keep the formatter output, re-run the affected self-review checks, and run `./tool/validate.sh` again.
-5. Run `git diff --check`.
-6. Run `git status --short` and ensure there are no uncommitted generated, formatted, or test-induced changes before PR creation.
-7. Compare the repository CI workflow for any validation step not represented by `./tool/validate.sh` (for example, platform builds) and execute the equivalent locally when the toolchain permits it.
-8. Never knowingly open a PR with a locally reproducible CI failure. If an exact CI check cannot run because of environment restrictions, state the restriction explicitly in the PR and run the closest equivalent check.
-
-A repeated first-run CI failure caused by formatting, generated files, or another locally reproducible check is a process defect and must be corrected before the next implementation task rather than accepted as normal repair work.
-
-### Pre-PR exit criteria
-
-A new implementation PR may be created only when all of the following are true:
-
-- Every acceptance criterion is implemented and mapped to verification.
-- No known consequential in-scope defect remains.
-- At least two complete self-review cycles have been performed for non-trivial work, and the final complete cycle found no consequential defect.
-- A fresh independent pre-PR review has been performed in a separate review context for non-trivial work.
-- The final fresh independent review found no unresolved actionable P1/P2-equivalent issue.
-- Production UI paths are wired and reachable where required.
-- Persistence/reconstruction/migration paths affected by the change have been exercised.
-- Financial calculations and units have been sanity-checked with representative edge cases when applicable.
-- Parsed, persisted, and reconstructed declarative behavior is equivalent where applicable.
-- `./tool/validate.sh` passes on the final formatted tree, or any unexecutable check is explicitly reported with the reason and equivalent checks performed where possible.
-- `git diff --check` passes and `git status --short` shows no unintended working-tree changes.
-- The final diff has received an adversarial self-review using the same standards expected from the later independent PR review.
-
-The independent GitHub PR review remains required. The purpose of the fresh pre-PR review is to catch avoidable P1/P2 defects before publication, not to replace the post-publication quality gate.
+Before production release, perform comprehensive automated validation and applicable manual desktop/mobile platform acceptance, including checks skipped by CI. The independent post-PR ChatGPT review remains mandatory on the current head.
 
 ## Mandatory post-PR CI repair loop
 
@@ -258,7 +157,7 @@ Codex may report implementation complete only when all of the following are true
 
 - all required GitHub checks have run and passed;
 - no known actionable P1/P2 review finding remains;
-- the PR contains required validation, self-review, and fresh pre-PR review evidence;
+- the PR contains impact-based validation and self-review evidence, plus fresh pre-PR review evidence when performed;
 - a `READY FOR INDEPENDENT CHATGPT REVIEW` handoff was posted after the latest green CI state;
 - the PR received `INDEPENDENT REVIEW: APPROVED FOR MERGE` for the same current head;
 - no material blocker or unresolved decision remains.
@@ -319,7 +218,7 @@ When blocked:
 
 ## Required verification
 
-For each implementation task, format code, run static analysis, run relevant tests, and build affected targets where the local toolchain permits it. Report any check that could not be executed.
+Follow the impact-based local testing policy above. Run applicable formatting, static analysis and relevant tests; build affected targets locally when equivalent CI coverage is unavailable and the toolchain permits it. Report omitted or unavailable checks and the reason.
 
 
 ## Consolidated repository documentation rules
