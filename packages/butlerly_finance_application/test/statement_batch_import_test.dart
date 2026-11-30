@@ -212,6 +212,72 @@ void main() {
   );
 
   test(
+    'failed alias persistence leaves a durable retryable merchant correction',
+    () async {
+      final merchant = Merchant(
+        id: MerchantId('merchant.costco'),
+        name: 'Costco',
+      );
+      final aliases = _Aliases()..failSaves = true;
+      final mappedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([merchant]),
+        merchantAliases: aliases,
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final original = _row('retry-alias');
+      await statements.saveRows([original]);
+      final corrected = StatementRow(
+        id: original.id,
+        statementId: original.statementId,
+        position: original.position,
+        originalText: '2026-08-20 COSTCO WHSE #0147 USD 12.00',
+        transactionDate: original.transactionDate,
+        description: 'Costco correction',
+        merchantDescriptor: 'COSTCO WHSE #0147',
+        amount: original.amount,
+        currency: original.currency,
+        direction: original.direction,
+        kind: original.kind,
+        confidence: original.confidence,
+        status: original.status,
+        merchantId: merchant.id.value,
+        dispositionReason: 'userCorrected',
+        createdAt: original.createdAt,
+        updatedAt: original.updatedAt,
+      );
+
+      final failed = await mappedService.correctAndRememberMerchant(
+        corrected,
+        rememberMapping: true,
+      );
+
+      expect(failed, isA<ApplicationFailure<void>>());
+      expect(aliases.values, isEmpty);
+      expect(statements.rows.single.merchantId, merchant.id.value);
+      expect(
+        statements.rows.single.dispositionReason,
+        'merchantMappingPending',
+      );
+
+      aliases.failSaves = false;
+      final retried = await mappedService.correctAndRememberMerchant(
+        corrected,
+        rememberMapping: true,
+      );
+
+      expect(retried, isA<ApplicationSuccess<void>>());
+      expect(aliases.values, hasLength(1));
+      expect(aliases.values.single.alias, 'COSTCO WHSE #0147');
+      expect(statements.rows.single.dispositionReason, 'userCorrected');
+    },
+  );
+
+  test(
     'classifies a 19-item statement without changing existing purchases',
     () async {
       for (var index = 0; index < 5; index++) {
@@ -1798,8 +1864,9 @@ final class _Merchants implements MerchantRepository {
   Future<void> save(Merchant merchant) async {}
 }
 
-final class _Aliases implements MerchantAliasRepository {
+class _Aliases implements MerchantAliasRepository {
   final values = <MerchantAlias>[];
+  bool failSaves = false;
 
   @override
   Future<MerchantAlias?> findById(MerchantAliasId id) async =>
@@ -1815,6 +1882,12 @@ final class _Aliases implements MerchantAliasRepository {
 
   @override
   Future<void> save(MerchantAlias alias) async {
+    if (failSaves) {
+      throw const RepositoryException(
+        RepositoryFailureCode.unavailable,
+        'injected alias persistence failure',
+      );
+    }
     values.removeWhere((value) => value.id == alias.id);
     values.add(alias);
   }

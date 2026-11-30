@@ -1534,8 +1534,24 @@ final class StatementServices {
       await _correct(row);
       // A failed row correction must never leave behind a mapping that claims
       // the correction succeeded. Conversely, a failed mapping write leaves
-      // the explicit row correction durable and safely retryable.
-      if (aliasToPersist != null) await merchantAliases!.save(aliasToPersist);
+      // the explicit row correction durable and safely retryable. Mark the
+      // row so the edit surface retains its remember-mapping option after a
+      // partial failure.
+      if (aliasToPersist != null) {
+        try {
+          await merchantAliases!.save(aliasToPersist);
+        } catch (_) {
+          await statements.updateRow(
+            _copy(
+              row,
+              status: row.status,
+              dispositionReason: 'merchantMappingPending',
+              updatedAt: clock.now(),
+            ),
+          );
+          rethrow;
+        }
+      }
       if (!rememberMapping || row.merchantId == null) return;
       final normalized = normalizeMerchantName(_merchantDescriptor(row));
       if (normalized.isEmpty) return;
@@ -1865,7 +1881,8 @@ final class StatementServices {
       final persisted = (await statements.listRows(
         row.statementId,
       )).where((value) => value.id == row.id).firstOrNull;
-      if (_isPaymentRow(persisted ?? row)) {
+      final resolvedRow = await _resolveMerchantForAssessment(persisted ?? row);
+      if (_isPaymentRow(resolvedRow)) {
         _invalidSettlement('A card payment must link to a payment settlement.');
       }
       final alreadyLinked =
@@ -1880,7 +1897,7 @@ final class StatementServices {
               (value) => value.id == target.id,
             ) ||
             !_isCompatibleStatementTarget(
-              persisted ?? row,
+              resolvedRow,
               statement.paymentSourceId,
               target,
             )) {

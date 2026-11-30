@@ -2464,7 +2464,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     var subcategoryId = row.subcategoryId;
     var categoryId = row.categoryId;
     var merchantId = row.merchantId;
-    var rememberMerchantMapping = false;
+    var rememberMerchantMapping =
+        row.dispositionReason == 'merchantMappingPending' &&
+        row.merchantId != null;
     var tagIds = row.tagIds.toSet();
     final accepted = await showButlerlyBottomSheet<bool>(
       context: context,
@@ -2512,7 +2514,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                                 value != null && value != row.merchantId;
                           }),
                         ),
-                        if (merchantId != null && merchantId != row.merchantId)
+                        if (merchantId != null &&
+                            (merchantId != row.merchantId ||
+                                row.dispositionReason ==
+                                    'merchantMappingPending'))
                           CheckboxListTile(
                             value: rememberMerchantMapping,
                             contentPadding: EdgeInsets.zero,
