@@ -259,9 +259,10 @@ void main() {
       expect(failed, isA<ApplicationFailure<void>>());
       expect(aliases.values, isEmpty);
       expect(statements.rows.single.merchantId, merchant.id.value);
+      expect(statements.rows.single.dispositionReason, 'userCorrected');
       expect(
-        statements.rows.single.dispositionReason,
-        'merchantMappingPending',
+        statements.rows.single.sourceContext,
+        contains('merchantMappingPending'),
       );
 
       aliases.failSaves = false;
@@ -276,6 +277,55 @@ void main() {
       expect(statements.rows.single.dispositionReason, 'userCorrected');
     },
   );
+
+  test('rejects remembering an alias that is another merchant name', () async {
+    final selected = Merchant(
+      id: MerchantId('merchant.selected'),
+      name: 'Costco',
+    );
+    final canonical = Merchant(
+      id: MerchantId('merchant.target'),
+      name: 'Target',
+    );
+    final aliases = _Aliases();
+    final mappedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([selected, canonical]),
+      merchantAliases: aliases,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final row = _row('canonical-collision');
+    await statements.saveRows([row]);
+    final result = await mappedService.correctAndRememberMerchant(
+      StatementRow(
+        id: row.id,
+        statementId: row.statementId,
+        position: row.position,
+        originalText: row.originalText,
+        transactionDate: row.transactionDate,
+        description: 'Target',
+        merchantDescriptor: 'Target',
+        amount: row.amount,
+        currency: row.currency,
+        direction: row.direction,
+        kind: row.kind,
+        confidence: row.confidence,
+        status: row.status,
+        merchantId: selected.id.value,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      ),
+      rememberMapping: true,
+    );
+
+    expect(result, isA<ApplicationFailure<void>>());
+    expect(aliases.values, isEmpty);
+    expect(statements.rows.single.merchantId, isNull);
+  });
 
   test(
     'classifies a 19-item statement without changing existing purchases',

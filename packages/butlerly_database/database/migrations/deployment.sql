@@ -1125,6 +1125,3 @@ ALTER TABLE payment_settlements ADD COLUMN funding_payment_source_id
 -- BUTLERLY_MIGRATION_TARGET: 21
 -- Source: v20_to_v21.sql
 ALTER TABLE statement_rows ADD COLUMN merchant_descriptor TEXT;
-UPDATE statement_rows
-SET merchant_descriptor = description
-WHERE merchant_descriptor IS NULL;

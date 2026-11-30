@@ -1500,6 +1500,21 @@ final class StatementServices {
         final normalized = normalizeMerchantName(descriptor);
         if (normalized.isNotEmpty) {
           final allMerchants = await merchants?.listAll() ?? const <Merchant>[];
+          final canonicalCollision = allMerchants
+              .where(
+                (merchant) =>
+                    merchant.status == MerchantStatus.active &&
+                    merchant.normalizedName == normalized &&
+                    merchant.id != MerchantId(row.merchantId!),
+              )
+              .firstOrNull;
+          if (canonicalCollision != null) {
+            throw const DomainValidationException(
+              code: DomainErrorCode.invalidState,
+              field: 'merchantAlias',
+              message: 'This statement description is already a merchant name.',
+            );
+          }
           final existing = allMerchants
               .expand((merchant) => merchant.aliases)
               .where(
@@ -1545,7 +1560,8 @@ final class StatementServices {
             _copy(
               row,
               status: row.status,
-              dispositionReason: 'merchantMappingPending',
+              sourceContext:
+                  '${row.sourceContext ?? 'Local extraction'}; merchantMappingPending',
               updatedAt: clock.now(),
             ),
           );
@@ -1560,7 +1576,7 @@ final class StatementServices {
         if (candidate.id == row.id ||
             (candidate.status != StatementRowStatus.pending &&
                 candidate.status != StatementRowStatus.unresolved) ||
-            candidate.merchantId != null ||
+            candidate.dispositionReason == 'userCorrected' ||
             normalizeMerchantName(_merchantDescriptor(candidate)) !=
                 normalized) {
           continue;
@@ -2500,6 +2516,7 @@ final class StatementServices {
     StatementRow row, {
     required StatementRowStatus status,
     String? transactionId,
+    String? sourceContext,
     String? sourceReferenceId,
     String? reviewReason,
     String? dispositionReason,
@@ -2522,7 +2539,7 @@ final class StatementServices {
     direction: row.direction,
     kind: row.kind,
     confidence: row.confidence,
-    sourceContext: row.sourceContext,
+    sourceContext: sourceContext ?? row.sourceContext,
     status: status,
     transactionId: clearTransactionId
         ? null
@@ -2576,11 +2593,11 @@ final class StatementServices {
       );
 
   /// The descriptor is independent from editable description and full source
-  /// text, both of which are retained for presentation and provenance.
+  /// text. Historic rows without captured descriptors do not establish aliases.
   static String _merchantDescriptor(StatementRow row) =>
       row.merchantDescriptor?.trim().isNotEmpty == true
       ? row.merchantDescriptor!.trim()
-      : row.originalText;
+      : '';
 
   static bool _isPaymentRow(StatementRow row) =>
       row.kind == StatementRowKind.payment ||
