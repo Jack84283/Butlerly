@@ -65,7 +65,7 @@ void main() {
         'position': 0,
         'original_text': '08/20 ORIGINAL SHOP 12.00',
         'description': 'Edited description',
-        'row_kind': 'transaction',
+        'row_kind': 'purchase',
         'status': 'pending',
         'disposition_reason': 'userCorrected',
         'created_at': timestamp,
