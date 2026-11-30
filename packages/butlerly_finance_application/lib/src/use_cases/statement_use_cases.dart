@@ -1642,8 +1642,9 @@ final class StatementServices {
           _canonicalDirection(row) == null) {
         return const [];
       }
+      final resolved = await _resolveMerchantForAssessment(row);
       final matches = _rankCanonicalStatementCandidates(
-        row,
+        resolved,
         paymentSourceId,
         await _statementCandidateContext(),
       );
