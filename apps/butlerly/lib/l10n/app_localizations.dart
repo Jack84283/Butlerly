@@ -534,8 +534,6 @@ class AppLocalizations {
       'pageUnavailableBody': 'This page could not be opened.',
       'all': 'All',
       'statementMatchFound': 'Matched',
-      'statementConsolidatedCreateBlocked':
-          'Creating a purchase here could change an existing duplicate decision.',
       'statementConfirmExcluded': 'Excluded items: {count}',
       'statementConfirmImpact': 'New {direction}: {amount}',
       'statementResumeReview': 'Resume review',
@@ -1758,7 +1756,6 @@ class AppLocalizations {
       'pageUnavailableBody': '无法打开此页面。',
       'all': '全部',
       'statementMatchFound': '已匹配',
-      'statementConsolidatedCreateBlocked': '在此创建交易可能会更改已有的重复交易处理结果。',
       'statementConfirmExcluded': '已排除的项目：{count}',
       'statementConfirmImpact': '新增{direction}：{amount}',
       'statementResumeReview': '继续审核',
@@ -2940,8 +2937,6 @@ class AppLocalizations {
       'pageUnavailableBody': 'No se pudo abrir esta página.',
       'all': 'Todas',
       'statementMatchFound': 'Coincidente',
-      'statementConsolidatedCreateBlocked':
-          'Crear una compra aquí podría cambiar una decisión existente sobre duplicados.',
       'statementConfirmExcluded': 'Elementos excluidos: {count}',
       'statementConfirmImpact':
           'Nuevos movimientos de tipo {direction}: {amount}',

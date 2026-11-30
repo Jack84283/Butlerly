@@ -190,6 +190,7 @@ void main() {
         StatementRow row,
         Transaction transaction, {
         StatementRowStatus status = StatementRowStatus.saved,
+        String? dispositionReason,
       }) => StatementRow(
         id: row.id,
         statementId: row.statementId,
@@ -200,6 +201,7 @@ void main() {
         currency: row.currency,
         direction: row.direction,
         status: status,
+        dispositionReason: dispositionReason,
         transactionId: transaction.id.value,
         createdAt: row.createdAt,
         updatedAt: now,
@@ -254,10 +256,27 @@ void main() {
       await statements.saveRows([third]);
       final existing = transactionFor('existing-tx', third);
       await transactions.save(existing);
+      final key = DuplicateTransactionKey.fromTransaction(existing)!;
+      final groups = SqliteDuplicateCandidateGroupRepository(database);
+      await groups.save(
+        DuplicateCandidateGroup(
+          id: 'duplicate:${key.canonical}',
+          transactionIds: [existing.id, secondTransaction.id],
+          duplicateKey: key,
+          status: DuplicateCandidateGroupStatus.consolidated,
+          selectedTransactionId: existing.id,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
       final before = await transactions.findById(existing.id);
       await statements.saveRowTransactions([
         StatementRowTransaction(
-          row: completed(first, firstTransaction),
+          row: completed(
+            first,
+            firstTransaction,
+            dispositionReason: key.distinctStatementDisposition,
+          ),
           transaction: firstTransaction,
         ),
         StatementRowTransaction.link(
@@ -268,6 +287,17 @@ void main() {
       expect(after?.updatedAt, before?.updatedAt);
       expect(after?.money, before?.money);
       expect(await transactions.findById(firstTransaction.id), isNotNull);
+      final consolidated = (await groups.list()).single;
+      expect(consolidated.status, DuplicateCandidateGroupStatus.consolidated);
+      expect(consolidated.selectedTransactionId, existing.id);
+      expect(
+        consolidated.transactionIds,
+        unorderedEquals([existing.id, secondTransaction.id]),
+      );
+      expect(
+        await groups.findActiveTransactionIdsForKey(key),
+        unorderedEquals([existing.id, secondTransaction.id]),
+      );
       expect(
         (await statements.listRows(
           'batch-statement',

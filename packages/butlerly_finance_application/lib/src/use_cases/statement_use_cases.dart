@@ -1566,22 +1566,18 @@ final class StatementServices {
           return TransactionDto.fromDomain(existing);
         }
       }
+      var distinctFromConsolidation = false;
       if (allowCreateNew &&
           row.amount != null &&
           row.currency != null &&
           row.transactionDate != null &&
           _canonicalDirection(row) != null) {
         final key = _duplicateKeyForRow(row).canonical;
-        if ((await duplicateGroups.list()).any(
+        distinctFromConsolidation = (await duplicateGroups.list()).any(
           (group) =>
               group.status == DuplicateCandidateGroupStatus.consolidated &&
               group.duplicateKey.canonical == key,
-        )) {
-          throw const RepositoryException(
-            RepositoryFailureCode.constraint,
-            'create statement transaction would change an existing consolidation',
-          );
-        }
+        );
       }
       final prepared = await _prepareTransaction(
         row,
@@ -1595,7 +1591,11 @@ final class StatementServices {
         row,
         status: StatementRowStatus.saved,
         transactionId: transactionId,
-        dispositionReason: 'createNew',
+        dispositionReason: distinctFromConsolidation
+            ? DuplicateTransactionKey.fromTransactionFacts(
+                transaction,
+              )!.distinctStatementDisposition
+            : 'createNew',
         updatedAt: now,
       );
       await _invalidateAnalysis();
@@ -1603,7 +1603,7 @@ final class StatementServices {
       await _linkStatementEvidence(statement, transactionId);
       await _repairDuplicateReview(
         savedRow,
-        resolvedStatus: allowCreateNew
+        resolvedStatus: allowCreateNew && !distinctFromConsolidation
             ? DuplicateCandidateGroupStatus.keepBoth
             : null,
       );
@@ -1801,7 +1801,11 @@ final class StatementServices {
     }
     final transactionIds = <TransactionId>{
       ...?existing?.transactionIds,
-      ...activeTransactionIds,
+      ...activeTransactionIds.where(
+        (id) =>
+            id.value != row.transactionId ||
+            row.dispositionReason != key.distinctStatementDisposition,
+      ),
       ...canonicalCandidates,
     }.toList()..sort((left, right) => left.value.compareTo(right.value));
     final persistedStatementRows = existing?.statementRows ?? const [];
@@ -1834,7 +1838,10 @@ final class StatementServices {
     final transactionMembershipUnchanged =
         existing != null &&
         _sameTransactionIds(existing.transactionIds, transactionIds);
-    final decision = resolvedStatus != null && statementRows.isEmpty
+    final decision =
+        resolvedStatus != null &&
+            existing?.status != DuplicateCandidateGroupStatus.consolidated &&
+            statementRows.isEmpty
         ? resolvedStatus
         : null;
     final status =

@@ -267,8 +267,14 @@ void main() {
     await groups.save(group);
     final before = await transactions.listAll();
     final result = await service.save(row, 'source', allowCreateNew: true);
-    expect(result, isA<ApplicationFailure<TransactionDto>>());
-    expect(await transactions.listAll(), orderedEquals(before));
+    expect(result, isA<ApplicationSuccess<TransactionDto>>());
+    expect(await transactions.listAll(), hasLength(before.length + 1));
+    expect(await transactions.listAll(), containsAll(before));
+    final saved = (await statements.listRows('statement')).single;
+    expect(
+      saved.dispositionReason,
+      group.duplicateKey.distinctStatementDisposition,
+    );
     expect(
       (await groups.list()).single.status,
       DuplicateCandidateGroupStatus.consolidated,

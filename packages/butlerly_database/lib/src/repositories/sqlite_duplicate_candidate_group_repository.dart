@@ -48,21 +48,37 @@ final class SqliteDuplicateCandidateGroupRepository
     return result;
   }
 
+  // Explicitly distinct statement purchases remain independent of an older
+  // consolidation while their duplicate-key facts are unchanged.
+  static const _notDistinctStatementPurchase =
+      """
+    NOT EXISTS (
+      SELECT 1 FROM statement_rows sr
+      WHERE sr.transaction_id = transactions.id AND sr.status = 'saved'
+      AND sr.disposition_reason =
+        '${DuplicateTransactionKey.distinctStatementDispositionPrefix}' ||
+        transactions.transaction_date || '|' || transactions.amount_coefficient ||
+        '|' || transactions.amount_scale || '|' || UPPER(transactions.currency) ||
+        '|' || transactions.direction
+    )
+  """;
+
   @override
   Future<List<DuplicateTransactionGroupMatch>>
   findActiveDuplicateGroups() async {
     final rows = await _readExecutor.rawQuery(
       '''
-      SELECT t.transaction_date, t.amount_coefficient,
-             t.amount_scale, UPPER(t.currency) AS currency, t.direction,
-             GROUP_CONCAT(t.id) AS transaction_ids
-      FROM transactions t
-      WHERE t.status = ? AND t.transaction_date IS NOT NULL
-      GROUP BY t.transaction_date, t.amount_coefficient,
-               t.amount_scale, UPPER(t.currency), t.direction
+      SELECT transaction_date, amount_coefficient,
+             amount_scale, UPPER(currency) AS currency, direction,
+             GROUP_CONCAT(id) AS transaction_ids
+      FROM transactions
+      WHERE status = ? AND transaction_date IS NOT NULL
+        AND $_notDistinctStatementPurchase
+      GROUP BY transaction_date, amount_coefficient,
+               amount_scale, UPPER(currency), direction
       HAVING COUNT(*) > 1
-      ORDER BY t.transaction_date, t.amount_coefficient,
-               t.amount_scale, UPPER(t.currency), t.direction
+      ORDER BY transaction_date, amount_coefficient,
+               amount_scale, UPPER(currency), direction
     ''',
       [TransactionStatus.active.name],
     );
@@ -101,7 +117,7 @@ final class SqliteDuplicateCandidateGroupRepository
       where:
           'transaction_date = ? AND amount_coefficient = ? AND '
           'amount_scale = ? AND UPPER(currency) = ? AND direction = ? AND '
-          'status = ?',
+          'status = ? AND $_notDistinctStatementPurchase',
       whereArgs: [
         key.transactionDate,
         key.amount.coefficient.toString(),
@@ -445,7 +461,7 @@ final class SqliteDuplicateCandidateGroupRepository
       where:
           'transaction_date = ? AND amount_coefficient = ? AND '
           'amount_scale = ? AND UPPER(currency) = ? AND direction = ? AND '
-          'status IN (?, ?)',
+          'status IN (?, ?) AND $_notDistinctStatementPurchase',
       whereArgs: [
         key.transactionDate,
         key.amount.coefficient.toString(),

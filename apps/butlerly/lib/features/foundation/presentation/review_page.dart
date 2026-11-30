@@ -1351,13 +1351,6 @@ class _StatementDuplicateGroupCardState
                       for (final row in rows) ...[
                         const SizedBox(height: ButlerlySpacing.small),
                         _statementEvidence(context, row),
-                        if (widget.group.status ==
-                            DuplicateCandidateGroupStatus.consolidated)
-                          Text(
-                            context.l10n.text(
-                              'statementConsolidatedCreateBlocked',
-                            ),
-                          ),
                         const SizedBox(height: ButlerlySpacing.compact),
                         ButlerlyButtonBar(
                           alignment: ButlerlyButtonBarAlignment.end,
@@ -1381,15 +1374,11 @@ class _StatementDuplicateGroupCardState
                               child: Text(context.l10n.text('reviewLater')),
                             ),
                             OutlinedButton(
-                              onPressed:
-                                  widget.group.status ==
-                                      DuplicateCandidateGroupStatus.consolidated
-                                  ? null
-                                  : () => widget.onResolve(
-                                      row,
-                                      _StatementDuplicateResolution.create,
-                                      _selectedTransactionId,
-                                    ),
+                              onPressed: () => widget.onResolve(
+                                row,
+                                _StatementDuplicateResolution.create,
+                                _selectedTransactionId,
+                              ),
                               child: Text(
                                 context.l10n.text('statementCreateNew'),
                               ),
