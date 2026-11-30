@@ -398,12 +398,16 @@ final class StatementServices {
               )
               .toList();
           final repeatedRows = _sameBatchDuplicateRowIds(openRows);
+          final consolidatedKeys = openRows.isEmpty
+              ? const <String>{}
+              : await _consolidatedStatementKeys();
           final results = <String, StatementMatchAssessment>{};
           for (final row in openRows) {
             results[row.id] = await _assessMatch(
               row,
               paymentSourceId,
               repeatedRows.contains(row.id),
+              consolidatedKeys,
             );
           }
           final assignments = <String, int>{};
@@ -504,6 +508,7 @@ final class StatementServices {
     StatementRow row,
     String paymentSourceId,
     bool repeated,
+    Set<String> consolidatedKeys,
   ) async {
     if (_isPaymentRow(row)) {
       return _needsMatchReview('statementSettlementNeedsReview');
@@ -554,7 +559,8 @@ final class StatementServices {
       );
     }
     if (matches.value.isNotEmpty ||
-        duplicateCheck.value.candidates.isNotEmpty) {
+        duplicateCheck.value.candidates.isNotEmpty ||
+        consolidatedKeys.contains(_duplicateKeyForRow(row).canonical)) {
       return _needsMatchReview('statementDuplicateCandidate');
     }
     if (row.status == StatementRowStatus.unresolved &&
@@ -567,6 +573,12 @@ final class StatementServices {
       reviewReason: null,
     );
   }
+
+  Future<Set<String>> _consolidatedStatementKeys() async => {
+    for (final group in await duplicateGroups.list())
+      if (group.status == DuplicateCandidateGroupStatus.consolidated)
+        group.duplicateKey.canonical,
+  };
 
   static StatementMatchAssessment _needsMatchReview(String reason) => (
     status: StatementMatchStatus.needsReview,
@@ -1580,17 +1592,19 @@ final class StatementServices {
         }
       }
       var distinctFromConsolidation = false;
-      if (allowCreateNew &&
-          row.amount != null &&
+      if (row.amount != null &&
           row.currency != null &&
           row.transactionDate != null &&
           _canonicalDirection(row) != null) {
         final key = _duplicateKeyForRow(row).canonical;
-        distinctFromConsolidation = (await duplicateGroups.list()).any(
-          (group) =>
-              group.status == DuplicateCandidateGroupStatus.consolidated &&
-              group.duplicateKey.canonical == key,
-        );
+        distinctFromConsolidation = (await _consolidatedStatementKeys())
+            .contains(key);
+        if (distinctFromConsolidation && !allowCreateNew) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'confirm a separate purchase before changing statement reconciliation',
+          );
+        }
       }
       final prepared = await _prepareTransaction(
         row,

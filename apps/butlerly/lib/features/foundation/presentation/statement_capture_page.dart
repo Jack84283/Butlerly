@@ -2718,7 +2718,11 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             await widget.service.save(row, _sourceId!, allowCreateNew: true);
           }
         } else {
-          await widget.service.save(row, _sourceId!, allowCreateNew: true);
+          final saved = await widget.service.save(row, _sourceId!);
+          if (!mounted) return;
+          if (saved is ApplicationFailure<TransactionDto>) {
+            _message(context.l10n.text('statementAssessmentFailed'));
+          }
         }
       }
     } else {

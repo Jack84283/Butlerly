@@ -266,6 +266,20 @@ void main() {
     );
     await groups.save(group);
     final before = await transactions.listAll();
+    final automatic = await service.assessMatches([
+      _row('unreviewed-copy'),
+    ], 'source');
+    expect(
+      (automatic as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+          .value['row-unreviewed-copy']
+          ?.status,
+      StatementMatchStatus.needsReview,
+    );
+    expect(
+      await service.save(row, 'source'),
+      isA<ApplicationFailure<TransactionDto>>(),
+    );
+    expect(await transactions.listAll(), orderedEquals(before));
     final result = await service.save(row, 'source', allowCreateNew: true);
     expect(result, isA<ApplicationSuccess<TransactionDto>>());
     expect(await transactions.listAll(), hasLength(before.length + 1));
