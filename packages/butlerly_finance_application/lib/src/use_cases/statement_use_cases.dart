@@ -1876,6 +1876,17 @@ final class StatementServices {
       );
     }
     if (!allowCreateNew) {
+      final strict = await duplicates(
+        row,
+        excludeTransactionId: _transactionIdForRow(row),
+      );
+      if (strict is! ApplicationSuccess<DuplicateTransactionCheckResult> ||
+          strict.value.candidates.isNotEmpty) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'verify statement duplicates before saving a separate purchase',
+        );
+      }
       final matches = await likelyMatches(row, paymentSourceId);
       if (matches is ApplicationFailure<List<ReconciliationMatchCandidate>>) {
         throw const RepositoryException(

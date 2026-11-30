@@ -2600,10 +2600,16 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   Future<void> _act(StatementRow row, StatementRowStatus status) async {
     if (_sourceId == null) return;
     if (status == StatementRowStatus.saved) {
-      final strict = await widget.service.duplicates(
-        row,
-        eligibleForSource: _sourceId,
-      );
+      final rawStrict = await widget.service.duplicates(row);
+      if (!mounted) return;
+      if (rawStrict is! ApplicationSuccess<DuplicateTransactionCheckResult>) {
+        _message(context.l10n.text('statementDuplicateCheckUnavailable'));
+        return;
+      }
+      final hasDuplicateEvidence = rawStrict.value.candidates.isNotEmpty;
+      final strict = hasDuplicateEvidence
+          ? await widget.service.duplicates(row, eligibleForSource: _sourceId)
+          : rawStrict;
       if (!mounted) return;
       if (strict is ApplicationFailure<DuplicateTransactionCheckResult>) {
         _message(context.l10n.text('statementDuplicateCheckUnavailable'));
@@ -2764,8 +2770,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             return;
           }
           final needsSeparateConfirmation =
+              hasDuplicateEvidence ||
               assessment.value[row.id]?.reviewReason ==
-              'statementDuplicateCandidate';
+                  'statementDuplicateCandidate';
           if (needsSeparateConfirmation) {
             final confirmed = await showButlerlyConfirmationSheet(
               context: context,

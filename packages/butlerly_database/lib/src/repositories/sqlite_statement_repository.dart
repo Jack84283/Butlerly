@@ -173,13 +173,14 @@ final class SqliteStatementRepository
               'updated_at': updatedAt.toUtc().toIso8601String(),
             },
             where:
-                'statement_id = ? AND payment_source_id = ? AND status IN (?, ?, ?)',
+                'statement_id = ? AND payment_source_id = ? AND status IN (?, ?, ?, ?)',
             whereArgs: [
               id,
               oldSource,
               StatementRowStatus.pending.name,
               StatementRowStatus.unresolved.name,
               StatementRowStatus.deferred.name,
+              StatementRowStatus.skipped.name,
             ],
           );
         }

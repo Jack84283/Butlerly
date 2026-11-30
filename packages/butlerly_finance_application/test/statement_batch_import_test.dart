@@ -407,6 +407,53 @@ void main() {
     },
   );
 
+  test(
+    'a resumed row still requires explicit creation when a new duplicate cannot be linked',
+    () async {
+      final row = _row('deferred-copy', amount: '12', confidence: .4);
+      await service.create(_statement(), [row]);
+      expect(
+        await service.setDisposition(row, StatementRowStatus.deferred),
+        isA<ApplicationSuccess<void>>(),
+      );
+      final deferred = (await statements.listRows('statement')).single;
+      await transactions.save(
+        _transaction(
+          'other-source',
+          amount: '12',
+          paymentSourceId: 'another-source',
+        ),
+      );
+      final strict = await service.duplicates(deferred);
+      expect(
+        (strict as ApplicationSuccess<DuplicateTransactionCheckResult>)
+            .value
+            .candidates,
+        hasLength(1),
+      );
+      final eligible = await service.duplicates(
+        deferred,
+        eligibleForSource: 'source',
+      );
+      expect(
+        (eligible as ApplicationSuccess<DuplicateTransactionCheckResult>)
+            .value
+            .candidates,
+        isEmpty,
+      );
+      final before = await transactions.listAll();
+      expect(
+        await service.save(deferred, 'source'),
+        isA<ApplicationFailure<TransactionDto>>(),
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+      expect(
+        (await statements.listRows('statement')).single.status,
+        StatementRowStatus.deferred,
+      );
+    },
+  );
+
   test('pending statement evidence keeps a resolved group visible', () async {
     final row = _row('pending-evidence', status: StatementRowStatus.unresolved);
     await service.create(_statement(), [row]);

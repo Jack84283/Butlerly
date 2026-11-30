@@ -46,6 +46,46 @@ void main() {
   });
   tearDown(() => database.close());
 
+  test('skipped rows retain the reassigned source when reopened', () async {
+    final now = DateTime.utc(2026, 8, 26);
+    const id = 'reassign-statement';
+    await SqlitePaymentSourceRepository(database).save(
+      PaymentSource(
+        id: PaymentSourceId('replacement'),
+        name: 'Replacement',
+        type: PaymentSourceType.card,
+      ),
+    );
+    await statements.saveStatementWithRows(
+      FinancialStatement(
+        id: id,
+        evidenceId: 'evidence',
+        paymentSourceId: 'source',
+        status: StatementStatus.ready,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      [
+        StatementRow(
+          id: 'skipped',
+          statementId: id,
+          position: 0,
+          originalText: 'Shop',
+          status: StatementRowStatus.skipped,
+          statusBeforeSkip: StatementRowStatus.pending,
+          paymentSourceId: 'source',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    await statements.assignPaymentSource(id, 'replacement', now);
+    final excluded = (await statements.listRows(id)).single;
+    expect(excluded.status, StatementRowStatus.skipped);
+    expect(excluded.statusBeforeSkip, StatementRowStatus.pending);
+    expect(excluded.paymentSourceId, 'replacement');
+  });
+
   test(
     'persists statement progress and atomically completes one row once',
     () async {
