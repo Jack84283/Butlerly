@@ -2462,6 +2462,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     var subcategoryId = row.subcategoryId;
     var categoryId = row.categoryId;
     var merchantId = row.merchantId;
+    var rememberMerchantMapping = false;
     var tagIds = row.tagIds.toSet();
     final accepted = await showButlerlyBottomSheet<bool>(
       context: context,
@@ -2501,9 +2502,30 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                           label: context.l10n.text('merchant'),
                           clearLabel: context.l10n.text('clear'),
                           createTooltip: context.l10n.text('create'),
-                          onChanged: (value) =>
-                              setDialogState(() => merchantId = value),
+                          onChanged: (value) => setDialogState(() {
+                            merchantId = value;
+                            // An intentional merchant correction is the
+                            // only case where remembering is preselected.
+                            rememberMerchantMapping =
+                                value != null && value != row.merchantId;
+                          }),
                         ),
+                        if (merchantId != null && merchantId != row.merchantId)
+                          CheckboxListTile(
+                            value: rememberMerchantMapping,
+                            contentPadding: EdgeInsets.zero,
+                            onChanged: (value) => setDialogState(
+                              () => rememberMerchantMapping = value ?? false,
+                            ),
+                            title: Text(
+                              context.l10n.text('rememberMerchantMapping'),
+                            ),
+                            subtitle: Text(
+                              context.l10n.text(
+                                'rememberMerchantMappingDescription',
+                              ),
+                            ),
+                          ),
                         ButlerlyCategorySelector(
                           categories: widget.masterData.categories,
                           masterData: widget.masterData.presentation,
@@ -2663,7 +2685,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       updatedAt: DateTime.now().toUtc(),
     );
     _reportManualFailure(
-      await widget.service.correct(corrected),
+      await widget.service.correctAndRememberMerchant(
+        corrected,
+        rememberMapping: rememberMerchantMapping,
+      ),
       'statementManualDispositionFailed',
     );
     final refreshed = await widget.service.rows(widget.statement.id);
