@@ -60,6 +60,27 @@ final class SqliteDuplicateCandidateGroupRepository
         transactions.transaction_date || '|' || transactions.amount_coefficient ||
         '|' || transactions.amount_scale || '|' || UPPER(transactions.currency) ||
         '|' || transactions.direction
+      AND EXISTS (
+        SELECT 1 FROM duplicate_candidate_groups g
+        JOIN duplicate_candidate_group_transactions membership ON membership.group_id = g.id
+        JOIN transactions member ON member.id = membership.transaction_id
+        WHERE g.status = 'consolidated'
+          AND g.transaction_date = transactions.transaction_date
+          AND g.amount_coefficient = transactions.amount_coefficient
+          AND g.amount_scale = transactions.amount_scale
+          AND UPPER(g.currency) = UPPER(transactions.currency)
+          AND g.direction = transactions.direction
+        GROUP BY g.id
+        HAVING COUNT(*) >= 2
+          AND COUNT(*) = SUM(CASE WHEN
+            member.transaction_date = g.transaction_date
+            AND member.amount_coefficient = g.amount_coefficient
+            AND member.amount_scale = g.amount_scale
+            AND UPPER(member.currency) = UPPER(g.currency)
+            AND member.direction = g.direction
+            AND member.status IN ('active', 'archived')
+          THEN 1 ELSE 0 END)
+      )
     )
   """;
 

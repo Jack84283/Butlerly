@@ -298,6 +298,15 @@ void main() {
         await groups.findActiveTransactionIdsForKey(key),
         unorderedEquals([existing.id, secondTransaction.id]),
       );
+      await groups.remove(consolidated.id);
+      expect(
+        (await groups.findActiveDuplicateGroups()).single.transactionIds,
+        unorderedEquals([
+          existing.id,
+          secondTransaction.id,
+          firstTransaction.id,
+        ]),
+      );
       expect(
         (await statements.listRows(
           'batch-statement',

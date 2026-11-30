@@ -213,6 +213,14 @@ final class RefreshDuplicateGroupForTransaction {
     final duplicateKeyChanged =
         current != null && previousKey?.canonical != currentKey?.canonical;
     for (final key in keys.values) {
+      final previousGroup = existingById['duplicate:${key.canonical}'];
+      if (duplicateKeyChanged &&
+          key == previousKey &&
+          previous != null &&
+          previousGroup?.status == DuplicateCandidateGroupStatus.consolidated &&
+          !previousGroup!.transactionIds.contains(previous.id)) {
+        continue;
+      }
       await _refreshKey(
         key,
         existingById,
