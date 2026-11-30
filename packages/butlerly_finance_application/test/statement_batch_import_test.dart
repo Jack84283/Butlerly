@@ -183,7 +183,11 @@ void main() {
       );
       await statements.saveRows([
         withDescriptor(selected, 'COSTCO WHSE #0147'),
-        withDescriptor(repeated, 'COSTCO WHSE #0147', merchantId: 'merchant.inferred'),
+        withDescriptor(
+          repeated,
+          'COSTCO WHSE #0147',
+          merchantId: 'merchant.inferred',
+        ),
         withDescriptor(deferred, 'COSTCO WHSE #0147'),
         unrelated,
       ]);
@@ -278,7 +282,10 @@ void main() {
       expect(aliases.values, hasLength(1));
       expect(aliases.values.single.alias, 'COSTCO WHSE #0147');
       expect(statements.rows.single.dispositionReason, 'userCorrected');
-      expect(statements.rows.single.sourceContext, isNot(contains('merchantMappingPending')));
+      expect(
+        statements.rows.single.sourceContext,
+        isNot(contains('merchantMappingPending')),
+      );
     },
   );
 
