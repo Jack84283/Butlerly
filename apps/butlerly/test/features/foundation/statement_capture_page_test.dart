@@ -274,6 +274,16 @@ Purchases
           (_) async => {'text': text},
         );
         await capture(tester, viewport: viewport);
+        // This test exercises the high-confidence classification card.
+        // The mocked text-only OCR path does not supply confidence scores.
+        await tester.runAsync(
+          () => database.database.update(
+            'statement_rows',
+            {'confidence': .9},
+            where: 'row_kind = ?',
+            whereArgs: [StatementRowKind.purchase.name],
+          ),
+        );
         await tester.tap(find.byType(ButlerlyCard).first);
         for (
           var i = 0;
