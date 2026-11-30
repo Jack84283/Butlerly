@@ -13,6 +13,7 @@ import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/features/foundation/presentation/statement_capture_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
+import 'package:butlerly_database/butlerly_database.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/foundation.dart';
@@ -22,7 +23,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -345,6 +346,131 @@ Purchases
           ),
           findsOneWidget,
         );
+      },
+    );
+  }
+
+  for (final link in [true, false]) {
+    testWidgets(
+      'manual statement ${link ? 'link' : 'creation'} failure is visible',
+      (tester) async {
+        const viewport = Size(700, 1100);
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.runAsync(() async {
+          final sourceId = PaymentSourceId('sample-card');
+          await finance.savePaymentSource(
+            PaymentSource(
+              id: sourceId,
+              name: 'Example card',
+              type: PaymentSourceType.card,
+              lastFour: '1234',
+              issuer: 'Citi',
+              currency: 'USD',
+            ),
+          );
+          if (link) {
+            final now = DateTime.utc(2026, 11, 4);
+            await SqliteTransactionRepository(
+              database.persistenceDatabase,
+            ).save(
+              Transaction(
+                id: TransactionId('existing-purchase'),
+                timing: const UnknownTransactionTime(
+                  UnknownTransactionTimeReason.unknown,
+                ),
+                money: Money(
+                  amount: DecimalValue.parse('14.82'),
+                  currency: CurrencyCode('USD'),
+                ),
+                direction: TransactionDirection.expense,
+                sourceType: TransactionSourceType.manual,
+                transactionDate: '2026-11-04',
+                description: 'EXAMPLE MARKET',
+                paymentSourceId: sourceId,
+                provenance: [
+                  Provenance(
+                    id: ProvenanceId('existing-provenance'),
+                    sourceType: ProvenanceSourceType.userEntry,
+                    capturedAt: now,
+                  ),
+                ],
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+            await database.database.execute("""
+            CREATE TRIGGER reject_test_statement_link BEFORE UPDATE ON statement_rows
+            WHEN NEW.status = 'linked'
+            BEGIN SELECT RAISE(ABORT, 'forced link failure'); END
+          """);
+          } else {
+            await database.database.execute("""
+            CREATE TRIGGER reject_test_statement_save BEFORE INSERT ON transactions
+            BEGIN SELECT RAISE(ABORT, 'forced save failure'); END
+          """);
+          }
+        });
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => {
+            'text': """
+Costco Anywhere Visa Card by Citi
+Account number ending in: 1234
+Billing period: 10/19/2026 - 11/18/2026
+Page 1 of 2
+CARDHOLDER SUMMARY
+New Charges USD 14.82
+ACCOUNT SUMMARY
+Sale Date Post Date Description Amount
+Purchases
+11/04 11/05 EXAMPLE MARKET 14.82
+""",
+          },
+        );
+        Future<void> waitFor(Finder finder) async {
+          for (
+            var attempt = 0;
+            attempt < 100 && finder.evaluate().isEmpty;
+            attempt++
+          ) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 15)),
+            );
+            await tester.pump(const Duration(milliseconds: 30));
+          }
+          expect(finder, findsOneWidget);
+        }
+
+        await capture(tester, viewport: viewport);
+        await tester.tap(find.byType(ButlerlyCard).first);
+        final save = find.widgetWithText(ButlerlyCompactActionButton, 'Save');
+        await waitFor(save);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        if (link) {
+          final useExisting = find.text('Use existing');
+          await waitFor(useExisting);
+          await tester.pumpAndSettle();
+          await tester.tap(useExisting);
+        }
+        final error = find.text(
+          link
+              ? 'Could not link the statement item.'
+              : 'Could not save the statement transaction.',
+        );
+        await waitFor(error);
+        await tester.runAsync(() async {
+          final row = (await database.database.query('statement_rows')).single;
+          expect(row['transaction_id'], isNull);
+          expect(
+            await database.database.query('transactions'),
+            hasLength(link ? 1 : 0),
+          );
+        });
       },
     );
   }

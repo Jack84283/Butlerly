@@ -534,6 +534,14 @@ class AppLocalizations {
       'pageUnavailableBody': 'This page could not be opened.',
       'all': 'All',
       'statementMatchFound': 'Matched',
+      'statementConfirmedSourceLocked':
+          'The payment source is locked because a statement row is confirmed.',
+      'statementManualLinkFailed': 'Could not link the statement item.',
+      'statementManualSaveFailed': 'Could not save the statement transaction.',
+      'statementManualDispositionFailed':
+          'Could not update the statement item.',
+      'statementLowConfidence':
+          'The extracted details need review before this transaction can be imported.',
       'statementConfirmExcluded': 'Excluded items: {count}',
       'statementConfirmImpact': 'New {direction}: {amount}',
       'statementResumeReview': 'Resume review',
@@ -1756,6 +1764,11 @@ class AppLocalizations {
       'pageUnavailableBody': '无法打开此页面。',
       'all': '全部',
       'statementMatchFound': '已匹配',
+      'statementConfirmedSourceLocked': '已有对账单项目确认，无法更改付款来源。',
+      'statementManualLinkFailed': '无法关联对账单项目。',
+      'statementManualSaveFailed': '无法保存对账单交易。',
+      'statementManualDispositionFailed': '无法更新对账单项目。',
+      'statementLowConfidence': '请审核提取的明细后再导入此交易。',
       'statementConfirmExcluded': '已排除的项目：{count}',
       'statementConfirmImpact': '新增{direction}：{amount}',
       'statementResumeReview': '继续审核',
@@ -2937,6 +2950,16 @@ class AppLocalizations {
       'pageUnavailableBody': 'No se pudo abrir esta página.',
       'all': 'Todas',
       'statementMatchFound': 'Coincidente',
+      'statementConfirmedSourceLocked':
+          'La fuente de pago está bloqueada porque hay una fila confirmada.',
+      'statementManualLinkFailed':
+          'No se pudo vincular el elemento del extracto.',
+      'statementManualSaveFailed':
+          'No se pudo guardar la transacción del extracto.',
+      'statementManualDispositionFailed':
+          'No se pudo actualizar el elemento del extracto.',
+      'statementLowConfidence':
+          'Revisa los datos extraídos antes de importar esta transacción.',
       'statementConfirmExcluded': 'Elementos excluidos: {count}',
       'statementConfirmImpact':
           'Nuevos movimientos de tipo {direction}: {amount}',

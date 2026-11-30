@@ -1681,6 +1681,21 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     unawaited(_refreshMatches());
   }
 
+  bool get _sourceLocked => _rows.any(
+    (row) => switch (row.status) {
+      StatementRowStatus.saved ||
+      StatementRowStatus.linked ||
+      StatementRowStatus.settled => true,
+      _ => false,
+    },
+  );
+
+  void _reportManualFailure<T>(ApplicationResult<T> result, String key) {
+    if (mounted && result is ApplicationFailure<T>) {
+      _message(context.l10n.text(key));
+    }
+  }
+
   Future<void> _createSource() async {
     final l10n = context.l10n;
     final name = TextEditingController(text: widget.statement.institution);
@@ -2563,11 +2578,14 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       paymentSourceId: row.paymentSourceId,
       sourceReferenceId: row.sourceReferenceId,
       reviewReason: row.reviewReason,
-      dispositionReason: row.dispositionReason,
+      dispositionReason: 'userCorrected',
       createdAt: row.createdAt,
       updatedAt: DateTime.now().toUtc(),
     );
-    await widget.service.correct(corrected);
+    _reportManualFailure(
+      await widget.service.correct(corrected),
+      'statementManualDispositionFailed',
+    );
     final refreshed = await widget.service.rows(widget.statement.id);
     if (mounted) {
       if (refreshed case ApplicationSuccess<List<StatementRow>>(
@@ -2582,7 +2600,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   Future<void> _act(StatementRow row, StatementRowStatus status) async {
     if (_sourceId == null) return;
     if (status == StatementRowStatus.saved) {
-      final strict = await widget.service.duplicates(row);
+      final strict = await widget.service.duplicates(
+        row,
+        eligibleForSource: _sourceId,
+      );
       if (!mounted) return;
       if (strict is ApplicationFailure<DuplicateTransactionCheckResult>) {
         _message(context.l10n.text('statementDuplicateCheckUnavailable'));
@@ -2629,10 +2650,16 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         if (!mounted || decision == null) return;
         if (decision.decision == ButlerlyDuplicateDecision.useExisting &&
             decision.selectedTransactionId != null) {
-          await widget.service.link(row, decision.selectedTransactionId!);
+          _reportManualFailure(
+            await widget.service.link(row, decision.selectedTransactionId!),
+            'statementManualLinkFailed',
+          );
         } else if (decision.decision ==
             ButlerlyDuplicateDecision.continueAnyway) {
-          await widget.service.save(row, _sourceId!, allowCreateNew: true);
+          _reportManualFailure(
+            await widget.service.save(row, _sourceId!, allowCreateNew: true),
+            'statementManualSaveFailed',
+          );
         }
       } else {
         final matches = await widget.service.likelyMatches(row, _sourceId!);
@@ -2713,9 +2740,15 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                 ),
               );
           if (decision is LinkStatementReconciliation) {
-            await widget.service.link(row, decision.transactionId);
+            _reportManualFailure(
+              await widget.service.link(row, decision.transactionId),
+              'statementManualLinkFailed',
+            );
           } else if (decision is CreateStatementSeparately) {
-            await widget.service.save(row, _sourceId!, allowCreateNew: true);
+            _reportManualFailure(
+              await widget.service.save(row, _sourceId!, allowCreateNew: true),
+              'statementManualSaveFailed',
+            );
           }
         } else {
           final source = _sourceId!;
@@ -2749,13 +2782,14 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             allowCreateNew: needsSeparateConfirmation,
           );
           if (!mounted) return;
-          if (saved is ApplicationFailure<TransactionDto>) {
-            _message(context.l10n.text('statementAssessmentFailed'));
-          }
+          _reportManualFailure(saved, 'statementManualSaveFailed');
         }
       }
     } else {
-      await widget.service.setDisposition(row, status);
+      _reportManualFailure(
+        await widget.service.setDisposition(row, status),
+        'statementManualDispositionFailed',
+      );
     }
     final refreshed = await widget.service.rows(widget.statement.id);
     if (!mounted) return;
@@ -2768,7 +2802,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   }
 
   Future<void> _toggleSkipRestore(StatementRow row) async {
-    await widget.service.toggleSkipRestore(row);
+    _reportManualFailure(
+      await widget.service.toggleSkipRestore(row),
+      'statementManualDispositionFailed',
+    );
     final refreshed = await widget.service.rows(widget.statement.id);
     if (!mounted) return;
     if (refreshed case ApplicationSuccess<List<StatementRow>>(:final value)) {
@@ -2876,46 +2913,54 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               ],
             ),
           const SizedBox(height: ButlerlySpacing.sectionSpacing),
-          ButlerlyPaymentSourceSelector(
-            value: _sourceId,
-            label: '${context.l10n.text('paymentSource')} *',
-            clearLabel: context.l10n.text('clear'),
-            sources: _sources,
-            onChanged: (value) async {
-              if (value == _sourceId) return;
-              if (_rows.any(
-                (row) => row.status == StatementRowStatus.settled,
-              )) {
-                _message(
-                  context.l10n.text('statementUnlinkBeforeSourceChange'),
+          if (_sourceLocked)
+            ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: Text(
+                _sources
+                        .where((source) => source.id.value == _sourceId)
+                        .map(paymentSourceDisplayLabel)
+                        .firstOrNull ??
+                    context.l10n.text('paymentSource'),
+              ),
+              subtitle: Text(
+                context.l10n.text('statementConfirmedSourceLocked'),
+              ),
+            )
+          else
+            ButlerlyPaymentSourceSelector(
+              value: _sourceId,
+              label: '${context.l10n.text('paymentSource')} *',
+              clearLabel: context.l10n.text('clear'),
+              sources: _sources,
+              onChanged: (value) async {
+                if (value == _sourceId) return;
+                if (_sourceLocked) {
+                  _message(context.l10n.text('statementConfirmedSourceLocked'));
+                  return;
+                }
+                if (value == null) {
+                  setState(() => _sourceId = null);
+                  unawaited(_refreshMatches());
+                  return;
+                }
+                final assigned = await widget.service.assignSource(
+                  widget.statement.id,
+                  value,
                 );
-                return;
-              }
-              if (value == null) {
-                setState(() => _sourceId = null);
-                unawaited(_refreshMatches());
-                return;
-              }
-              final assigned = await widget.service.assignSource(
-                widget.statement.id,
-                value,
-              );
-              if (!context.mounted) return;
-              if (assigned is ApplicationSuccess<void>) {
-                await _refreshAssignedSource(value);
-              } else {
-                _message(context.l10n.text('sourceCreatedCouldNotBeLinked'));
-              }
-            },
-          ),
+                if (!context.mounted) return;
+                if (assigned is ApplicationSuccess<void>) {
+                  await _refreshAssignedSource(value);
+                } else {
+                  _message(context.l10n.text('sourceCreatedCouldNotBeLinked'));
+                }
+              },
+            ),
           const SizedBox(height: ButlerlySpacing.standard),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              onPressed:
-                  _rows.any((row) => row.status == StatementRowStatus.settled)
-                  ? null
-                  : _createSource,
+              onPressed: _sourceLocked ? null : _createSource,
               icon: const Icon(Icons.add_card_outlined),
               label: Text(context.l10n.text('createNewPaymentSource')),
             ),

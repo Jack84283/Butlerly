@@ -214,6 +214,21 @@ void main() {
       final secondTransaction = transactionFor('batch-tx-b', second);
       final completedSecond = completed(second, secondTransaction);
       await statements.saveRowTransaction(completedSecond, secondTransaction);
+      await SqlitePaymentSourceRepository(database).save(
+        PaymentSource(
+          id: PaymentSourceId('other-source'),
+          name: 'Other card',
+          type: PaymentSourceType.card,
+        ),
+      );
+      await expectLater(
+        statements.assignPaymentSource('batch-statement', 'other-source', now),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect(
+        (await statements.findStatement('batch-statement'))?.paymentSourceId,
+        'source',
+      );
 
       await expectLater(
         statements.saveRowTransactions([

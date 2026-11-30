@@ -7,6 +7,7 @@ void main() {
   late _Statements statements;
   late _Groups groups;
   late _FailingEvidence evidence;
+  late _ReceiptLinks links;
   late StatementServices service;
   final now = DateTime.utc(2026, 8, 29);
 
@@ -15,12 +16,14 @@ void main() {
     statements = _Statements(transactions);
     groups = _Groups(transactions);
     evidence = _FailingEvidence();
+    links = _ReceiptLinks();
     service = StatementServices(
       statements,
       transactions,
       statements,
       _Clock(now),
       evidence: evidence,
+      reconciliationLinks: links,
       duplicateGroups: groups,
       duplicateChecker: DuplicateTransactionChecker(transactions),
     );
@@ -200,6 +203,206 @@ void main() {
       expect(
         (await statements.listRows('statement')).single.status,
         StatementRowStatus.unresolved,
+      );
+    },
+  );
+
+  test(
+    'receipt evidence matches without creating a second purchase on retry',
+    () async {
+      final receipt = _transaction(
+        'receipt',
+        amount: '40',
+        paymentSourceId: 'source',
+        description: 'Merchant receipt',
+        sourceType: TransactionSourceType.evidenceCapture,
+      );
+      await transactions.save(receipt);
+      final before = await transactions.listAll();
+      final row = _row('receipt', amount: '40');
+      final assessed =
+          (await service.assessMatches([row], 'source')
+                  as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessed[row.id]?.transaction?.id, 'receipt');
+      final result = await service.importBatch(
+        _statement(),
+        [row],
+        'source',
+        reviewedMatches: assessed,
+      );
+      expect(
+        (result as ApplicationSuccess<StatementImportSummary>).value.linked,
+        1,
+      );
+      final persisted = (await statements.listRows('statement')).single;
+      final retried = await service.importBatch(
+        _statement(),
+        [persisted],
+        'source',
+        reviewedMatches: assessed,
+      );
+      expect(
+        (retried as ApplicationSuccess<StatementImportSummary>).value.imported,
+        0,
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+    },
+  );
+
+  test(
+    'posting-only receipt matches and multiple receipt matches require review',
+    () async {
+      final row = _row(
+        'receipt',
+        amount: '40',
+        postingDate: DateTime.utc(2026, 8, 24),
+      );
+      await transactions.save(
+        _transaction(
+          'posted',
+          amount: '40',
+          paymentSourceId: 'source',
+          description: 'Merchant receipt',
+          transactionDate: '2026-08-24',
+          sourceType: TransactionSourceType.evidenceCapture,
+        ),
+      );
+      final likely = await service.likelyMatches(row, 'source');
+      expect(
+        (likely as ApplicationSuccess<List<ReconciliationMatchCandidate>>)
+            .value
+            .single
+            .transaction
+            .id,
+        'posted',
+      );
+      final posting = await service.assessMatches([row], 'source');
+      expect(
+        (posting as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[row.id]
+            ?.status,
+        StatementMatchStatus.needsReview,
+      );
+      for (final id in ['receipt-one', 'receipt-two']) {
+        await transactions.save(
+          _transaction(
+            id,
+            amount: '40',
+            paymentSourceId: 'source',
+            description: 'Merchant receipt',
+            sourceType: TransactionSourceType.evidenceCapture,
+          ),
+        );
+      }
+      final ambiguous = await service.assessMatches([row], 'source');
+      expect(
+        (ambiguous as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[row.id]
+            ?.status,
+        StatementMatchStatus.needsReview,
+      );
+    },
+  );
+
+  test(
+    'already reconciled receipt is never offered as a link target',
+    () async {
+      await transactions.save(
+        _transaction(
+          'receipt',
+          amount: '40',
+          paymentSourceId: 'source',
+          description: 'Merchant receipt',
+          transactionDate: '2026-08-24',
+          sourceType: TransactionSourceType.evidenceCapture,
+        ),
+      );
+      await transactions.save(
+        _transaction(
+          'payment',
+          amount: '40',
+          paymentSourceId: 'source',
+          description: 'Merchant receipt',
+          transactionDate: '2026-08-30',
+        ),
+      );
+      await links.save(
+        ReconciliationLink(
+          id: 'confirmed',
+          candidateId: 'candidate',
+          receiptTransactionId: TransactionId('receipt'),
+          paymentTransactionId: TransactionId('payment'),
+          createdAt: now,
+        ),
+      );
+      final row = _row(
+        'receipt',
+        amount: '40',
+        postingDate: DateTime.utc(2026, 8, 24),
+      );
+      final assessed = await service.assessMatches([row], 'source');
+      expect(
+        (assessed as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[row.id]
+            ?.status,
+        StatementMatchStatus.needsReview,
+      );
+      expect(
+        (await service.likelyMatches(row, 'source')
+                as ApplicationSuccess<List<ReconciliationMatchCandidate>>)
+            .value,
+        isEmpty,
+      );
+      expect(
+        await service.link(row, 'receipt'),
+        isA<ApplicationFailure<void>>(),
+      );
+      expect(
+        links.values.single.paymentTransactionId,
+        TransactionId('payment'),
+      );
+    },
+  );
+
+  test(
+    'low-confidence unmatched purchases cannot enter an eligible batch',
+    () async {
+      final row = _row('unmatched', amount: '82', confidence: .5);
+      final assessed =
+          (await service.assessMatches([row], 'source')
+                  as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessed[row.id]?.reviewReason, 'statementLowConfidence');
+      final confirmation = await service.importBatch(
+        _statement(),
+        [row],
+        'source',
+        reviewedMatches: assessed,
+      );
+      expect(
+        (confirmation as ApplicationSuccess<StatementImportSummary>)
+            .value
+            .imported,
+        0,
+      );
+      expect(
+        (await statements.listRows('statement')).single.status,
+        StatementRowStatus.unresolved,
+      );
+      final corrected = _row(
+        'unmatched',
+        amount: '82',
+        confidence: .5,
+        dispositionReason: 'userCorrected',
+      );
+      expect(await service.correct(corrected), isA<ApplicationSuccess<void>>());
+      final refreshed = await service.assessMatches([corrected], 'source');
+      expect(
+        (refreshed as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[corrected.id]
+            ?.status,
+        StatementMatchStatus.notMatched,
       );
     },
   );
@@ -446,13 +649,16 @@ void main() {
       ], 'source');
       final value =
           (result as ApplicationSuccess<StatementImportSummary>).value;
-      expect(value.imported, 2);
+      expect(value.imported, 1);
       expect(value.needsReview, 2);
       expect(value.possibleDuplicates, 0);
       expect(value.failed, 1);
+      expect(transactions.values['statement-statement-row-low'], isNull);
       expect(
-        transactions.values['statement-statement-row-low']!.reviewIssues,
-        hasLength(2),
+        (await statements.listRows(
+          'statement',
+        )).singleWhere((row) => row.id == 'row-low').reviewReason,
+        'statementLowConfidence',
       );
       expect(transactions.values['statement-statement-row-unresolved'], isNull);
       expect(transactions.values['statement-statement-row-invalid'], isNull);
@@ -989,7 +1195,7 @@ void main() {
     );
   });
 
-  test('duplicate metadata failure returns the committed summary', () async {
+  test('duplicate metadata failure prevents an unverified import', () async {
     transactions.values['existing'] = _transaction('existing', amount: '12');
     groups.failLists = true;
 
@@ -1001,10 +1207,10 @@ void main() {
                 as ApplicationSuccess<StatementImportSummary>)
             .value;
 
-    expect(summary.imported, 1);
+    expect(summary.imported, 0);
     expect(summary.possibleDuplicates, 1);
-    expect(summary.failed, 1);
-    expect(transactions.values['statement-statement-row-valid'], isNotNull);
+    expect(summary.failed, 2);
+    expect(transactions.values['statement-statement-row-valid'], isNull);
     expect(transactions.values['statement-statement-row-duplicate'], isNull);
   });
 
@@ -1267,6 +1473,8 @@ StatementRow _row(
   String? categoryId,
   String? subcategoryId,
   String? reviewReason,
+  String? dispositionReason,
+  DateTime? postingDate,
   StatementRowKind kind = StatementRowKind.purchase,
 }) => StatementRow(
   id: 'row-$id',
@@ -1275,6 +1483,7 @@ StatementRow _row(
   kind: kind,
   originalText: 'Merchant $id',
   transactionDate: DateTime.utc(2026, 8, 20),
+  postingDate: postingDate,
   description: 'Merchant $id',
   amount: amount,
   currency: currency,
@@ -1285,6 +1494,7 @@ StatementRow _row(
   transactionId: transactionId,
   status: status,
   reviewReason: reviewReason,
+  dispositionReason: dispositionReason,
   createdAt: DateTime.utc(2026, 8, 1),
   updatedAt: DateTime.utc(2026, 8, 1),
 );
@@ -1297,6 +1507,7 @@ Transaction _transaction(
   String? paymentSourceId,
   String? description,
   String transactionDate = '2026-08-20',
+  TransactionSourceType sourceType = TransactionSourceType.manual,
 }) => Transaction(
   id: TransactionId(id),
   timing: const UnknownTransactionTime(UnknownTransactionTimeReason.unknown),
@@ -1305,7 +1516,7 @@ Transaction _transaction(
     currency: CurrencyCode('USD'),
   ),
   direction: TransactionDirection.expense,
-  sourceType: TransactionSourceType.manual,
+  sourceType: sourceType,
   transactionDate: transactionDate,
   paymentSourceId: paymentSourceId == null
       ? null
@@ -1324,6 +1535,14 @@ Transaction _transaction(
   createdAt: DateTime.utc(2026, 8, 20),
   updatedAt: DateTime.utc(2026, 8, 20),
 );
+
+final class _ReceiptLinks implements ReconciliationLinkRepository {
+  final values = <ReconciliationLink>[];
+  @override
+  Future<List<ReconciliationLink>> listAll() async => List.of(values);
+  @override
+  Future<void> save(ReconciliationLink link) async => values.add(link);
+}
 
 final class _Merchants implements MerchantRepository {
   @override

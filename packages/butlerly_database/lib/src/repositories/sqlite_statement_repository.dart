@@ -129,16 +129,25 @@ final class SqliteStatementRepository
           whereArgs: [id],
         );
         final oldSource = previous.firstOrNull?['payment_source_id'];
-        final locked = await tx.rawQuery(
-          'SELECT 1 FROM statement_rows r JOIN financial_statements s ON s.id = r.statement_id '
-          'WHERE r.statement_id = ? AND r.status = ? AND s.payment_source_id != ? LIMIT 1',
-          [id, StatementRowStatus.settled.name, paymentSourceId],
-        );
-        if (locked.isNotEmpty) {
-          throw const RepositoryException(
-            RepositoryFailureCode.constraint,
-            'unlink the statement payments before changing their source',
+        if (oldSource != paymentSourceId) {
+          final confirmed = await tx.query(
+            'statement_rows',
+            columns: ['id'],
+            where: 'statement_id = ? AND status IN (?, ?, ?)',
+            whereArgs: [
+              id,
+              StatementRowStatus.saved.name,
+              StatementRowStatus.linked.name,
+              StatementRowStatus.settled.name,
+            ],
+            limit: 1,
           );
+          if (confirmed.isNotEmpty) {
+            throw const RepositoryException(
+              RepositoryFailureCode.constraint,
+              'change payment source after confirmed statement rows',
+            );
+          }
         }
         final count = await tx.update(
           'financial_statements',
