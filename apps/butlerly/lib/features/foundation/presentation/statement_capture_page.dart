@@ -2677,7 +2677,11 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       if (strict case ApplicationSuccess<DuplicateTransactionCheckResult>(
         value: final duplicate,
       ) when duplicate.requiresConfirmation) {
-        final matches = await widget.service.likelyMatches(row, _sourceId!);
+        final matches = await widget.service.likelyMatches(
+          row,
+          _sourceId!,
+          linkableOnly: true,
+        );
         if (!mounted) return;
         if (matches
             is! ApplicationSuccess<List<ReconciliationMatchCandidate>>) {
@@ -2750,7 +2754,11 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
           );
         }
       } else {
-        final matches = await widget.service.likelyMatches(row, _sourceId!);
+        final matches = await widget.service.likelyMatches(
+          row,
+          _sourceId!,
+          linkableOnly: true,
+        );
         if (!mounted) return;
         if (matches is ApplicationFailure<List<ReconciliationMatchCandidate>>) {
           _message(context.l10n.text('statementDuplicateCheckUnavailable'));

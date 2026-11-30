@@ -55,7 +55,7 @@ final class SqliteDuplicateCandidateGroupRepository
     NOT EXISTS (
       SELECT 1 FROM statement_rows sr
       WHERE sr.transaction_id = transactions.id AND sr.status = 'saved'
-      AND sr.disposition_reason =
+      AND REPLACE(sr.disposition_reason, '|pendingStatementFollowup', '') =
         '${DuplicateTransactionKey.distinctStatementDispositionPrefix}' ||
         transactions.transaction_date || '|' || transactions.amount_coefficient ||
         '|' || transactions.amount_scale || '|' || UPPER(transactions.currency) ||

@@ -460,6 +460,44 @@ void main() {
     },
   );
 
+  test(
+    'confirmed separate purchase retains Keep Both when follow-up fails',
+    () async {
+      await transactions.save(_transaction('existing-separate', amount: '12'));
+      final row = _row('separate-after-failure');
+      final statement = _statement();
+      await service.create(statement, [row]);
+      groups.failSaves = true;
+      expect(
+        await service.save(row, 'source', allowCreateNew: true),
+        isA<ApplicationFailure<TransactionDto>>(),
+      );
+      final stored = (await statements.listRows(statement.id)).single;
+      expect(stored.status, StatementRowStatus.saved);
+      final committed = await transactions.listAll();
+      expect(
+        (await service.missingStatementEvidence(statement, [stored])
+                as ApplicationSuccess<Set<String>>)
+            .value,
+        {row.id},
+      );
+      groups.failSaves = false;
+      expect(
+        await service.repairConfirmedStatementRow(statement.id, row.id),
+        isA<ApplicationSuccess<void>>(),
+      );
+      expect(
+        (await groups.list()).single.status,
+        DuplicateCandidateGroupStatus.keepBoth,
+      );
+      expect(
+        (await statements.listRows(statement.id)).single.dispositionReason,
+        'createNew',
+      );
+      expect(await transactions.listAll(), orderedEquals(committed));
+    },
+  );
+
   test('pending statement evidence keeps a resolved group visible', () async {
     final row = _row('pending-evidence', status: StatementRowStatus.unresolved);
     await service.create(_statement(), [row]);

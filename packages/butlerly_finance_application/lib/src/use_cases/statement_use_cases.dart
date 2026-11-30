@@ -1113,9 +1113,17 @@ final class StatementServices {
           if (_isCompatibleStatementTarget(row, eligibleForSource, transaction))
             transaction.id.value,
       };
+      final occupied = await _occupiedStatementTargets(
+        eligible,
+        withinStatement: row.statementId,
+      );
       return DuplicateTransactionCheckResult(
         result.value.candidates
-            .where((candidate) => eligible.contains(candidate.transaction.id))
+            .where(
+              (candidate) =>
+                  eligible.contains(candidate.transaction.id) &&
+                  !occupied.contains(candidate.transaction.id),
+            )
             .toList(),
       );
     });
@@ -1504,8 +1512,9 @@ final class StatementServices {
 
   Future<ApplicationResult<List<ReconciliationMatchCandidate>>> likelyMatches(
     StatementRow row,
-    String paymentSourceId,
-  ) => _runExclusive(
+    String paymentSourceId, {
+    bool linkableOnly = false,
+  }) => _runExclusive(
     () => runApplication('cross-check statement row', () async {
       if (row.amount == null ||
           row.currency == null ||
@@ -1513,10 +1522,20 @@ final class StatementServices {
           _canonicalDirection(row) == null) {
         return const [];
       }
-      return _rankCanonicalStatementCandidates(
+      final matches = _rankCanonicalStatementCandidates(
         row,
         paymentSourceId,
         await _statementCandidateContext(),
+      );
+      if (!linkableOnly) return matches;
+      final occupied = await _occupiedStatementTargets(
+        matches.map((candidate) => candidate.transaction.id).toSet(),
+        withinStatement: row.statementId,
+      );
+      return List.unmodifiable(
+        matches.where(
+          (candidate) => !occupied.contains(candidate.transaction.id),
+        ),
       );
     }),
   );
@@ -1771,13 +1790,12 @@ final class StatementServices {
               row,
               status: StatementRowStatus.linked,
               transactionId: transactionId,
-              dispositionReason: 'linkExisting',
+              dispositionReason: 'linkExisting$_pendingFollowup',
               updatedAt: clock.now(),
             );
       await _invalidateAnalysis();
       if (!alreadyLinked) await workflow.linkRow(linked);
-      await _linkStatementEvidence(statement, transactionId);
-      await _repairDuplicateReview(linked);
+      await _completeConfirmedRow(statement, linked);
     }),
   );
 
@@ -1811,13 +1829,7 @@ final class StatementServices {
         );
         if (existing != null) {
           await _invalidateAnalysis();
-          await _linkStatementEvidence(statement, existing.id.value);
-          await _repairDuplicateReview(
-            row,
-            resolvedStatus: allowCreateNew
-                ? DuplicateCandidateGroupStatus.keepBoth
-                : null,
-          );
+          await _completeConfirmedRow(statement, row);
           return TransactionDto.fromDomain(existing);
         }
       }
@@ -1849,21 +1861,13 @@ final class StatementServices {
         status: StatementRowStatus.saved,
         transactionId: transactionId,
         dispositionReason: distinctFromConsolidation
-            ? DuplicateTransactionKey.fromTransactionFacts(
-                transaction,
-              )!.distinctStatementDisposition
-            : 'createNew',
+            ? '${DuplicateTransactionKey.fromTransactionFacts(transaction)!.distinctStatementDisposition}$_pendingFollowup'
+            : 'createNew${allowCreateNew ? _pendingKeepBoth : _pendingFollowup}',
         updatedAt: now,
       );
       await _invalidateAnalysis();
       await workflow.saveRowTransaction(savedRow, transaction);
-      await _linkStatementEvidence(statement, transactionId);
-      await _repairDuplicateReview(
-        savedRow,
-        resolvedStatus: allowCreateNew && !distinctFromConsolidation
-            ? DuplicateCandidateGroupStatus.keepBoth
-            : null,
-      );
+      await _completeConfirmedRow(statement, savedRow);
       final dto = TransactionDto.fromDomain(transaction);
       return TransactionDto(
         id: dto.id,
@@ -1916,13 +1920,52 @@ final class StatementServices {
     if (attachment != null) await evidence!.link(attachment);
   }
 
+  static const _pendingFollowup = '|pendingStatementFollowup';
+  static const _pendingKeepBoth = '|pendingStatementKeepBoth';
+
+  static String? _pendingRowSuffix(StatementRow row) {
+    final disposition = row.dispositionReason;
+    if (disposition?.endsWith(_pendingKeepBoth) ?? false)
+      return _pendingKeepBoth;
+    if (disposition?.endsWith(_pendingFollowup) ?? false)
+      return _pendingFollowup;
+    return null;
+  }
+
+  Future<void> _completeConfirmedRow(
+    FinancialStatement statement,
+    StatementRow row,
+  ) async {
+    final suffix = _pendingRowSuffix(row);
+    await _linkStatementEvidence(statement, row.transactionId!);
+    await _repairDuplicateReview(
+      row,
+      resolvedStatus: suffix == _pendingKeepBoth
+          ? DuplicateCandidateGroupStatus.keepBoth
+          : null,
+    );
+    if (suffix != null) {
+      final disposition = row.dispositionReason!;
+      await statements.updateRow(
+        _copy(
+          row,
+          status: row.status,
+          dispositionReason: disposition.substring(
+            0,
+            disposition.length - suffix.length,
+          ),
+          updatedAt: clock.now(),
+        ),
+      );
+    }
+  }
+
   Future<ApplicationResult<Set<String>>> missingStatementEvidence(
     FinancialStatement statement,
     List<StatementRow> rows,
   ) => _runExclusive(
     () => runApplication('check confirmed statement evidence', () async {
       final repository = evidence;
-      if (repository == null) return const <String>{};
       final missing = <String>{};
       for (final row in rows) {
         final transactionId = row.transactionId;
@@ -1931,6 +1974,11 @@ final class StatementServices {
                 row.status != StatementRowStatus.linked)) {
           continue;
         }
+        if (_pendingRowSuffix(row) != null) {
+          missing.add(row.id);
+          continue;
+        }
+        if (repository == null) continue;
         final attachments = await repository.listForTransaction(
           TransactionId(transactionId),
         );
@@ -1962,8 +2010,7 @@ final class StatementServices {
           'repair evidence for a confirmed statement row',
         );
       }
-      await _linkStatementEvidence(statement, transactionId);
-      await _repairDuplicateReview(row);
+      await _completeConfirmedRow(statement, row);
     }),
   );
 
@@ -2118,7 +2165,9 @@ final class StatementServices {
       ...activeTransactionIds.where(
         (id) =>
             id.value != row.transactionId ||
-            row.dispositionReason != key.distinctStatementDisposition,
+            (row.dispositionReason != key.distinctStatementDisposition &&
+                row.dispositionReason !=
+                    '${key.distinctStatementDisposition}$_pendingFollowup'),
       ),
     }.toList()..sort((left, right) => left.value.compareTo(right.value));
     final persistedStatementRows = existing?.statementRows ?? const [];
