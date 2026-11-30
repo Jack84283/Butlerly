@@ -657,7 +657,8 @@ final class StatementServices {
         )
         .toList();
     if (established.length > 1) return row;
-    final merchant = established.firstOrNull ??
+    final merchant =
+        established.firstOrNull ??
         (row.merchantId == null
             ? resolveMerchantFromEvidence(catalog, descriptor)
             : null);
@@ -1601,7 +1602,8 @@ final class StatementServices {
       final pending = _copy(
         row,
         status: row.status,
-        sourceContext: '${context ?? 'Local extraction'}; merchantMappingPending',
+        sourceContext:
+            '${context ?? 'Local extraction'}; merchantMappingPending',
         updatedAt: clock.now(),
       );
       await _correct(pending);
@@ -1806,7 +1808,8 @@ final class StatementServices {
       direction: _directionForRow(row),
       sourceType: TransactionSourceType.import,
       transactionDate: date,
-      rawCounterparty: row.merchantDescriptor ?? row.description ?? row.originalText,
+      rawCounterparty:
+          row.merchantDescriptor ?? row.description ?? row.originalText,
       merchantId: row.merchantId == null ? null : MerchantId(row.merchantId!),
       paymentSourceId: PaymentSourceId(source),
       provenance: [
@@ -2596,7 +2599,9 @@ final class StatementServices {
     direction: row.direction,
     kind: row.kind,
     confidence: row.confidence,
-    sourceContext: clearSourceContext ? null : sourceContext ?? row.sourceContext,
+    sourceContext: clearSourceContext
+        ? null
+        : sourceContext ?? row.sourceContext,
     status: status,
     transactionId: clearTransactionId
         ? null
