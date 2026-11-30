@@ -1539,8 +1539,9 @@ final class StatementServices {
       ))
         match.transaction.id: match,
     };
-    if (context.linkedPayments.isEmpty)
+    if (context.linkedPayments.isEmpty) {
       return List.unmodifiable(matches.values);
+    }
     for (final receipt in _rankStatementCandidates(
       row,
       paymentSourceId,
