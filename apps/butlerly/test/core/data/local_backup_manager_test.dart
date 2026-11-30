@@ -68,15 +68,19 @@ void main() {
             'description': 'Edited description',
             'merchant_descriptor': position == 0 ? 'STATEMENT SHOP' : null,
             'merchant_id': 'merchant.user.statement-test',
-            'row_kind': 'transaction',
+            'row_kind': 'purchase',
             'status': 'pending',
             'disposition_reason': 'userCorrected',
             'created_at': timestamp,
             'updated_at': timestamp,
           });
         }
+        final exportDirectory = await Directory.systemTemp.createTemp(
+          'butlerly-statement-export-',
+        );
+        addTearDown(() => exportDirectory.delete(recursive: true));
         final archive = File(
-          path.join(source.root.path, 'merchant.butlerlybackup'),
+          path.join(exportDirectory.path, 'merchant.butlerlybackup'),
         );
         const password = 'Statement-test-password-458!';
         await source.backups.createPortableBackup(archive, password: password);
