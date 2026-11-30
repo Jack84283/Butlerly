@@ -18,7 +18,9 @@ Stop and request human review for a material conflict; do not silently choose a 
 
 ## App versioning
 
-- For each merged pull request that changes the app version, use `1.0.<PR number>`. After the PR number is assigned, update `apps/butlerly/pubspec.yaml` to `version: 1.0.<PR number>` on that PR branch before requesting merge. Do not duplicate the PR number in a `+build` suffix.
+- Every PR that changes application code, UI, behavior, bundled runtime assets, or other shipped application content must increase the displayed app version to `1.0.<PR number>`, including minor fixes. After GitHub assigns the PR number, update `apps/butlerly/pubspec.yaml` on the same PR branch and commit and push the change before requesting independent review or merge. Do not duplicate the PR number in a `+build` suffix.
+- Documentation-only or repository-tooling-only PRs that do not change shipped application content do not require an app version bump. If the assigned PR number would not increase the version already on `main`, stop and resolve the release ordering before merge.
+- Verify the manifest version against the actual PR number on the current head before the CI/review handoff and after rebasing or resolving conflicts. For a version-only correction, verify the manifest and diff locally; rely on required current-head CI rather than rerunning the full local suite.
 - Legal & Licenses displays the version from `pubspec.yaml`, e.g. `1.0.425`.
 - iOS and Android native build identifiers are separate from the displayed app version. For distributed builds, assign an increasing numeric build identifier using the appropriate release-build argument (for Flutter, `--build-number`) or release pipeline configuration. Do not rely on the pubspec default for consecutive store submissions, and resolve out-of-order releases before publishing.
 
@@ -50,9 +52,10 @@ For a `codex-ready` issue:
 4. Implement all in-scope work and run impact-based local validation below.
 5. Review the final diff and fix consequential defects; repeat only affected checks.
 6. Commit and push; create or update the PR with scope, test evidence and limitations.
-7. Monitor required current-head GitHub checks and repair failures on the same branch.
-8. Once CI is green, post the standardized independent ChatGPT review handoff and wait for the outcome.
-9. Address actionable findings, run affected local checks, push and repeat the CI/review gate until approved on the current head.
+7. For application-changing PRs, set and verify `apps/butlerly/pubspec.yaml` to `1.0.<PR number>` after PR creation; push the version update before the CI/review handoff.
+8. Monitor required current-head GitHub checks and repair failures on the same branch.
+9. Once CI is green, post the standardized independent ChatGPT review handoff and wait for the outcome.
+10. Address actionable findings, run affected local checks, push and repeat the CI/review gate until approved on the current head.
 
 Do not stop with known consequential defects. Stop for material ambiguity affecting financial meaning, persisted compatibility, privacy, security or destructive behavior, or genuine external blockers.
 
