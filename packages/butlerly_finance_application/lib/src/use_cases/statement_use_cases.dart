@@ -1296,6 +1296,19 @@ final class StatementServices {
     StatementRowStatus status,
   ) => _runExclusive(
     () => runApplication('update statement row', () async {
+      final current = (await statements.listRows(
+        row.statementId,
+      )).where((value) => value.id == row.id).firstOrNull;
+      if (current == null ||
+          current.status == StatementRowStatus.saved ||
+          current.status == StatementRowStatus.linked ||
+          current.status == StatementRowStatus.settled) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'change disposition of an open statement row',
+        );
+      }
+      row = current;
       final previous =
           status == StatementRowStatus.skipped &&
               row.status != StatementRowStatus.skipped

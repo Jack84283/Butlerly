@@ -209,6 +209,50 @@ void main() {
           preserved.statementRows.single.candidateTransactionIds,
           contains(TransactionId(distinctId)),
         );
+        await restartedGroups.save(
+          DuplicateCandidateGroup(
+            id: preserved.id,
+            transactionIds: preserved.transactionIds,
+            duplicateKey: preserved.duplicateKey,
+            status: preserved.status,
+            selectedTransactionId: preserved.selectedTransactionId,
+            statementRows: [
+              ...preserved.statementRows,
+              DuplicateCandidateStatementRow(
+                statementId: statement.id,
+                rowId: row.id,
+              ),
+            ],
+            createdAt: preserved.createdAt,
+            updatedAt: preserved.updatedAt,
+          ),
+        );
+        final visible = await ListDuplicateCandidateGroups(
+          restartedGroups,
+          statements: restartedStatements,
+        )();
+        expect(
+          (visible as ApplicationSuccess<List<DuplicateCandidateGroup>>)
+              .value
+              .single
+              .statementRows
+              .single
+              .rowId,
+          later.id,
+        );
+        expect(
+          await restartedServices.setDisposition(
+            row,
+            StatementRowStatus.deferred,
+          ),
+          isA<ApplicationFailure<void>>(),
+        );
+        expect(
+          (await restartedStatements.listRows(
+            statement.id,
+          )).singleWhere((value) => value.id == row.id).transactionId,
+          'existing',
+        );
       } finally {
         await Directory(directory.path).delete(recursive: true);
       }

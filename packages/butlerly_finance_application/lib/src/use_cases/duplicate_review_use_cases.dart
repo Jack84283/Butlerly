@@ -391,6 +391,26 @@ final class ListDuplicateCandidateGroups {
                 eligibleIds == null ||
                 group.transactionIds.any(eligibleIds.contains),
           )
+          .map((group) {
+            if (eligibleStatementRows == null || group.statementRows.isEmpty) {
+              return group;
+            }
+            final visibleRows = group.statementRows
+                .where((row) => eligibleStatementRows.contains(row.canonical))
+                .toList();
+            if (visibleRows.length == group.statementRows.length) return group;
+            return DuplicateCandidateGroup(
+              id: group.id,
+              transactionIds: group.transactionIds,
+              duplicateKey: group.duplicateKey,
+              status: group.status,
+              selectedTransactionId: group.selectedTransactionId,
+              integrityIssue: group.integrityIssue,
+              statementRows: visibleRows,
+              createdAt: group.createdAt,
+              updatedAt: group.updatedAt,
+            );
+          })
           .toList();
     }),
   );

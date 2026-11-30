@@ -787,8 +787,10 @@ void main() {
   test(
     'malformed statement rows can be deferred without a repair failure',
     () async {
+      final row = _row('malformed', amount: null);
+      await service.create(_statement(), [row]);
       final result = await service.setDisposition(
-        _row('malformed', amount: null),
+        row,
         StatementRowStatus.deferred,
       );
 
