@@ -141,6 +141,74 @@ void main() {
           StatementRowStatus.linked,
         );
         expect(await restartedGroups.list(), isEmpty);
+
+        final duplicate = _transaction('suppressed');
+        await restartedTransactions.save(duplicate);
+        final key = DuplicateTransactionKey.fromTransaction(duplicate)!;
+        final existingId = TransactionId('existing');
+        await restartedGroups.save(
+          DuplicateCandidateGroup(
+            id: 'duplicate:${key.canonical}',
+            transactionIds: [existingId, duplicate.id],
+            duplicateKey: key,
+            status: DuplicateCandidateGroupStatus.consolidated,
+            selectedTransactionId: existingId,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        StatementRow extraRow(String id, int position) => StatementRow(
+          id: id,
+          statementId: statement.id,
+          position: position,
+          originalText: 'Merchant 25 USD',
+          description: 'Merchant',
+          transactionDate: DateTime.utc(2026, 9, 1),
+          amount: '25',
+          currency: 'USD',
+          direction: 'expense',
+          status: StatementRowStatus.pending,
+          createdAt: now,
+          updatedAt: now,
+        );
+        final distinct = extraRow('distinct', 1);
+        await restartedStatements.saveRows([distinct]);
+        final saved = await restartedServices.save(
+          distinct,
+          'source',
+          allowCreateNew: true,
+        );
+        final distinctId =
+            (saved as ApplicationSuccess<TransactionDto>).value.id;
+        final later = extraRow('later', 2);
+        await restartedStatements.saveRows([later]);
+        final preview = await restartedServices.assessMatches([
+          later,
+        ], 'source');
+        final reviewed =
+            (preview
+                    as ApplicationSuccess<
+                      Map<String, StatementMatchAssessment>
+                    >)
+                .value;
+        final processed = await restartedServices.importBatch(
+          statement,
+          [later],
+          'source',
+          reviewedMatches: reviewed,
+        );
+        expect(processed, isA<ApplicationSuccess<StatementImportSummary>>());
+        final preserved = (await restartedGroups.list()).single;
+        expect(preserved.status, DuplicateCandidateGroupStatus.consolidated);
+        expect(preserved.selectedTransactionId, existingId);
+        expect(
+          preserved.transactionIds,
+          unorderedEquals([existingId, duplicate.id]),
+        );
+        expect(
+          preserved.statementRows.single.candidateTransactionIds,
+          contains(TransactionId(distinctId)),
+        );
       } finally {
         await Directory(directory.path).delete(recursive: true);
       }
