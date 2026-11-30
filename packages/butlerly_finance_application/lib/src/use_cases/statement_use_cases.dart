@@ -1558,6 +1558,7 @@ final class StatementServices {
             transactionDate: candidate.transactionDate,
             postingDate: candidate.postingDate,
             description: candidate.description,
+            merchantDescriptor: candidate.merchantDescriptor,
             amount: candidate.amount,
             currency: candidate.currency,
             direction: candidate.direction,
@@ -2498,6 +2499,7 @@ final class StatementServices {
     transactionDate: row.transactionDate,
     postingDate: row.postingDate,
     description: row.description,
+    merchantDescriptor: row.merchantDescriptor,
     amount: row.amount,
     currency: row.currency,
     direction: row.direction,
@@ -2534,6 +2536,7 @@ final class StatementServices {
         transactionDate: row.transactionDate,
         postingDate: row.postingDate,
         description: row.description,
+        merchantDescriptor: row.merchantDescriptor,
         amount: row.amount,
         currency: row.currency,
         direction: row.direction,
@@ -2555,11 +2558,11 @@ final class StatementServices {
         updatedAt: row.updatedAt,
       );
 
-  /// `description` is the parser's merchant/descriptor column; originalText
-  /// deliberately remains the complete immutable evidence row.
+  /// The descriptor is independent from editable description and full source
+  /// text, both of which are retained for presentation and provenance.
   static String _merchantDescriptor(StatementRow row) =>
-      row.description?.trim().isNotEmpty == true
-      ? row.description!.trim()
+      row.merchantDescriptor?.trim().isNotEmpty == true
+      ? row.merchantDescriptor!.trim()
       : row.originalText;
 
   static bool _isPaymentRow(StatementRow row) =>

@@ -318,6 +318,7 @@ CREATE TABLE statement_rows (
       transaction_date TEXT,
       posting_date TEXT,
       description TEXT,
+      merchant_descriptor TEXT,
       amount TEXT,
       currency TEXT,
       direction TEXT,

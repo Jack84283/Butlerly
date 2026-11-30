@@ -97,6 +97,7 @@ final class StatementRow {
     this.transactionDate,
     this.postingDate,
     this.description,
+    String? merchantDescriptor,
     this.amount,
     this.currency,
     this.direction,
@@ -113,7 +114,7 @@ final class StatementRow {
     this.reviewReason,
     this.dispositionReason,
     this.statusBeforeSkip,
-  }) {
+  }) : merchantDescriptor = merchantDescriptor ?? description {
     if (id.trim().isEmpty ||
         statementId.trim().isEmpty ||
         originalText.trim().isEmpty) {
@@ -162,6 +163,10 @@ final class StatementRow {
       ? postingDate ?? transactionDate
       : transactionDate;
   final String? description;
+
+  /// Immutable extracted merchant/descriptor evidence used for alias lookup.
+  /// The editable description may be corrected without changing this key.
+  final String? merchantDescriptor;
   final String? amount;
   final String? currency;
   final String? direction;
