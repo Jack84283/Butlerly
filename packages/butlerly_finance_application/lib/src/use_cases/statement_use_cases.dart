@@ -1566,6 +1566,23 @@ final class StatementServices {
           return TransactionDto.fromDomain(existing);
         }
       }
+      if (allowCreateNew &&
+          row.amount != null &&
+          row.currency != null &&
+          row.transactionDate != null &&
+          _canonicalDirection(row) != null) {
+        final key = _duplicateKeyForRow(row).canonical;
+        if ((await duplicateGroups.list()).any(
+          (group) =>
+              group.status == DuplicateCandidateGroupStatus.consolidated &&
+              group.duplicateKey.canonical == key,
+        )) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'create statement transaction would change an existing consolidation',
+          );
+        }
+      }
       final prepared = await _prepareTransaction(
         row,
         paymentSourceId,

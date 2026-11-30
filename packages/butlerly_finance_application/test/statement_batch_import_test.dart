@@ -246,6 +246,36 @@ void main() {
     );
   });
 
+  test('creating a same-key purchase cannot reset a consolidation', () async {
+    final row = _row('consolidation', status: StatementRowStatus.unresolved);
+    await service.create(_statement(), [row]);
+    final representative = TransactionId('representative');
+    final group = DuplicateCandidateGroup(
+      id: 'consolidated',
+      transactionIds: [representative, TransactionId('suppressed')],
+      duplicateKey: DuplicateTransactionKey(
+        transactionDate: '2026-08-20',
+        amount: DecimalValue.parse('12'),
+        currency: 'USD',
+        direction: 'expense',
+      ),
+      status: DuplicateCandidateGroupStatus.consolidated,
+      selectedTransactionId: representative,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await groups.save(group);
+    final before = await transactions.listAll();
+    final result = await service.save(row, 'source', allowCreateNew: true);
+    expect(result, isA<ApplicationFailure<TransactionDto>>());
+    expect(await transactions.listAll(), orderedEquals(before));
+    expect(
+      (await groups.list()).single.status,
+      DuplicateCandidateGroupStatus.consolidated,
+    );
+    expect((await groups.list()).single.selectedTransactionId, representative);
+  });
+
   test('assessment counts every same-batch duplicate row once', () async {
     final result = await service.assessBatch(_statement(), [
       _row('same-a', amount: '12'),
