@@ -159,6 +159,16 @@ void main() {
         });
       }
 
+      await db.insert('statement_rows', {
+        'id': 'restore-card-excluded',
+        'statement_id': 'restore-card-row-statement',
+        'position': 2,
+        'original_text': 'Excluded purchase',
+        'row_kind': 'purchase',
+        'status': 'skipped',
+        'created_at': timestamp,
+        'updated_at': timestamp,
+      });
       const password = 'correct horse battery staple';
       final exportDirectory = await Directory.systemTemp.createTemp(
         'butlerly-portable-export-',
@@ -188,6 +198,8 @@ void main() {
       expect(settlement['funding_payment_source_id'], 'restore-bank');
       final rows = await fixture.database.database.query(
         'statement_rows',
+        where: 'status = ?',
+        whereArgs: ['settled'],
         orderBy: 'id',
       );
       expect(rows, hasLength(2));
@@ -199,6 +211,15 @@ void main() {
       expect(
         await fixture.database.database.query('financial_statements'),
         hasLength(2),
+      );
+      final restoredStatements = SqliteStatementRepository(
+        fixture.database.persistenceDatabase,
+      );
+      expect(
+        (await restoredStatements.findStatement(
+          'restore-card-row-statement',
+        ))?.status,
+        StatementStatus.completedWithExclusions,
       );
     },
   );

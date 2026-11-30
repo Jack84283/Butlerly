@@ -45,6 +45,11 @@ final class DuplicateTransactionKey {
     );
   }
 
+  static const distinctStatementDispositionPrefix = 'createDistinct:';
+
+  String get distinctStatementDisposition =>
+      '$distinctStatementDispositionPrefix$transactionDate|${amount.coefficient}|${amount.scale}|${currency.trim().toUpperCase()}|$direction';
+
   String get canonical =>
       '$transactionDate|$amount|${currency.trim().toUpperCase()}|$direction';
 
@@ -123,10 +128,12 @@ final class DuplicateCandidateStatementRow {
   const DuplicateCandidateStatementRow({
     required this.statementId,
     required this.rowId,
+    this.candidateTransactionIds = const [],
   });
 
   final String statementId;
   final String rowId;
+  final List<TransactionId> candidateTransactionIds;
 
   String get canonical => '$statementId:$rowId';
 

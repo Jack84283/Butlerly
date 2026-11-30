@@ -46,6 +46,46 @@ void main() {
   });
   tearDown(() => database.close());
 
+  test('skipped rows retain the reassigned source when reopened', () async {
+    final now = DateTime.utc(2026, 8, 26);
+    const id = 'reassign-statement';
+    await SqlitePaymentSourceRepository(database).save(
+      PaymentSource(
+        id: PaymentSourceId('replacement'),
+        name: 'Replacement',
+        type: PaymentSourceType.card,
+      ),
+    );
+    await statements.saveStatementWithRows(
+      FinancialStatement(
+        id: id,
+        evidenceId: 'evidence',
+        paymentSourceId: 'source',
+        status: StatementStatus.ready,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      [
+        StatementRow(
+          id: 'skipped',
+          statementId: id,
+          position: 0,
+          originalText: 'Shop',
+          status: StatementRowStatus.skipped,
+          statusBeforeSkip: StatementRowStatus.pending,
+          paymentSourceId: 'source',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    await statements.assignPaymentSource(id, 'replacement', now);
+    final excluded = (await statements.listRows(id)).single;
+    expect(excluded.status, StatementRowStatus.skipped);
+    expect(excluded.statusBeforeSkip, StatementRowStatus.pending);
+    expect(excluded.paymentSourceId, 'replacement');
+  });
+
   test(
     'persists statement progress and atomically completes one row once',
     () async {
@@ -186,21 +226,26 @@ void main() {
         createdAt: now,
         updatedAt: now,
       );
-      StatementRow completed(StatementRow row, Transaction transaction) =>
-          StatementRow(
-            id: row.id,
-            statementId: row.statementId,
-            position: row.position,
-            originalText: row.originalText,
-            transactionDate: row.transactionDate,
-            amount: row.amount,
-            currency: row.currency,
-            direction: row.direction,
-            status: StatementRowStatus.saved,
-            transactionId: transaction.id.value,
-            createdAt: row.createdAt,
-            updatedAt: now,
-          );
+      StatementRow completed(
+        StatementRow row,
+        Transaction transaction, {
+        StatementRowStatus status = StatementRowStatus.saved,
+        String? dispositionReason,
+      }) => StatementRow(
+        id: row.id,
+        statementId: row.statementId,
+        position: row.position,
+        originalText: row.originalText,
+        transactionDate: row.transactionDate,
+        amount: row.amount,
+        currency: row.currency,
+        direction: row.direction,
+        status: status,
+        dispositionReason: dispositionReason,
+        transactionId: transaction.id.value,
+        createdAt: row.createdAt,
+        updatedAt: now,
+      );
 
       final first = pending('batch-row-a', 0);
       final second = pending('batch-row-b', 1);
@@ -209,6 +254,21 @@ void main() {
       final secondTransaction = transactionFor('batch-tx-b', second);
       final completedSecond = completed(second, secondTransaction);
       await statements.saveRowTransaction(completedSecond, secondTransaction);
+      await SqlitePaymentSourceRepository(database).save(
+        PaymentSource(
+          id: PaymentSourceId('other-source'),
+          name: 'Other card',
+          type: PaymentSourceType.card,
+        ),
+      );
+      await expectLater(
+        statements.assignPaymentSource('batch-statement', 'other-source', now),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect(
+        (await statements.findStatement('batch-statement'))?.paymentSourceId,
+        'source',
+      );
 
       await expectLater(
         statements.saveRowTransactions([
@@ -224,6 +284,17 @@ void main() {
         throwsA(isA<RepositoryException>()),
       );
       expect(await transactions.findById(firstTransaction.id), isNull);
+      await expectLater(
+        statements.saveRowTransactions([
+          StatementRowTransaction(
+            row: completed(first, firstTransaction),
+            transaction: firstTransaction,
+          ),
+          StatementRowTransaction.link(row: completedSecond),
+        ]),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect(await transactions.findById(firstTransaction.id), isNull);
       expect(
         (await statements.listRows(
           'batch-statement',
@@ -235,6 +306,67 @@ void main() {
           'batch-statement',
         )).firstWhere((row) => row.id == second.id).status,
         StatementRowStatus.saved,
+      );
+      final third = pending('batch-row-c', 2);
+      await statements.saveRows([third]);
+      final existing = transactionFor('existing-tx', third);
+      await transactions.save(existing);
+      final key = DuplicateTransactionKey.fromTransaction(existing)!;
+      final groups = SqliteDuplicateCandidateGroupRepository(database);
+      await groups.save(
+        DuplicateCandidateGroup(
+          id: 'duplicate:${key.canonical}',
+          transactionIds: [existing.id, secondTransaction.id],
+          duplicateKey: key,
+          status: DuplicateCandidateGroupStatus.consolidated,
+          selectedTransactionId: existing.id,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final before = await transactions.findById(existing.id);
+      await statements.saveRowTransactions([
+        StatementRowTransaction(
+          row: completed(
+            first,
+            firstTransaction,
+            dispositionReason: key.distinctStatementDisposition,
+          ),
+          transaction: firstTransaction,
+        ),
+        StatementRowTransaction.link(
+          row: completed(third, existing, status: StatementRowStatus.linked),
+        ),
+      ]);
+      final after = await transactions.findById(existing.id);
+      expect(after?.updatedAt, before?.updatedAt);
+      expect(after?.money, before?.money);
+      expect(await transactions.findById(firstTransaction.id), isNotNull);
+      final consolidated = (await groups.list()).single;
+      expect(consolidated.status, DuplicateCandidateGroupStatus.consolidated);
+      expect(consolidated.selectedTransactionId, existing.id);
+      expect(
+        consolidated.transactionIds,
+        unorderedEquals([existing.id, secondTransaction.id]),
+      );
+      expect(
+        await groups.findActiveTransactionIdsForKey(key),
+        unorderedEquals([existing.id, secondTransaction.id]),
+      );
+      await groups.remove(consolidated.id);
+      expect(
+        (await groups.findActiveDuplicateGroups()).single.transactionIds,
+        unorderedEquals([
+          existing.id,
+          secondTransaction.id,
+          firstTransaction.id,
+        ]),
+      );
+      expect(
+        (await statements.listRows(
+          'batch-statement',
+        )).firstWhere((row) => row.id == third.id).transactionId,
+        existing.id.value,
       );
     },
   );
@@ -580,9 +712,15 @@ void main() {
       );
 
       await statements.assignPaymentSource('progress-statement', 'source', now);
+      await database.connection.update(
+        'financial_statements',
+        {'status': StatementStatus.partial.name},
+        where: 'id = ?',
+        whereArgs: ['progress-statement'],
+      );
       expect(
         (await statements.findStatement('progress-statement'))?.status,
-        StatementStatus.partial,
+        StatementStatus.ready,
       );
       await statements.updateRow(
         StatementRow(
@@ -597,7 +735,17 @@ void main() {
       );
       expect(
         (await statements.findStatement('progress-statement'))?.status,
-        StatementStatus.completed,
+        StatementStatus.completedWithExclusions,
+      );
+      await database.connection.update(
+        'financial_statements',
+        {'status': StatementStatus.completed.name},
+        where: 'id = ?',
+        whereArgs: ['progress-statement'],
+      );
+      expect(
+        (await statements.listStatements()).single.status,
+        StatementStatus.completedWithExclusions,
       );
       await database.connection.update(
         'financial_statements',

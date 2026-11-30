@@ -213,6 +213,14 @@ final class RefreshDuplicateGroupForTransaction {
     final duplicateKeyChanged =
         current != null && previousKey?.canonical != currentKey?.canonical;
     for (final key in keys.values) {
+      final previousGroup = existingById['duplicate:${key.canonical}'];
+      if (duplicateKeyChanged &&
+          key == previousKey &&
+          previous != null &&
+          previousGroup?.status == DuplicateCandidateGroupStatus.consolidated &&
+          !previousGroup!.transactionIds.contains(previous.id)) {
+        continue;
+      }
       await _refreshKey(
         key,
         existingById,
@@ -321,11 +329,26 @@ final class ListDuplicateCandidateGroups {
     ReviewPeriodScope scope = const ReviewPeriodScope.unscoped(),
   }) => _runExclusive(
     () => runApplication('list possible duplicate groups', () async {
-      final groups = (await repository.list())
-          .where((group) => group.isUnresolved || group.integrityIssue != null)
-          .toList(growable: false);
       final eligibleIds = await _eligibleTransactionIds(scope);
-      final eligibleStatementRows = await _eligibleStatementRows(scope);
+      final storedGroups = await repository.list();
+      final eligibleStatementRows =
+          storedGroups.any((group) => group.hasStatementCandidates)
+          ? await _eligibleStatementRows(scope)
+          : null;
+      bool hasEligibleStatementRows(DuplicateCandidateGroup group) =>
+          group.hasStatementCandidates &&
+          (eligibleStatementRows == null ||
+              group.statementRows.any(
+                (row) => eligibleStatementRows.contains(row.canonical),
+              ));
+      final groups = storedGroups
+          .where(
+            (group) =>
+                group.isUnresolved ||
+                group.integrityIssue != null ||
+                hasEligibleStatementRows(group),
+          )
+          .toList(growable: false);
       final activeIdsByGroup = eligibleIds == null && transactions != null
           ? {
               for (final group in groups)
@@ -368,6 +391,26 @@ final class ListDuplicateCandidateGroups {
                 eligibleIds == null ||
                 group.transactionIds.any(eligibleIds.contains),
           )
+          .map((group) {
+            if (eligibleStatementRows == null || group.statementRows.isEmpty) {
+              return group;
+            }
+            final visibleRows = group.statementRows
+                .where((row) => eligibleStatementRows.contains(row.canonical))
+                .toList();
+            if (visibleRows.length == group.statementRows.length) return group;
+            return DuplicateCandidateGroup(
+              id: group.id,
+              transactionIds: group.transactionIds,
+              duplicateKey: group.duplicateKey,
+              status: group.status,
+              selectedTransactionId: group.selectedTransactionId,
+              integrityIssue: group.integrityIssue,
+              statementRows: visibleRows,
+              createdAt: group.createdAt,
+              updatedAt: group.updatedAt,
+            );
+          })
           .toList();
     }),
   );
@@ -418,13 +461,20 @@ final class ListDuplicateCandidateGroups {
   }
 
   Future<Set<String>?> _eligibleStatementRows(ReviewPeriodScope scope) async {
-    if (!scope.isScoped) return null;
     final repository = statements;
-    if (repository == null) return <String>{};
-    final period = scope.period!;
+    if (repository == null) return scope.isScoped ? <String>{} : null;
+    final period = scope.period;
     final values = <String>{};
     for (final statement in await repository.listStatements()) {
       for (final row in await repository.listRows(statement.id)) {
+        if (row.status != StatementRowStatus.pending &&
+            row.status != StatementRowStatus.unresolved) {
+          continue;
+        }
+        if (period == null) {
+          values.add('${row.statementId}:${row.id}');
+          continue;
+        }
         final date = row.transactionDate;
         if (date == null) continue;
         final day = date.toIso8601String().substring(0, 10);

@@ -10,11 +10,13 @@ final class CanonicalTransactionSelection {
     required this.transactions,
     required this.qualityIssues,
     required this.issuesByTransaction,
+    this.validReconciliationLinks = const [],
   });
 
   final List<Transaction> transactions;
   final List<DataQualityIssue> qualityIssues;
   final Map<TransactionId, List<DataQualityIssue>> issuesByTransaction;
+  final List<ReconciliationLink> validReconciliationLinks;
 }
 
 /// Applies the shared post-reconciliation canonical policy:
@@ -355,6 +357,7 @@ CanonicalTransactionSelection selectCanonicalTransactions({
   });
   return CanonicalTransactionSelection(
     transactions: selected,
+    validReconciliationLinks: List.unmodifiable(validLinks),
     qualityIssues: qualityIssues,
     issuesByTransaction: {
       for (final entry in issuesByTransaction.entries)

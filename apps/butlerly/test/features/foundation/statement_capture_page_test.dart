@@ -13,6 +13,7 @@ import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/features/foundation/presentation/statement_capture_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
+import 'package:butlerly_database/butlerly_database.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/foundation.dart';
@@ -22,7 +23,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -234,14 +235,15 @@ void main() {
     expect(status, findsOneWidget);
   });
 
-  testWidgets(
-    'statement review shows reconciliation and a distinct settlement action',
-    (tester) async {
-      tester.view.physicalSize = const Size(700, 1100);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      const text = '''
+  for (final viewport in [const Size(390, 1100), const Size(1200, 1100)]) {
+    testWidgets(
+      'statement review shows classification and settlement actions at ${viewport.width}',
+      (tester) async {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const text = '''
 Costco Anywhere Visa Card by Citi
 Account number ending in: 1234
 Billing period: 10/19/2026 - 11/18/2026
@@ -255,71 +257,279 @@ Payments and Credits
 Purchases
 11/04 11/05 EXAMPLE MARKET 14.82
 ''';
-      await tester.runAsync(
-        () => finance.savePaymentSource(
+        await tester.runAsync(
+          () => finance.savePaymentSource(
+            PaymentSource(
+              id: PaymentSourceId('sample-card'),
+              name: 'Example card',
+              type: PaymentSourceType.card,
+              lastFour: '1234',
+              issuer: 'Citi',
+              currency: 'USD',
+            ),
+          ),
+        );
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => {'text': text},
+        );
+        await capture(tester, viewport: viewport);
+        // This test exercises the high-confidence classification card.
+        // The mocked text-only OCR path does not supply confidence scores.
+        await tester.runAsync(
+          () => database.database.update(
+            'statement_rows',
+            {'confidence': .9},
+            where: 'row_kind = ?',
+            whereArgs: [StatementRowKind.purchase.name],
+          ),
+        );
+        await tester.tap(find.byType(ButlerlyCard).first);
+        for (
+          var i = 0;
+          i < 80 &&
+              find
+                  .textContaining('Purchase subtotal matches New Charges')
+                  .evaluate()
+                  .isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Purchase subtotal matches New Charges'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Full statement coverage is unverified'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Extracted purchases'), findsOneWidget);
+        final unmatchedFilter = find.widgetWithText(
+          ChoiceChip,
+          'Not Matched (1)',
+        );
+        for (
+          var attempt = 0;
+          attempt < 80 && unmatchedFilter.evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('Matched: 0'), findsOneWidget);
+        expect(find.text('Not Matched: 1'), findsOneWidget);
+        expect(find.text('Needs review: 1'), findsOneWidget);
+        await tester.ensureVisible(unmatchedFilter);
+        await tester.tap(unmatchedFilter);
+        await tester.pumpAndSettle();
+        expect(find.text('AUTOPAY'), findsNothing);
+        await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+        await tester.pumpAndSettle();
+        final action = find.widgetWithText(
+          ButlerlyCompactActionButton,
+          'Payment settlement',
+        );
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        for (
+          var i = 0;
+          i < 80 && find.text('Funding payment source').evaluate().isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Funding payment source'), findsWidgets);
+        expect(
+          find.text(
+            'Confirm the billing period this payment covers (YYYY-MM-DD).',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
+  for (final mode in ['link', 'creation', 'follow-up']) {
+    final link = mode == 'link';
+    final postCommit = mode == 'follow-up';
+    testWidgets('manual statement $mode failure is visible', (tester) async {
+      const viewport = Size(700, 1100);
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(() async {
+        final sourceId = PaymentSourceId('sample-card');
+        await finance.savePaymentSource(
           PaymentSource(
-            id: PaymentSourceId('sample-card'),
+            id: sourceId,
             name: 'Example card',
             type: PaymentSourceType.card,
             lastFour: '1234',
             issuer: 'Citi',
             currency: 'USD',
           ),
-        ),
+        );
+        if (link) {
+          final now = DateTime.utc(2026, 11, 4);
+          await SqliteTransactionRepository(database.persistenceDatabase).save(
+            Transaction(
+              id: TransactionId('existing-purchase'),
+              timing: const UnknownTransactionTime(
+                UnknownTransactionTimeReason.unknown,
+              ),
+              money: Money(
+                amount: DecimalValue.parse('14.82'),
+                currency: CurrencyCode('USD'),
+              ),
+              direction: TransactionDirection.expense,
+              sourceType: TransactionSourceType.manual,
+              transactionDate: '2026-11-04',
+              description: 'EXAMPLE MARKET',
+              paymentSourceId: sourceId,
+              provenance: [
+                Provenance(
+                  id: ProvenanceId('existing-provenance'),
+                  sourceType: ProvenanceSourceType.userEntry,
+                  capturedAt: now,
+                ),
+              ],
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+          await database.database.execute("""
+            CREATE TRIGGER reject_test_statement_link BEFORE UPDATE ON statement_rows
+            WHEN NEW.status = 'linked'
+            BEGIN SELECT RAISE(ABORT, 'forced link failure'); END
+          """);
+        } else if (postCommit) {
+          await database.database.execute("""
+              CREATE TRIGGER reject_test_statement_attachment BEFORE INSERT ON attachment_links
+              BEGIN SELECT RAISE(ABORT, 'forced attachment failure'); END
+            """);
+        } else {
+          await database.database.execute("""
+            CREATE TRIGGER reject_test_statement_save BEFORE INSERT ON transactions
+            BEGIN SELECT RAISE(ABORT, 'forced save failure'); END
+          """);
+        }
+      });
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'text': """
+Costco Anywhere Visa Card by Citi
+Account number ending in: 1234
+Billing period: 10/19/2026 - 11/18/2026
+Page 1 of 2
+CARDHOLDER SUMMARY
+New Charges USD 14.82
+ACCOUNT SUMMARY
+Sale Date Post Date Description Amount
+Purchases
+11/04 11/05 EXAMPLE MARKET 14.82
+""",
+        },
       );
-      messenger.setMockMethodCallHandler(channel, (_) async => {'text': text});
-      await capture(tester, viewport: const Size(700, 1000));
+      Future<void> waitFor(Finder finder) async {
+        for (
+          var attempt = 0;
+          attempt < 100 && finder.evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        expect(finder, findsOneWidget);
+      }
+
+      await capture(tester, viewport: viewport);
       await tester.tap(find.byType(ButlerlyCard).first);
-      for (
-        var i = 0;
-        i < 80 &&
-            find
-                .textContaining('Purchase subtotal matches New Charges')
-                .evaluate()
-                .isEmpty;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 15)),
-        );
-        await tester.pump(const Duration(milliseconds: 50));
-      }
+      final save = find.widgetWithText(ButlerlyCompactActionButton, 'Save');
+      await waitFor(save);
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Purchase subtotal matches New Charges'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Full statement coverage is unverified'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Extracted purchases'), findsOneWidget);
-      final action = find.widgetWithText(
-        ButlerlyCompactActionButton,
-        'Payment settlement',
-      );
-      await tester.ensureVisible(action);
-      await tester.tap(action);
-      for (
-        var i = 0;
-        i < 80 && find.text('Funding payment source').evaluate().isEmpty;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 15)),
-        );
-        await tester.pump(const Duration(milliseconds: 50));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      if (link) {
+        final useExisting = find.text('Use existing');
+        await waitFor(useExisting);
+        await tester.pumpAndSettle();
+        await tester.tap(useExisting);
       }
-      await tester.pumpAndSettle();
-      expect(find.text('Funding payment source'), findsWidgets);
-      expect(
-        find.text(
-          'Confirm the billing period this payment covers (YYYY-MM-DD).',
-        ),
-        findsOneWidget,
+      final error = find.text(
+        link
+            ? 'Could not link the statement item.'
+            : postCommit
+            ? 'The transaction was confirmed, but its statement details need to be updated.'
+            : 'Could not save the statement transaction.',
       );
-    },
-  );
+      await waitFor(error);
+      await tester.runAsync(() async {
+        final row = (await database.database.query('statement_rows')).single;
+        expect(row['transaction_id'], postCommit ? isNotNull : isNull);
+        expect(
+          await database.database.query('transactions'),
+          hasLength(link || postCommit ? 1 : 0),
+        );
+      });
+      if (postCommit) {
+        expect(find.text('Retry'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.runAsync(
+          () => database.database.execute(
+            'DROP TRIGGER reject_test_statement_attachment',
+          ),
+        );
+        await tester.tap(find.byType(ButlerlyCard).first);
+        final retry = find.text('Retry statement details');
+        await waitFor(retry);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
+        await tester.pump();
+        for (var attempt = 0; attempt < 50; attempt++) {
+          final repaired = await tester.runAsync(
+            () => database.database.query('attachment_links'),
+          );
+          if (repaired!.isNotEmpty) break;
+          await tester.pump(const Duration(milliseconds: 25));
+        }
+        await tester.runAsync(() async {
+          expect(
+            await database.database.query('attachment_links'),
+            hasLength(1),
+          );
+          expect(await database.database.query('transactions'), hasLength(1));
+        });
+        for (
+          var attempt = 0;
+          attempt < 50 && retry.evaluate().isNotEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 25));
+        }
+        expect(retry, findsNothing);
+      }
+    });
+  }
 
   test('statement file picker uses supported platform filters', () {
     final ios = statementFileTypeGroupForPlatform(TargetPlatform.iOS);

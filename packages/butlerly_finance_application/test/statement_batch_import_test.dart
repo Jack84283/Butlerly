@@ -7,6 +7,7 @@ void main() {
   late _Statements statements;
   late _Groups groups;
   late _FailingEvidence evidence;
+  late _ReceiptLinks links;
   late StatementServices service;
   final now = DateTime.utc(2026, 8, 29);
 
@@ -15,12 +16,14 @@ void main() {
     statements = _Statements(transactions);
     groups = _Groups(transactions);
     evidence = _FailingEvidence();
+    links = _ReceiptLinks();
     service = StatementServices(
       statements,
       transactions,
       statements,
       _Clock(now),
       evidence: evidence,
+      reconciliationLinks: links,
       duplicateGroups: groups,
       duplicateChecker: DuplicateTransactionChecker(transactions),
     );
@@ -43,6 +46,552 @@ void main() {
     },
   );
 
+  test(
+    'matching assessment distinguishes new and incomplete rows without writes',
+    () async {
+      final before = await transactions.listAll();
+      final result = await service.assessMatches([
+        _row('new', amount: '12'),
+        _row('invalid', amount: null),
+      ], 'source');
+      final rows =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(rows['row-new']?.status, StatementMatchStatus.notMatched);
+      expect(rows['row-invalid']?.status, StatementMatchStatus.needsReview);
+      expect(await transactions.listAll(), orderedEquals(before));
+    },
+  );
+
+  test(
+    'classifies a 19-item statement without changing existing purchases',
+    () async {
+      for (var index = 0; index < 5; index++) {
+        await transactions.save(
+          _transaction(
+            'purchase-$index',
+            amount: '${(index + 1) * 20}',
+            paymentSourceId: 'source',
+            description: 'Merchant matched-$index',
+          ),
+        );
+      }
+      for (final id in ['ambiguous-a', 'ambiguous-b']) {
+        await transactions.save(
+          _transaction(
+            id,
+            amount: '150',
+            paymentSourceId: 'source',
+            description: 'Merchant ambiguous',
+          ),
+        );
+      }
+      final before = await transactions.listAll();
+      final fixture = [
+        for (var index = 0; index < 5; index++)
+          _row('matched-$index', amount: '${(index + 1) * 20}'),
+        for (var index = 0; index < 12; index++)
+          _row('new-$index', amount: '${index + 200}'),
+        _row('ambiguous', amount: '150'),
+        _row('payment', amount: '100', kind: StatementRowKind.payment),
+      ];
+      final result = await service.assessMatches(fixture, 'source');
+      final rows =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(
+        rows.values.where((row) => row.status == StatementMatchStatus.matched),
+        hasLength(5),
+      );
+      expect(
+        rows.values.where(
+          (row) => row.status == StatementMatchStatus.notMatched,
+        ),
+        hasLength(12),
+      );
+      expect(
+        rows.values.where(
+          (row) => row.status == StatementMatchStatus.needsReview,
+        ),
+        hasLength(2),
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+      final stale = Map<String, StatementMatchAssessment>.of(rows)
+        ..remove('row-matched-0');
+      final rejected = await service.importBatch(
+        _statement(),
+        fixture,
+        'source',
+        reviewedMatches: stale,
+      );
+      expect(rejected, isA<ApplicationFailure<StatementImportSummary>>());
+      expect(await transactions.listAll(), orderedEquals(before));
+      expect(await statements.listRows('statement'), isEmpty);
+      final confirmation = await service.importBatch(
+        _statement(),
+        fixture,
+        'source',
+        reviewedMatches: rows,
+      );
+      final summary =
+          (confirmation as ApplicationSuccess<StatementImportSummary>).value;
+      expect(summary.linked, 5);
+      expect(summary.imported, 12);
+      expect(summary.needsReview + summary.possibleDuplicates, 2);
+      final stored = await statements.listRows('statement');
+      expect(
+        stored.where((row) => row.status == StatementRowStatus.linked),
+        hasLength(5),
+      );
+      expect(
+        stored.where((row) => row.status == StatementRowStatus.unresolved),
+        hasLength(2),
+      );
+      final confirmedTransactions = await transactions.listAll();
+      expect(confirmedTransactions, hasLength(before.length + 12));
+      expect(confirmedTransactions, containsAll(before));
+      final retryAssessment = await service.assessMatches(stored, 'source');
+      final retry = await service.importBatch(
+        _statement(),
+        stored,
+        'source',
+        reviewedMatches:
+            (retryAssessment
+                    as ApplicationSuccess<
+                      Map<String, StatementMatchAssessment>
+                    >)
+                .value,
+      );
+      final retrySummary =
+          (retry as ApplicationSuccess<StatementImportSummary>).value;
+      expect(retrySummary.linked, 0);
+      expect(retrySummary.imported, 0);
+      expect(
+        await transactions.listAll(),
+        orderedEquals(confirmedTransactions),
+      );
+    },
+  );
+
+  test(
+    'a low-confidence exact match stays unresolved after confirmation',
+    () async {
+      await transactions.save(
+        _transaction(
+          'existing-low',
+          amount: '32',
+          paymentSourceId: 'source',
+          description: 'Merchant uncertain',
+        ),
+      );
+      final row = _row('uncertain', amount: '32', confidence: .5);
+      final result = await service.assessMatches([row], 'source');
+      final assessed =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessed[row.id]?.status, StatementMatchStatus.needsReview);
+      final confirmation = await service.importBatch(
+        _statement(),
+        [row],
+        'source',
+        reviewedMatches: assessed,
+      );
+      final summary =
+          (confirmation as ApplicationSuccess<StatementImportSummary>).value;
+      expect(summary.linked, 0);
+      expect(summary.imported, 0);
+      expect(
+        (await statements.listRows('statement')).single.status,
+        StatementRowStatus.unresolved,
+      );
+    },
+  );
+
+  test(
+    'receipt evidence matches without creating a second purchase on retry',
+    () async {
+      final receipt = _transaction(
+        'receipt',
+        amount: '40',
+        paymentSourceId: 'source',
+        description: 'Merchant receipt',
+        sourceType: TransactionSourceType.evidenceCapture,
+      );
+      await transactions.save(receipt);
+      final before = await transactions.listAll();
+      final row = _row('receipt', amount: '40');
+      final assessed =
+          (await service.assessMatches([row], 'source')
+                  as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessed[row.id]?.transaction?.id, 'receipt');
+      final result = await service.importBatch(
+        _statement(),
+        [row],
+        'source',
+        reviewedMatches: assessed,
+      );
+      expect(
+        (result as ApplicationSuccess<StatementImportSummary>).value.linked,
+        1,
+      );
+      final persisted = (await statements.listRows('statement')).single;
+      final retried = await service.importBatch(
+        _statement(),
+        [persisted],
+        'source',
+        reviewedMatches: assessed,
+      );
+      expect(
+        (retried as ApplicationSuccess<StatementImportSummary>).value.imported,
+        0,
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+    },
+  );
+
+  test(
+    'posting-only receipt matches and multiple receipt matches require review',
+    () async {
+      final row = _row(
+        'receipt',
+        amount: '40',
+        postingDate: DateTime.utc(2026, 8, 24),
+      );
+      await transactions.save(
+        _transaction(
+          'posted',
+          amount: '40',
+          paymentSourceId: 'source',
+          description: 'Merchant receipt',
+          transactionDate: '2026-08-24',
+          sourceType: TransactionSourceType.evidenceCapture,
+        ),
+      );
+      final likely = await service.likelyMatches(row, 'source');
+      expect(
+        (likely as ApplicationSuccess<List<ReconciliationMatchCandidate>>)
+            .value
+            .single
+            .transaction
+            .id,
+        'posted',
+      );
+      final posting = await service.assessMatches([row], 'source');
+      expect(
+        (posting as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[row.id]
+            ?.status,
+        StatementMatchStatus.needsReview,
+      );
+      for (final id in ['receipt-one', 'receipt-two']) {
+        await transactions.save(
+          _transaction(
+            id,
+            amount: '40',
+            paymentSourceId: 'source',
+            description: 'Merchant receipt',
+            sourceType: TransactionSourceType.evidenceCapture,
+          ),
+        );
+      }
+      final ambiguous = await service.assessMatches([row], 'source');
+      expect(
+        (ambiguous as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[row.id]
+            ?.status,
+        StatementMatchStatus.needsReview,
+      );
+    },
+  );
+
+  test(
+    'already reconciled receipt is never offered as a link target',
+    () async {
+      await transactions.save(
+        _transaction(
+          'receipt',
+          amount: '40',
+          paymentSourceId: 'source',
+          description: 'Merchant receipt',
+          transactionDate: '2026-08-24',
+          sourceType: TransactionSourceType.evidenceCapture,
+        ),
+      );
+      await transactions.save(
+        _transaction(
+          'payment',
+          amount: '40',
+          paymentSourceId: 'source',
+          description: 'Merchant receipt',
+          transactionDate: '2026-08-30',
+        ),
+      );
+      await links.save(
+        ReconciliationLink(
+          id: 'confirmed',
+          candidateId: 'candidate',
+          receiptTransactionId: TransactionId('receipt'),
+          paymentTransactionId: TransactionId('payment'),
+          createdAt: now,
+        ),
+      );
+      final row = _row(
+        'receipt',
+        amount: '40',
+        postingDate: DateTime.utc(2026, 8, 24),
+      );
+      final assessed = await service.assessMatches([row], 'source');
+      expect(
+        (assessed as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[row.id]
+            ?.status,
+        StatementMatchStatus.needsReview,
+      );
+      final targets =
+          (await service.likelyMatches(row, 'source')
+                  as ApplicationSuccess<List<ReconciliationMatchCandidate>>)
+              .value;
+      expect(targets.single.transaction.id, 'payment');
+      await service.create(_statement(), [row]);
+      final before = await transactions.listAll();
+      expect(
+        await service.link(row, 'payment'),
+        isA<ApplicationSuccess<void>>(),
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+      expect(
+        await service.link(row, 'receipt'),
+        isA<ApplicationFailure<void>>(),
+      );
+      expect(
+        links.values.single.paymentTransactionId,
+        TransactionId('payment'),
+      );
+    },
+  );
+
+  test(
+    'low-confidence unmatched purchases cannot enter an eligible batch',
+    () async {
+      final row = _row('unmatched', amount: '82', confidence: .5);
+      final assessed =
+          (await service.assessMatches([row], 'source')
+                  as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessed[row.id]?.reviewReason, 'statementLowConfidence');
+      final confirmation = await service.importBatch(
+        _statement(),
+        [row],
+        'source',
+        reviewedMatches: assessed,
+      );
+      expect(
+        (confirmation as ApplicationSuccess<StatementImportSummary>)
+            .value
+            .imported,
+        0,
+      );
+      expect(
+        (await statements.listRows('statement')).single.status,
+        StatementRowStatus.unresolved,
+      );
+      final corrected = _row(
+        'unmatched',
+        amount: '82',
+        confidence: .5,
+        dispositionReason: 'userCorrected',
+      );
+      expect(await service.correct(corrected), isA<ApplicationSuccess<void>>());
+      final refreshed = await service.assessMatches([corrected], 'source');
+      expect(
+        (refreshed as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[corrected.id]
+            ?.status,
+        StatementMatchStatus.notMatched,
+      );
+    },
+  );
+
+  test(
+    'a resumed row still requires explicit creation when a new duplicate cannot be linked',
+    () async {
+      final row = _row('deferred-copy', amount: '12', confidence: .4);
+      await service.create(_statement(), [row]);
+      expect(
+        await service.setDisposition(row, StatementRowStatus.deferred),
+        isA<ApplicationSuccess<void>>(),
+      );
+      final deferred = (await statements.listRows('statement')).single;
+      await transactions.save(
+        _transaction(
+          'other-source',
+          amount: '12',
+          paymentSourceId: 'another-source',
+        ),
+      );
+      final strict = await service.duplicates(deferred);
+      expect(
+        (strict as ApplicationSuccess<DuplicateTransactionCheckResult>)
+            .value
+            .candidates,
+        hasLength(1),
+      );
+      final eligible = await service.duplicates(
+        deferred,
+        eligibleForSource: 'source',
+      );
+      expect(
+        (eligible as ApplicationSuccess<DuplicateTransactionCheckResult>)
+            .value
+            .candidates,
+        isEmpty,
+      );
+      final before = await transactions.listAll();
+      expect(
+        await service.save(deferred, 'source'),
+        isA<ApplicationFailure<TransactionDto>>(),
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+      expect(
+        (await statements.listRows('statement')).single.status,
+        StatementRowStatus.deferred,
+      );
+    },
+  );
+
+  test(
+    'confirmed separate purchase retains Keep Both when follow-up fails',
+    () async {
+      await transactions.save(_transaction('existing-separate', amount: '12'));
+      final row = _row('separate-after-failure');
+      final statement = _statement();
+      await service.create(statement, [row]);
+      groups.failSaves = true;
+      expect(
+        await service.save(row, 'source', allowCreateNew: true),
+        isA<ApplicationFailure<TransactionDto>>(),
+      );
+      final stored = (await statements.listRows(statement.id)).single;
+      expect(stored.status, StatementRowStatus.saved);
+      final committed = await transactions.listAll();
+      expect(
+        (await service.missingStatementEvidence(statement, [stored])
+                as ApplicationSuccess<Set<String>>)
+            .value,
+        {row.id},
+      );
+      groups.failSaves = false;
+      expect(
+        await service.repairConfirmedStatementRow(statement.id, row.id),
+        isA<ApplicationSuccess<void>>(),
+      );
+      expect(
+        (await groups.list()).single.status,
+        DuplicateCandidateGroupStatus.keepBoth,
+      );
+      expect(
+        (await statements.listRows(statement.id)).single.dispositionReason,
+        'createNew',
+      );
+      expect(await transactions.listAll(), orderedEquals(committed));
+    },
+  );
+
+  test('pending statement evidence keeps a resolved group visible', () async {
+    final row = _row('pending-evidence', status: StatementRowStatus.unresolved);
+    await service.create(_statement(), [row]);
+    final decision = DuplicateCandidateGroup(
+      id: 'keep-both',
+      transactionIds: [TransactionId('one'), TransactionId('two')],
+      duplicateKey: DuplicateTransactionKey(
+        transactionDate: '2026-08-20',
+        amount: DecimalValue.parse('12'),
+        currency: 'USD',
+        direction: 'expense',
+      ),
+      status: DuplicateCandidateGroupStatus.keepBoth,
+      statementRows: [
+        DuplicateCandidateStatementRow(
+          statementId: row.statementId,
+          rowId: row.id,
+        ),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    );
+    await groups.save(decision);
+    final list = ListDuplicateCandidateGroups(groups, statements: statements);
+    final result = await list();
+    expect(
+      (result as ApplicationSuccess<List<DuplicateCandidateGroup>>).value,
+      [decision],
+    );
+    expect(
+      (await groups.list()).single.status,
+      DuplicateCandidateGroupStatus.keepBoth,
+    );
+    final persisted = (await statements.listRows('statement')).single;
+    await service.setDisposition(persisted, StatementRowStatus.deferred);
+    final deferred = await list();
+    expect(
+      (deferred as ApplicationSuccess<List<DuplicateCandidateGroup>>).value,
+      isEmpty,
+    );
+  });
+
+  test('creating a same-key purchase cannot reset a consolidation', () async {
+    final row = _row('consolidation', status: StatementRowStatus.unresolved);
+    await service.create(_statement(), [row]);
+    final representative = TransactionId('representative');
+    final group = DuplicateCandidateGroup(
+      id: 'consolidated',
+      transactionIds: [representative, TransactionId('suppressed')],
+      duplicateKey: DuplicateTransactionKey(
+        transactionDate: '2026-08-20',
+        amount: DecimalValue.parse('12'),
+        currency: 'USD',
+        direction: 'expense',
+      ),
+      status: DuplicateCandidateGroupStatus.consolidated,
+      selectedTransactionId: representative,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await groups.save(group);
+    final before = await transactions.listAll();
+    final automatic = await service.assessMatches(
+      [_row('unreviewed-copy', status: StatementRowStatus.deferred)],
+      'source',
+      includeDeferred: true,
+    );
+    expect(
+      (automatic as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+          .value['row-unreviewed-copy']
+          ?.status,
+      StatementMatchStatus.needsReview,
+    );
+    expect(
+      await service.save(row, 'source'),
+      isA<ApplicationFailure<TransactionDto>>(),
+    );
+    expect(await transactions.listAll(), orderedEquals(before));
+    final result = await service.save(row, 'source', allowCreateNew: true);
+    expect(result, isA<ApplicationSuccess<TransactionDto>>());
+    expect(await transactions.listAll(), hasLength(before.length + 1));
+    expect(await transactions.listAll(), containsAll(before));
+    final saved = (await statements.listRows('statement')).single;
+    expect(
+      saved.dispositionReason,
+      group.duplicateKey.distinctStatementDisposition,
+    );
+    expect(
+      (await groups.list()).single.status,
+      DuplicateCandidateGroupStatus.consolidated,
+    );
+    expect((await groups.list()).single.selectedTransactionId, representative);
+  });
+
   test('assessment counts every same-batch duplicate row once', () async {
     final result = await service.assessBatch(_statement(), [
       _row('same-a', amount: '12'),
@@ -56,6 +605,111 @@ void main() {
       2,
     );
   });
+
+  test(
+    'nearby amount stays in review instead of creating another purchase',
+    () async {
+      statements.assignedSource = 'source';
+      await transactions.save(
+        _transaction(
+          'nearby',
+          amount: '100',
+          paymentSourceId: 'source',
+          description: 'Merchant near',
+        ),
+      );
+      final result = await service.assessMatches([
+        _row('near', amount: '105'),
+      ], 'source');
+      final assessment =
+          (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(assessment['row-near']?.status, StatementMatchStatus.needsReview);
+      final confirmed = await service.importBatch(
+        _statement(),
+        [_row('near', amount: '105')],
+        'source',
+        reviewedMatches: assessment,
+      );
+      expect(
+        (confirmed as ApplicationSuccess<StatementImportSummary>)
+            .value
+            .imported,
+        0,
+      );
+      expect(
+        (await groups.list()).single.transactionIds,
+        isNot(contains(TransactionId('nearby'))),
+      );
+      final stored = (await statements.listRows('statement')).single;
+      final candidates = await service.statementReviewCandidates(stored, []);
+      expect(
+        (candidates as ApplicationSuccess<List<TransactionDto>>).value.map(
+          (candidate) => candidate.id,
+        ),
+        contains('nearby'),
+      );
+    },
+  );
+
+  test('reassesses a previously unavailable duplicate check', () async {
+    final row = _row(
+      'recover',
+      status: StatementRowStatus.unresolved,
+      reviewReason: 'statementDuplicateCheckUnavailable',
+    );
+    final result = await service.assessMatches([row], 'source');
+    final assessment =
+        (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value;
+    expect(assessment[row.id]?.status, StatementMatchStatus.notMatched);
+    final confirmation = await service.importBatch(
+      _statement(),
+      [row],
+      'source',
+      reviewedMatches: assessment,
+    );
+    expect(
+      (confirmation as ApplicationSuccess<StatementImportSummary>)
+          .value
+          .imported,
+      1,
+    );
+  });
+
+  test(
+    'nearby dates require review and old purchases do not block imports',
+    () async {
+      await transactions.save(
+        _transaction(
+          'yesterday',
+          amount: '20',
+          paymentSourceId: 'source',
+          description: 'Merchant again',
+          transactionDate: '2026-08-19',
+        ),
+      );
+      await transactions.save(
+        _transaction(
+          'historic',
+          amount: '30',
+          paymentSourceId: 'source',
+          description: 'Unrelated hardware',
+          transactionDate: '2026-01-15',
+        ),
+      );
+      final assessment = await service.assessMatches([
+        _row('again', amount: '20'),
+        _row('new-shop', amount: '30'),
+      ], 'source');
+      final result =
+          (assessment
+                  as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(result['row-again']?.status, StatementMatchStatus.needsReview);
+      expect(result['row-new-shop']?.status, StatementMatchStatus.notMatched);
+    },
+  );
 
   test('assessment surfaces unavailable duplicate checking', () async {
     transactions.failQueries = true;
@@ -86,13 +740,16 @@ void main() {
       ], 'source');
       final value =
           (result as ApplicationSuccess<StatementImportSummary>).value;
-      expect(value.imported, 2);
+      expect(value.imported, 1);
       expect(value.needsReview, 2);
       expect(value.possibleDuplicates, 0);
       expect(value.failed, 1);
+      expect(transactions.values['statement-statement-row-low'], isNull);
       expect(
-        transactions.values['statement-statement-row-low']!.reviewIssues,
-        hasLength(2),
+        (await statements.listRows(
+          'statement',
+        )).singleWhere((row) => row.id == 'row-low').reviewReason,
+        'statementLowConfidence',
       );
       expect(transactions.values['statement-statement-row-unresolved'], isNull);
       expect(transactions.values['statement-statement-row-invalid'], isNull);
@@ -443,8 +1100,10 @@ void main() {
   test(
     'malformed statement rows can be deferred without a repair failure',
     () async {
+      final row = _row('malformed', amount: null);
+      await service.create(_statement(), [row]);
       final result = await service.setDisposition(
-        _row('malformed', amount: null),
+        row,
         StatementRowStatus.deferred,
       );
 
@@ -627,7 +1286,7 @@ void main() {
     );
   });
 
-  test('duplicate metadata failure returns the committed summary', () async {
+  test('duplicate metadata failure prevents an unverified import', () async {
     transactions.values['existing'] = _transaction('existing', amount: '12');
     groups.failLists = true;
 
@@ -639,10 +1298,10 @@ void main() {
                 as ApplicationSuccess<StatementImportSummary>)
             .value;
 
-    expect(summary.imported, 1);
+    expect(summary.imported, 0);
     expect(summary.possibleDuplicates, 1);
-    expect(summary.failed, 1);
-    expect(transactions.values['statement-statement-row-valid'], isNotNull);
+    expect(summary.failed, 2);
+    expect(transactions.values['statement-statement-row-valid'], isNull);
     expect(transactions.values['statement-statement-row-duplicate'], isNull);
   });
 
@@ -905,12 +1564,17 @@ StatementRow _row(
   String? categoryId,
   String? subcategoryId,
   String? reviewReason,
+  String? dispositionReason,
+  DateTime? postingDate,
+  StatementRowKind kind = StatementRowKind.purchase,
 }) => StatementRow(
   id: 'row-$id',
   statementId: 'statement',
   position: 0,
+  kind: kind,
   originalText: 'Merchant $id',
   transactionDate: DateTime.utc(2026, 8, 20),
+  postingDate: postingDate,
   description: 'Merchant $id',
   amount: amount,
   currency: currency,
@@ -921,6 +1585,7 @@ StatementRow _row(
   transactionId: transactionId,
   status: status,
   reviewReason: reviewReason,
+  dispositionReason: dispositionReason,
   createdAt: DateTime.utc(2026, 8, 1),
   updatedAt: DateTime.utc(2026, 8, 1),
 );
@@ -930,6 +1595,10 @@ Transaction _transaction(
   required String amount,
   String? categoryId,
   String? subcategoryId,
+  String? paymentSourceId,
+  String? description,
+  String transactionDate = '2026-08-20',
+  TransactionSourceType sourceType = TransactionSourceType.manual,
 }) => Transaction(
   id: TransactionId(id),
   timing: const UnknownTransactionTime(UnknownTransactionTimeReason.unknown),
@@ -938,8 +1607,12 @@ Transaction _transaction(
     currency: CurrencyCode('USD'),
   ),
   direction: TransactionDirection.expense,
-  sourceType: TransactionSourceType.manual,
-  transactionDate: '2026-08-20',
+  sourceType: sourceType,
+  transactionDate: transactionDate,
+  paymentSourceId: paymentSourceId == null
+      ? null
+      : PaymentSourceId(paymentSourceId),
+  description: description,
   categoryId: categoryId == null ? null : CategoryId(categoryId),
   subcategoryId: subcategoryId == null ? null : CategoryId(subcategoryId),
   provenance: [
@@ -953,6 +1626,14 @@ Transaction _transaction(
   createdAt: DateTime.utc(2026, 8, 20),
   updatedAt: DateTime.utc(2026, 8, 20),
 );
+
+final class _ReceiptLinks implements ReconciliationLinkRepository {
+  final values = <ReconciliationLink>[];
+  @override
+  Future<List<ReconciliationLink>> listAll() async => List.of(values);
+  @override
+  Future<void> save(ReconciliationLink link) async => values.add(link);
+}
 
 final class _Merchants implements MerchantRepository {
   @override
@@ -1077,8 +1758,10 @@ final class _Statements
     FinancialStatement value,
     List<StatementRow> valueRows,
   ) async => rows.addAll(valueRows);
+  String? assignedSource;
   @override
-  Future<FinancialStatement?> findStatement(String id) async => _statement();
+  Future<FinancialStatement?> findStatement(String id) async =>
+      _statement(paymentSourceId: assignedSource);
   @override
   Future<List<FinancialStatement>> listStatements({
     bool includeArchived = false,
@@ -1106,7 +1789,11 @@ final class _Statements
   @override
   Future<void> saveRowTransactions(List<StatementRowTransaction> values) async {
     for (final value in values) {
-      await saveRowTransaction(value.row, value.transaction);
+      if (value.transaction case final transaction?) {
+        await saveRowTransaction(value.row, transaction);
+      } else {
+        await linkRow(value.row);
+      }
     }
   }
 

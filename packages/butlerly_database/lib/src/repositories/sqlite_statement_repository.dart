@@ -61,10 +61,9 @@ final class SqliteStatementRepository
   @override
   Future<FinancialStatement?> findStatement(String id) async {
     return _mapped('find statement', () async {
-      final rows = await database.connection.query(
-        'financial_statements',
-        where: 'id = ?',
-        whereArgs: [id],
+      final rows = await database.connection.rawQuery(
+        '$_statementsWithProgress WHERE s.id = ?',
+        [id],
       );
       return rows.isEmpty ? null : _statement(rows.single);
     });
@@ -75,13 +74,34 @@ final class SqliteStatementRepository
     bool includeArchived = false,
   }) => _mapped(
     'list statements',
-    () async => (await database.connection.query(
-      'financial_statements',
-      where: includeArchived ? null : 'status != ?',
-      whereArgs: includeArchived ? null : [StatementStatus.archived.name],
-      orderBy: 'updated_at DESC',
+    () async => (await database.connection.rawQuery(
+      '$_statementsWithProgress '
+      '${includeArchived ? '' : 'WHERE s.status != ? '}'
+      'ORDER BY s.updated_at DESC',
+      includeArchived ? [] : [StatementStatus.archived.name],
     )).map(_statement).toList(growable: false),
   );
+
+  // Derive progress on reads too, so legacy databases and restored backups
+  // report exclusion-aware status without a migration or rewrite.
+  static const _statementsWithProgress = """
+    SELECT s.*, CASE
+      WHEN s.status = 'archived' OR p.row_count IS NULL THEN s.status
+      WHEN s.payment_source_id IS NULL THEN 'needsSource'
+      WHEN p.outstanding = 0 AND p.excluded > 0 THEN 'completedWithExclusions'
+      WHEN p.outstanding = 0 THEN 'completed'
+      WHEN p.confirmed > 0 THEN 'partial'
+      ELSE 'ready'
+    END AS effective_status
+    FROM financial_statements s
+    LEFT JOIN (
+      SELECT statement_id, COUNT(*) AS row_count,
+        SUM(status = 'skipped') AS excluded,
+        SUM(status IN ('saved', 'linked', 'settled')) AS confirmed,
+        SUM(status NOT IN ('saved', 'linked', 'settled', 'skipped')) AS outstanding
+      FROM statement_rows GROUP BY statement_id
+    ) p ON p.statement_id = s.id
+  """;
 
   @override
   Future<List<StatementRow>> listRows(String statementId) => _mapped(
@@ -102,16 +122,32 @@ final class SqliteStatementRepository
   ) async {
     try {
       await database.transaction((tx) async {
-        final locked = await tx.rawQuery(
-          'SELECT 1 FROM statement_rows r JOIN financial_statements s ON s.id = r.statement_id '
-          'WHERE r.statement_id = ? AND r.status = ? AND s.payment_source_id != ? LIMIT 1',
-          [id, StatementRowStatus.settled.name, paymentSourceId],
+        final previous = await tx.query(
+          'financial_statements',
+          columns: ['payment_source_id'],
+          where: 'id = ?',
+          whereArgs: [id],
         );
-        if (locked.isNotEmpty) {
-          throw const RepositoryException(
-            RepositoryFailureCode.constraint,
-            'unlink the statement payments before changing their source',
+        final oldSource = previous.firstOrNull?['payment_source_id'];
+        if (oldSource != paymentSourceId) {
+          final confirmed = await tx.query(
+            'statement_rows',
+            columns: ['id'],
+            where: 'statement_id = ? AND status IN (?, ?, ?)',
+            whereArgs: [
+              id,
+              StatementRowStatus.saved.name,
+              StatementRowStatus.linked.name,
+              StatementRowStatus.settled.name,
+            ],
+            limit: 1,
           );
+          if (confirmed.isNotEmpty) {
+            throw const RepositoryException(
+              RepositoryFailureCode.constraint,
+              'change payment source after confirmed statement rows',
+            );
+          }
         }
         final count = await tx.update(
           'financial_statements',
@@ -127,6 +163,25 @@ final class SqliteStatementRepository
           throw const RepositoryException(
             RepositoryFailureCode.notFound,
             'assign statement payment source',
+          );
+        }
+        if (oldSource != null && oldSource != paymentSourceId) {
+          await tx.update(
+            'statement_rows',
+            {
+              'payment_source_id': paymentSourceId,
+              'updated_at': updatedAt.toUtc().toIso8601String(),
+            },
+            where:
+                'statement_id = ? AND payment_source_id = ? AND status IN (?, ?, ?, ?)',
+            whereArgs: [
+              id,
+              oldSource,
+              StatementRowStatus.pending.name,
+              StatementRowStatus.unresolved.name,
+              StatementRowStatus.deferred.name,
+              StatementRowStatus.skipped.name,
+            ],
           );
         }
         await refreshStatementStatus(tx, id, updatedAt);
@@ -385,48 +440,79 @@ final class SqliteStatementRepository
   }
 
   @override
-  Future<void> saveRowTransactions(List<StatementRowTransaction> values) =>
-      _mapped(
-        'save statement row transactions',
-        () => database.transaction((tx) async {
-          final statementIds = <String>{};
-          for (final value in values) {
-            await SqliteTransactionRepository.saveWithExecutor(
-              tx,
-              value.transaction,
+  Future<void> saveRowTransactions(
+    List<StatementRowTransaction> values,
+  ) => _mapped(
+    'save statement row transactions',
+    () => database.transaction((tx) async {
+      final statementIds = <String>{};
+      for (final value in values) {
+        if (value.transaction case final transaction?) {
+          await SqliteTransactionRepository.saveWithExecutor(tx, transaction);
+        } else if (value.row.status == StatementRowStatus.linked) {
+          final target = await tx.query(
+            'transactions',
+            columns: ['id'],
+            where: 'id = ? AND status = ?',
+            whereArgs: [value.row.transactionId, TransactionStatus.active.name],
+          );
+          final occupied = await tx.query(
+            'statement_rows',
+            columns: ['id'],
+            where: 'transaction_id = ? AND status IN (?, ?)',
+            whereArgs: [
+              value.row.transactionId,
+              StatementRowStatus.saved.name,
+              StatementRowStatus.linked.name,
+            ],
+          );
+          if (target.isEmpty || occupied.isNotEmpty) {
+            throw const RepositoryException(
+              RepositoryFailureCode.constraint,
+              'link eligible statement transaction once',
             );
-            final count = await tx.update(
-              'statement_rows',
-              _row(value.row),
-              where: 'id = ? AND status NOT IN (?, ?)',
-              whereArgs: [
-                value.row.id,
-                StatementRowStatus.saved.name,
-                StatementRowStatus.linked.name,
-              ],
-            );
-            if (count != 1) {
-              throw const RepositoryException(
-                RepositoryFailureCode.constraint,
-                'complete statement row once',
-              );
-            }
-            statementIds.add(value.row.statementId);
           }
-          for (final statementId in statementIds) {
-            final latest = values
-                .where((value) => value.row.statementId == statementId)
-                .map((value) => value.row.updatedAt)
-                .fold<DateTime?>(null, (current, value) {
-                  if (current == null || value.isAfter(current)) return value;
-                  return current;
-                });
-            if (latest != null) {
-              await refreshStatementStatus(tx, statementId, latest);
-            }
-          }
-        }),
-      );
+        }
+        if (value.evidenceLink case final link?) {
+          await tx.insert('attachment_links', {
+            'id': link.id.value,
+            'transaction_id': link.transactionId.value,
+            'evidence_id': link.evidenceId.value,
+            'created_at': link.createdAt.toIso8601String(),
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        final count = await tx.update(
+          'statement_rows',
+          _row(value.row),
+          where: 'id = ? AND status NOT IN (?, ?)',
+          whereArgs: [
+            value.row.id,
+            StatementRowStatus.saved.name,
+            StatementRowStatus.linked.name,
+          ],
+        );
+        if (count != 1) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'complete statement row once',
+          );
+        }
+        statementIds.add(value.row.statementId);
+      }
+      for (final statementId in statementIds) {
+        final latest = values
+            .where((value) => value.row.statementId == statementId)
+            .map((value) => value.row.updatedAt)
+            .fold<DateTime?>(null, (current, value) {
+              if (current == null || value.isAfter(current)) return value;
+              return current;
+            });
+        if (latest != null) {
+          await refreshStatementStatus(tx, statementId, latest);
+        }
+      }
+    }),
+  );
 
   @override
   Future<void> saveRowTransaction(StatementRow row, Transaction transaction) =>
@@ -458,6 +544,23 @@ final class SqliteStatementRepository
   Future<void> linkRow(StatementRow row) async {
     try {
       await database.transaction((tx) async {
+        final occupied = await tx.query(
+          'statement_rows',
+          columns: ['id'],
+          where: 'statement_id = ? AND transaction_id = ? AND status IN (?, ?)',
+          whereArgs: [
+            row.statementId,
+            row.transactionId,
+            StatementRowStatus.saved.name,
+            StatementRowStatus.linked.name,
+          ],
+        );
+        if (occupied.isNotEmpty) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'link eligible statement transaction once',
+          );
+        }
         final count = await tx.update(
           'statement_rows',
           _row(row),
@@ -486,52 +589,18 @@ final class SqliteStatementRepository
     String statementId,
     DateTime updatedAt,
   ) async {
-    final parents = await tx.query(
-      'financial_statements',
-      columns: ['status', 'payment_source_id'],
-      where: 'id = ?',
-      whereArgs: [statementId],
-      limit: 1,
+    final parents = await tx.rawQuery(
+      '$_statementsWithProgress WHERE s.id = ?',
+      [statementId],
     );
-    if (parents.isEmpty) return;
-    final currentStatus = parents.single['status'] as String;
-    if (currentStatus == StatementStatus.archived.name) return;
-    final statementRows = await tx.query(
-      'statement_rows',
-      columns: ['status'],
-      where: 'statement_id = ?',
-      whereArgs: [statementId],
-    );
-    if (statementRows.isEmpty) return;
-    final terminal = statementRows.every(
-      (row) => const [
-        'saved',
-        'linked',
-        'skipped',
-        'settled',
-      ].contains(row['status']),
-    );
-    final hasTerminal = statementRows.any(
-      (row) => const [
-        'saved',
-        'linked',
-        'skipped',
-        'settled',
-      ].contains(row['status']),
-    );
-    final status = parents.single['payment_source_id'] == null
-        ? StatementStatus.needsSource
-        : terminal
-        ? StatementStatus.completed
-        : hasTerminal
-        ? StatementStatus.partial
-        : StatementStatus.ready;
+    final parent = parents.firstOrNull;
+    if (parent == null || parent['status'] == StatementStatus.archived.name) {
+      return;
+    }
+    final status = parent['effective_status'] as String;
     await tx.update(
       'financial_statements',
-      {
-        'status': status.name,
-        'updated_at': updatedAt.toUtc().toIso8601String(),
-      },
+      {'status': status, 'updated_at': updatedAt.toUtc().toIso8601String()},
       where: 'id = ?',
       whereArgs: [statementId],
     );
@@ -562,7 +631,9 @@ final class SqliteStatementRepository
         id: r['id']! as String,
         evidenceId: r['evidence_id']! as String,
         paymentSourceId: r['payment_source_id'] as String?,
-        status: StatementStatus.values.byName(r['status']! as String),
+        status: StatementStatus.values.byName(
+          (r['effective_status'] ?? r['status'])! as String,
+        ),
         institution: r['institution'] as String?,
         maskedAccountIdentifier: r['masked_account_identifier'] as String?,
         periodStart: _parseDate(r['period_start']),

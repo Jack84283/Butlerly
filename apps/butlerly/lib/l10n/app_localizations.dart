@@ -533,6 +533,28 @@ class AppLocalizations {
       'pageUnavailable': 'Page unavailable',
       'pageUnavailableBody': 'This page could not be opened.',
       'all': 'All',
+      'statementMatchFound': 'Matched',
+      'retryStatementEvidence': 'Retry statement details',
+      'statementManualFollowupFailed':
+          'The transaction was confirmed, but its statement details need to be updated.',
+      'statementConfirmedSourceLocked':
+          'The payment source is locked because a statement row is confirmed.',
+      'statementManualLinkFailed': 'Could not link the statement item.',
+      'statementManualSaveFailed': 'Could not save the statement transaction.',
+      'statementManualDispositionFailed':
+          'Could not update the statement item.',
+      'statementLowConfidence':
+          'The extracted details need review before this transaction can be imported.',
+      'statementConfirmExcluded': 'Excluded items: {count}',
+      'statementConfirmImpact': 'New {direction}: {amount}',
+      'statementResumeReview': 'Resume review',
+      'statementConfirmEligible': 'Confirm Eligible Items',
+      'statementConfirmLinks': 'Existing transactions to link: {count}',
+      'statementConfirmImports': 'New transactions to create: {count}',
+      'statementConfirmOutstanding':
+          'Outstanding items for later review: {count}',
+      'statementMatchingInProgress': 'Checking for matches…',
+      'statementMatchNotFound': 'Not Matched',
       'income': 'Income',
       'transactionCount': 'Transaction count',
       'expense': 'Expense',
@@ -1744,6 +1766,23 @@ class AppLocalizations {
       'pageUnavailable': '页面不可用',
       'pageUnavailableBody': '无法打开此页面。',
       'all': '全部',
+      'statementMatchFound': '已匹配',
+      'retryStatementEvidence': '重试更新对账单明细',
+      'statementManualFollowupFailed': '交易已确认，但仍需更新对账单明细。',
+      'statementConfirmedSourceLocked': '已有对账单项目确认，无法更改付款来源。',
+      'statementManualLinkFailed': '无法关联对账单项目。',
+      'statementManualSaveFailed': '无法保存对账单交易。',
+      'statementManualDispositionFailed': '无法更新对账单项目。',
+      'statementLowConfidence': '请审核提取的明细后再导入此交易。',
+      'statementConfirmExcluded': '已排除的项目：{count}',
+      'statementConfirmImpact': '新增{direction}：{amount}',
+      'statementResumeReview': '继续审核',
+      'statementConfirmEligible': '确认符合条件的项目',
+      'statementConfirmLinks': '要关联的现有交易：{count}',
+      'statementConfirmImports': '要创建的新交易：{count}',
+      'statementConfirmOutstanding': '待稍后审核的项目：{count}',
+      'statementMatchingInProgress': '正在查找匹配项…',
+      'statementMatchNotFound': '未匹配',
       'income': '收入',
       'transactionCount': '交易数量',
       'expense': '支出',
@@ -2915,6 +2954,32 @@ class AppLocalizations {
       'pageUnavailable': 'Página no disponible',
       'pageUnavailableBody': 'No se pudo abrir esta página.',
       'all': 'Todas',
+      'statementMatchFound': 'Coincidente',
+      'retryStatementEvidence': 'Reintentar los datos del extracto',
+      'statementManualFollowupFailed':
+          'La transacción se confirmó, pero falta actualizar los datos del extracto.',
+      'statementConfirmedSourceLocked':
+          'La fuente de pago está bloqueada porque hay una fila confirmada.',
+      'statementManualLinkFailed':
+          'No se pudo vincular el elemento del extracto.',
+      'statementManualSaveFailed':
+          'No se pudo guardar la transacción del extracto.',
+      'statementManualDispositionFailed':
+          'No se pudo actualizar el elemento del extracto.',
+      'statementLowConfidence':
+          'Revisa los datos extraídos antes de importar esta transacción.',
+      'statementConfirmExcluded': 'Elementos excluidos: {count}',
+      'statementConfirmImpact':
+          'Nuevos movimientos de tipo {direction}: {amount}',
+      'statementResumeReview': 'Reanudar revisión',
+      'statementConfirmEligible': 'Confirmar elementos elegibles',
+      'statementConfirmLinks':
+          'Transacciones existentes para vincular: {count}',
+      'statementConfirmImports': 'Transacciones nuevas para crear: {count}',
+      'statementConfirmOutstanding':
+          'Elementos pendientes de revisión: {count}',
+      'statementMatchingInProgress': 'Buscando coincidencias…',
+      'statementMatchNotFound': 'Sin coincidencia',
       'income': 'Ingresos',
       'transactionCount': 'Cantidad de transacciones',
       'expense': 'Gastos',

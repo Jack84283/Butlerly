@@ -339,10 +339,22 @@ abstract interface class StatementWorkflowRepository {
 }
 
 final class StatementRowTransaction {
-  const StatementRowTransaction({required this.row, required this.transaction});
+  const StatementRowTransaction({
+    required this.row,
+    required Transaction this.transaction,
+    this.evidenceLink,
+  });
+
+  const StatementRowTransaction.link({required this.row, this.evidenceLink})
+    : transaction = null;
+
+  const StatementRowTransaction.review({required this.row})
+    : transaction = null,
+      evidenceLink = null;
 
   final StatementRow row;
-  final Transaction transaction;
+  final Transaction? transaction;
+  final AttachmentLink? evidenceLink;
 }
 
 abstract interface class ExtractionLookupRepository {
