@@ -47,6 +47,74 @@ void main() {
   );
 
   test(
+    'established alias supplies canonical merchant matching evidence',
+    () async {
+      final merchant = Merchant(
+        id: MerchantId('merchant.costco'),
+        name: 'Costco',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.costco.whse'),
+            merchantId: MerchantId('merchant.costco'),
+            alias: 'COSTCO WHSE',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final existing = _transaction(
+        'costco-existing',
+        amount: '12',
+        paymentSourceId: 'source',
+        description: 'Costco purchase',
+        merchantId: merchant.id,
+      );
+      await transactions.save(existing);
+      final resolvedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([merchant]),
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final base = _row('costco-alias');
+      final statementRow = StatementRow(
+        id: base.id,
+        statementId: base.statementId,
+        position: base.position,
+        originalText: '2026-08-20 COSTCO WHSE #0147 USD 12.00',
+        transactionDate: base.transactionDate,
+        description: 'COSTCO WHSE #0147',
+        amount: base.amount,
+        currency: base.currency,
+        direction: base.direction,
+        kind: base.kind,
+        confidence: base.confidence,
+        status: base.status,
+        createdAt: base.createdAt,
+        updatedAt: base.updatedAt,
+      );
+
+      final result = await resolvedService.assessMatches([
+        statementRow,
+      ], 'source');
+
+      expect(
+        (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[base.id]
+            ?.status,
+        StatementMatchStatus.matched,
+      );
+      expect(
+        (await transactions.findById(existing.id))?.merchantId,
+        merchant.id,
+      );
+    },
+  );
+
+  test(
     'matching assessment distinguishes new and incomplete rows without writes',
     () async {
       final before = await transactions.listAll();
@@ -99,7 +167,7 @@ void main() {
         originalText: descriptor,
         transactionDate: row.transactionDate,
         postingDate: row.postingDate,
-        description: row.description,
+        description: descriptor,
         amount: row.amount,
         currency: row.currency,
         direction: row.direction,
@@ -1677,6 +1745,7 @@ Transaction _transaction(
   String? subcategoryId,
   String? paymentSourceId,
   String? description,
+  MerchantId? merchantId,
   String transactionDate = '2026-08-20',
   TransactionSourceType sourceType = TransactionSourceType.manual,
 }) => Transaction(
@@ -1688,6 +1757,7 @@ Transaction _transaction(
   ),
   direction: TransactionDirection.expense,
   sourceType: sourceType,
+  merchantId: merchantId,
   transactionDate: transactionDate,
   paymentSourceId: paymentSourceId == null
       ? null

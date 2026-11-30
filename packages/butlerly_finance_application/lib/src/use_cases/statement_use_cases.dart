@@ -424,8 +424,9 @@ final class StatementServices {
           : await _statementCandidateContext();
       final results = <String, StatementMatchAssessment>{};
       for (final row in openRows) {
+        final resolved = await _resolveMerchantForAssessment(row);
         results[row.id] = await _assessMatch(
-          row,
+          resolved,
           paymentSourceId,
           repeatedRows.contains(row.id),
           consolidatedKeys,
@@ -588,7 +589,8 @@ final class StatementServices {
                 const [])
             .any((issue) => issue.code == 'unresolvedDuplicate') &&
         candidate.assessment.reasons.contains('transaction date matches') &&
-        candidate.assessment.reasons.contains('merchant text matches') &&
+        (candidate.assessment.reasons.contains('merchant identity matches') ||
+            candidate.assessment.reasons.contains('merchant text matches')) &&
         duplicateCheck.value.candidates.every(
           (duplicate) => duplicate.transaction.id == candidate.transaction.id,
         )) {
@@ -625,6 +627,19 @@ final class StatementServices {
   bool _needsStatementConfidenceReview(StatementRow row) =>
       row.dispositionReason != 'userCorrected' &&
       intakePolicy.needsConfidenceReview(row.confidence);
+
+  /// Resolves persisted aliases and canonical merchant evidence before
+  /// reconciliation. Unknown evidence remains unresolved rather than being
+  /// silently persisted from an ambiguous similarity guess.
+  Future<StatementRow> _resolveMerchantForAssessment(StatementRow row) async {
+    if (row.merchantId != null || merchants == null) return row;
+    final merchant = resolveMerchantFromEvidence(
+      await merchants!.listAll(),
+      _merchantDescriptor(row),
+    );
+    if (merchant == null) return row;
+    return _copyWithMerchant(row, merchant.id.value);
+  }
 
   Future<Set<String>> _consolidatedStatementKeys() async => {
     for (final group in await duplicateGroups.list())
@@ -1477,10 +1492,12 @@ final class StatementServices {
     required bool rememberMapping,
   }) => _runExclusive(
     () => runApplication('correct statement row and merchant mapping', () async {
+      MerchantAlias? aliasToPersist;
       if (rememberMapping &&
           row.merchantId != null &&
           merchantAliases != null) {
-        final normalized = normalizeMerchantName(row.originalText);
+        final descriptor = _merchantDescriptor(row);
+        final normalized = normalizeMerchantName(descriptor);
         if (normalized.isNotEmpty) {
           final allMerchants = await merchants?.listAll() ?? const <Merchant>[];
           final existing = allMerchants
@@ -1502,23 +1519,25 @@ final class StatementServices {
           }
           if (existing == null) {
             final now = clock.now();
-            await merchantAliases!.save(
-              MerchantAlias(
-                id: MerchantAliasId(
-                  'statement-alias.${row.statementId}.${row.id}',
-                ),
-                merchantId: MerchantId(row.merchantId!),
-                alias: row.originalText,
-                createdAt: now,
-                updatedAt: now,
+            aliasToPersist = MerchantAlias(
+              id: MerchantAliasId(
+                'statement-alias.${row.statementId}.${row.id}',
               ),
+              merchantId: MerchantId(row.merchantId!),
+              alias: descriptor,
+              createdAt: now,
+              updatedAt: now,
             );
           }
         }
       }
       await _correct(row);
+      // A failed row correction must never leave behind a mapping that claims
+      // the correction succeeded. Conversely, a failed mapping write leaves
+      // the explicit row correction durable and safely retryable.
+      if (aliasToPersist != null) await merchantAliases!.save(aliasToPersist);
       if (!rememberMapping || row.merchantId == null) return;
-      final normalized = normalizeMerchantName(row.originalText);
+      final normalized = normalizeMerchantName(_merchantDescriptor(row));
       if (normalized.isEmpty) return;
       final rows = await statements.listRows(row.statementId);
       for (final candidate in rows) {
@@ -1526,7 +1545,8 @@ final class StatementServices {
             (candidate.status != StatementRowStatus.pending &&
                 candidate.status != StatementRowStatus.unresolved) ||
             candidate.merchantId != null ||
-            normalizeMerchantName(candidate.originalText) != normalized) {
+            normalizeMerchantName(_merchantDescriptor(candidate)) !=
+                normalized) {
           continue;
         }
         await _correct(
@@ -1708,7 +1728,8 @@ final class StatementServices {
       direction: _directionForRow(row),
       sourceType: TransactionSourceType.import,
       transactionDate: date,
-      rawCounterparty: row.description ?? row.originalText,
+      rawCounterparty: _merchantDescriptor(row),
+      merchantId: row.merchantId == null ? null : MerchantId(row.merchantId!),
       paymentSourceId: PaymentSourceId(source),
       provenance: [
         Provenance(
@@ -2121,6 +2142,10 @@ final class StatementServices {
     String paymentSourceId, {
     required bool allowCreateNew,
   }) async {
+    // Import Data and individual Save use the same persisted alias resolution
+    // as review assessment. This enriches only the transaction being created;
+    // it never mutates prior canonical transactions.
+    row = await _resolveMerchantForAssessment(row);
     if (row.amount == null ||
         row.currency == null ||
         row.transactionDate == null ||
@@ -2498,6 +2523,43 @@ final class StatementServices {
     createdAt: row.createdAt,
     updatedAt: updatedAt,
   );
+
+  static StatementRow _copyWithMerchant(StatementRow row, String merchantId) =>
+      StatementRow(
+        id: row.id,
+        statementId: row.statementId,
+        position: row.position,
+        originalText: row.originalText,
+        transactionDate: row.transactionDate,
+        postingDate: row.postingDate,
+        description: row.description,
+        amount: row.amount,
+        currency: row.currency,
+        direction: row.direction,
+        kind: row.kind,
+        confidence: row.confidence,
+        sourceContext: row.sourceContext,
+        status: row.status,
+        transactionId: row.transactionId,
+        merchantId: merchantId,
+        categoryId: row.categoryId,
+        subcategoryId: row.subcategoryId,
+        tagIds: row.tagIds,
+        paymentSourceId: row.paymentSourceId,
+        sourceReferenceId: row.sourceReferenceId,
+        reviewReason: row.reviewReason,
+        dispositionReason: row.dispositionReason,
+        statusBeforeSkip: row.statusBeforeSkip,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      );
+
+  /// `description` is the parser's merchant/descriptor column; originalText
+  /// deliberately remains the complete immutable evidence row.
+  static String _merchantDescriptor(StatementRow row) =>
+      row.description?.trim().isNotEmpty == true
+      ? row.description!.trim()
+      : row.originalText;
 
   static bool _isPaymentRow(StatementRow row) =>
       row.kind == StatementRowKind.payment ||
