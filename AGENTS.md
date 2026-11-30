@@ -42,6 +42,10 @@ Approved requirements are pinned by a reviewed commit SHA and GitHub issue refer
 
 Do not implement documents marked Draft, Proposed, Superseded, or Pending Decision. When repository documents conflict, follow the authority order above and report material conflicts.
 
+## UI development
+
+For any task that introduces or modifies user-facing UI, read and follow [UI_GUIDELINES.md](UI_GUIDELINES.md) before implementation and use the installed Impeccable skill as directed there. Complete the applicable visual quality checks before requesting PR review. For non-UI tasks, do not load UI-specific instructions or invoke Impeccable unnecessarily.
+
 ## Task completion contract
 
 For a `codex-ready` issue:
@@ -228,7 +232,7 @@ Follow the impact-based local testing policy above. Run applicable formatting, s
 
 ### Implementation documentation policy
 
-Keep only current approved guidance in `AGENTS.md`, `PRODUCT.md`, and `DESIGN.md`. Development tasks link the relevant approved commit and issue acceptance criteria. Working drafts may be maintained externally but are not implementation authority. When requirements change, revise the affected current guide and update the linked issue; Git history provides traceability. Do not recreate historical snapshot directories or retain obsolete milestone documentation.
+Keep only current approved guidance in `AGENTS.md`, `PRODUCT.md`, `DESIGN.md`, and the conditionally loaded `UI_GUIDELINES.md`. Development tasks link the relevant approved commit and issue acceptance criteria. Working drafts may be maintained externally but are not implementation authority. When requirements change, revise the affected current guide and update the linked issue; Git history provides traceability. Do not recreate historical snapshot directories or retain obsolete milestone documentation.
 
 ### Merchant Classification Contract
 
