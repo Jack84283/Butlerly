@@ -2719,7 +2719,11 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
           }
         } else {
           final source = _sourceId!;
-          final assessment = await widget.service.assessMatches([row], source);
+          final assessment = await widget.service.assessMatches(
+            [row],
+            source,
+            includeDeferred: true,
+          );
           if (!mounted || source != _sourceId) return;
           if (assessment
               is! ApplicationSuccess<Map<String, StatementMatchAssessment>>) {

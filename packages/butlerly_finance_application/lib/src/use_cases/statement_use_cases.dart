@@ -387,49 +387,53 @@ final class StatementServices {
       );
 
   Future<ApplicationResult<Map<String, StatementMatchAssessment>>>
-  assessMatches(List<StatementRow> rows, String paymentSourceId) =>
-      _runExclusive(
-        () => runApplication('assess statement matches', () async {
-          final openRows = rows
-              .where(
-                (row) =>
-                    row.status == StatementRowStatus.pending ||
-                    row.status == StatementRowStatus.unresolved,
-              )
-              .toList();
-          final repeatedRows = _sameBatchDuplicateRowIds(openRows);
-          final consolidatedKeys = openRows.isEmpty
-              ? const <String>{}
-              : await _consolidatedStatementKeys();
-          final results = <String, StatementMatchAssessment>{};
-          for (final row in openRows) {
-            results[row.id] = await _assessMatch(
-              row,
-              paymentSourceId,
-              repeatedRows.contains(row.id),
-              consolidatedKeys,
-            );
-          }
-          final assignments = <String, int>{};
-          for (final result in results.values) {
-            final id = result.transaction?.id;
-            if (id != null) {
-              assignments.update(id, (count) => count + 1, ifAbsent: () => 1);
-            }
-          }
-          final occupied = await _occupiedStatementTargets(
-            assignments.keys.toSet(),
-          );
-          results.updateAll((_, result) {
-            final id = result.transaction?.id;
-            if ((assignments[id] ?? 0) > 1 || occupied.contains(id)) {
-              return _needsMatchReview('statementDuplicateCandidate');
-            }
-            return result;
-          });
-          return Map.unmodifiable(results);
-        }),
+  assessMatches(
+    List<StatementRow> rows,
+    String paymentSourceId, {
+    bool includeDeferred = false,
+  }) => _runExclusive(
+    () => runApplication('assess statement matches', () async {
+      final openRows = rows
+          .where(
+            (row) =>
+                row.status == StatementRowStatus.pending ||
+                row.status == StatementRowStatus.unresolved ||
+                (includeDeferred && row.status == StatementRowStatus.deferred),
+          )
+          .toList();
+      final repeatedRows = _sameBatchDuplicateRowIds(openRows);
+      final consolidatedKeys = openRows.isEmpty
+          ? const <String>{}
+          : await _consolidatedStatementKeys();
+      final results = <String, StatementMatchAssessment>{};
+      for (final row in openRows) {
+        results[row.id] = await _assessMatch(
+          row,
+          paymentSourceId,
+          repeatedRows.contains(row.id),
+          consolidatedKeys,
+        );
+      }
+      final assignments = <String, int>{};
+      for (final result in results.values) {
+        final id = result.transaction?.id;
+        if (id != null) {
+          assignments.update(id, (count) => count + 1, ifAbsent: () => 1);
+        }
+      }
+      final occupied = await _occupiedStatementTargets(
+        assignments.keys.toSet(),
       );
+      results.updateAll((_, result) {
+        final id = result.transaction?.id;
+        if ((assignments[id] ?? 0) > 1 || occupied.contains(id)) {
+          return _needsMatchReview('statementDuplicateCandidate');
+        }
+        return result;
+      });
+      return Map.unmodifiable(results);
+    }),
+  );
 
   Future<Set<String>> _occupiedStatementTargets(
     Set<String> candidates, {

@@ -266,9 +266,11 @@ void main() {
     );
     await groups.save(group);
     final before = await transactions.listAll();
-    final automatic = await service.assessMatches([
-      _row('unreviewed-copy'),
-    ], 'source');
+    final automatic = await service.assessMatches(
+      [_row('unreviewed-copy', status: StatementRowStatus.deferred)],
+      'source',
+      includeDeferred: true,
+    );
     expect(
       (automatic as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
           .value['row-unreviewed-copy']
