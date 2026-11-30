@@ -472,14 +472,14 @@ final class SqliteStatementRepository
               'link eligible statement transaction once',
             );
           }
-          if (value.evidenceLink case final link?) {
-            await tx.insert('attachment_links', {
-              'id': link.id.value,
-              'transaction_id': link.transactionId.value,
-              'evidence_id': link.evidenceId.value,
-              'created_at': link.createdAt.toIso8601String(),
-            }, conflictAlgorithm: ConflictAlgorithm.ignore);
-          }
+        }
+        if (value.evidenceLink case final link?) {
+          await tx.insert('attachment_links', {
+            'id': link.id.value,
+            'transaction_id': link.transactionId.value,
+            'evidence_id': link.evidenceId.value,
+            'created_at': link.createdAt.toIso8601String(),
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
         final count = await tx.update(
           'statement_rows',

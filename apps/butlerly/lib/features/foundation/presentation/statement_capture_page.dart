@@ -1645,6 +1645,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       _matching = source != null;
       _matchFailed = false;
     });
+    unawaited(_refreshMissingStatementEvidence());
     if (source == null) return;
     final result = await widget.service.assessMatches(_rows, source);
     if (!mounted || request != _matchRequest) return;
@@ -1658,6 +1659,30 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         _matchFailed = true;
       }
     });
+  }
+
+  Set<String> _missingStatementEvidence = const {};
+  var _evidenceRequest = 0;
+
+  Future<void> _refreshMissingStatementEvidence() async {
+    final request = ++_evidenceRequest;
+    final result = await widget.service.missingStatementEvidence(
+      widget.statement,
+      _rows,
+    );
+    if (!mounted || request != _evidenceRequest) return;
+    if (result case ApplicationSuccess<Set<String>>(:final value)) {
+      setState(() => _missingStatementEvidence = value);
+    }
+  }
+
+  Future<void> _repairConfirmedEvidence(StatementRow row) async {
+    final result = await widget.service.repairConfirmedStatementRow(
+      row.statementId,
+      row.id,
+    );
+    _reportManualFailure(result, 'statementManualFollowupFailed');
+    if (mounted) await _refreshMissingStatementEvidence();
   }
 
   Future<void> _refreshAssignedSource(String id) async {
@@ -2652,6 +2677,23 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       if (strict case ApplicationSuccess<DuplicateTransactionCheckResult>(
         value: final duplicate,
       ) when duplicate.requiresConfirmation) {
+        final matches = await widget.service.likelyMatches(row, _sourceId!);
+        if (!mounted) return;
+        if (matches
+            is! ApplicationSuccess<List<ReconciliationMatchCandidate>>) {
+          _message(context.l10n.text('statementDuplicateCheckUnavailable'));
+          return;
+        }
+        final targets = {
+          for (final match in matches.value)
+            match.transaction.id: DuplicateTransactionCandidate(
+              transaction: match.transaction,
+              confidence: match.assessment.score,
+              matchingReasons: match.assessment.reasons,
+            ),
+          for (final candidate in duplicate.candidates)
+            candidate.transaction.id: candidate,
+        };
         final proposed = TransactionDto(
           id: '__statement-proposed__',
           amount: row.amount!,
@@ -2677,7 +2719,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               context: context,
               builder: (_) => ButlerlyDuplicateTransactionConfirmation(
                 proposed: proposed,
-                candidates: duplicate.candidates,
+                candidates: targets.values.toList(),
                 paymentSourceLabels: {
                   for (final source in _sources)
                     source.id.value: source.lastFour == null
@@ -3084,6 +3126,13 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                       ),
                       if (_matches[row.id]?.reviewReason case final reason?)
                         Text(context.l10n.text(reason)),
+                      if (_missingStatementEvidence.contains(row.id))
+                        TextButton(
+                          onPressed: () => _repairConfirmedEvidence(row),
+                          child: Text(
+                            context.l10n.text('retryStatementEvidence'),
+                          ),
+                        ),
                       if (_matches[row.id]?.transaction case final transaction?)
                         ListTile(
                           title: Text(

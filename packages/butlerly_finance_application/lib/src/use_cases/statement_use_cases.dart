@@ -785,16 +785,7 @@ final class StatementServices {
                   dispositionReason: 'linkExisting',
                   updatedAt: now,
                 ),
-                evidenceLink: evidence == null
-                    ? null
-                    : AttachmentLink(
-                        id: AttachmentLinkId(
-                          'statement-attachment-${statement.id}-${target.id}',
-                        ),
-                        transactionId: TransactionId(target.id),
-                        evidenceId: EvidenceId(statement.evidenceId),
-                        createdAt: now,
-                      ),
+                evidenceLink: _statementAttachment(statement, target.id),
               ),
             );
             duplicateMetadataRowIds.add(row.id);
@@ -979,6 +970,10 @@ final class StatementServices {
               updatedAt: now,
             ),
             transaction: transaction.value,
+            evidenceLink: _statementAttachment(
+              statement,
+              transaction.value.id.value,
+            ),
           ),
         );
         imported++;
@@ -1899,23 +1894,78 @@ final class StatementServices {
     }),
   );
 
+  AttachmentLink? _statementAttachment(
+    FinancialStatement statement,
+    String transactionId,
+  ) => evidence == null
+      ? null
+      : AttachmentLink(
+          id: AttachmentLinkId(
+            'statement-attachment-${statement.id}-$transactionId',
+          ),
+          transactionId: TransactionId(transactionId),
+          evidenceId: EvidenceId(statement.evidenceId),
+          createdAt: clock.now(),
+        );
+
   Future<void> _linkStatementEvidence(
     FinancialStatement statement,
     String transactionId,
   ) async {
-    final evidenceRepository = evidence;
-    if (evidenceRepository == null) return;
-    await evidenceRepository.link(
-      AttachmentLink(
-        id: AttachmentLinkId(
-          'statement-attachment-${statement.id}-$transactionId',
-        ),
-        transactionId: TransactionId(transactionId),
-        evidenceId: EvidenceId(statement.evidenceId),
-        createdAt: clock.now(),
-      ),
-    );
+    final attachment = _statementAttachment(statement, transactionId);
+    if (attachment != null) await evidence!.link(attachment);
   }
+
+  Future<ApplicationResult<Set<String>>> missingStatementEvidence(
+    FinancialStatement statement,
+    List<StatementRow> rows,
+  ) => _runExclusive(
+    () => runApplication('check confirmed statement evidence', () async {
+      final repository = evidence;
+      if (repository == null) return const <String>{};
+      final missing = <String>{};
+      for (final row in rows) {
+        final transactionId = row.transactionId;
+        if (transactionId == null ||
+            (row.status != StatementRowStatus.saved &&
+                row.status != StatementRowStatus.linked)) {
+          continue;
+        }
+        final attachments = await repository.listForTransaction(
+          TransactionId(transactionId),
+        );
+        if (!attachments.any((item) => item.id.value == statement.evidenceId)) {
+          missing.add(row.id);
+        }
+      }
+      return Set.unmodifiable(missing);
+    }),
+  );
+
+  Future<ApplicationResult<void>> repairConfirmedStatementRow(
+    String statementId,
+    String rowId,
+  ) => _runExclusive(
+    () => runApplication('repair confirmed statement evidence', () async {
+      final statement = await statements.findStatement(statementId);
+      final row = (await statements.listRows(
+        statementId,
+      )).where((value) => value.id == rowId).firstOrNull;
+      final transactionId = row?.transactionId;
+      if (statement == null ||
+          row == null ||
+          transactionId == null ||
+          (row.status != StatementRowStatus.saved &&
+              row.status != StatementRowStatus.linked)) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'repair evidence for a confirmed statement row',
+        );
+      }
+      await _linkStatementEvidence(statement, transactionId);
+      await _repairDuplicateReview(row);
+    }),
+  );
 
   Future<_PreparedStatementTransaction> _prepareTransaction(
     StatementRow row,

@@ -487,14 +487,19 @@ Purchases
         );
       });
       if (postCommit) {
-        final retry = find.text('Retry');
-        expect(retry, findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         await tester.runAsync(
           () => database.database.execute(
             'DROP TRIGGER reject_test_statement_attachment',
           ),
         );
+        await tester.tap(find.byType(ButlerlyCard).first);
+        final retry = find.text('Retry statement details');
+        await waitFor(retry);
         await tester.pumpAndSettle();
+        await tester.ensureVisible(retry);
         await tester.tap(retry);
         await tester.pump();
         for (var attempt = 0; attempt < 50; attempt++) {

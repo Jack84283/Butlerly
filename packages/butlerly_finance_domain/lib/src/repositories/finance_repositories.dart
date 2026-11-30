@@ -342,7 +342,8 @@ final class StatementRowTransaction {
   const StatementRowTransaction({
     required this.row,
     required Transaction this.transaction,
-  }) : evidenceLink = null;
+    this.evidenceLink,
+  });
 
   const StatementRowTransaction.link({required this.row, this.evidenceLink})
     : transaction = null;

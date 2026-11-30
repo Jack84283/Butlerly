@@ -534,6 +534,7 @@ class AppLocalizations {
       'pageUnavailableBody': 'This page could not be opened.',
       'all': 'All',
       'statementMatchFound': 'Matched',
+      'retryStatementEvidence': 'Retry statement details',
       'statementManualFollowupFailed':
           'The transaction was confirmed, but its statement details need to be updated.',
       'statementConfirmedSourceLocked':
@@ -1766,6 +1767,7 @@ class AppLocalizations {
       'pageUnavailableBody': '无法打开此页面。',
       'all': '全部',
       'statementMatchFound': '已匹配',
+      'retryStatementEvidence': '重试更新对账单明细',
       'statementManualFollowupFailed': '交易已确认，但仍需更新对账单明细。',
       'statementConfirmedSourceLocked': '已有对账单项目确认，无法更改付款来源。',
       'statementManualLinkFailed': '无法关联对账单项目。',
@@ -2953,6 +2955,7 @@ class AppLocalizations {
       'pageUnavailableBody': 'No se pudo abrir esta página.',
       'all': 'Todas',
       'statementMatchFound': 'Coincidente',
+      'retryStatementEvidence': 'Reintentar los datos del extracto',
       'statementManualFollowupFailed':
           'La transacción se confirmó, pero falta actualizar los datos del extracto.',
       'statementConfirmedSourceLocked':
