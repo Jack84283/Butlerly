@@ -94,6 +94,7 @@ void main() {
         kind: base.kind,
         confidence: base.confidence,
         status: base.status,
+        merchantId: 'merchant.inferred',
         createdAt: base.createdAt,
         updatedAt: base.updatedAt,
       );
@@ -182,7 +183,7 @@ void main() {
       );
       await statements.saveRows([
         withDescriptor(selected, 'COSTCO WHSE #0147'),
-        withDescriptor(repeated, 'COSTCO WHSE #0147'),
+        withDescriptor(repeated, 'COSTCO WHSE #0147', merchantId: 'merchant.inferred'),
         withDescriptor(deferred, 'COSTCO WHSE #0147'),
         unrelated,
       ]);
@@ -269,7 +270,7 @@ void main() {
 
       aliases.failSaves = false;
       final retried = await mappedService.correctAndRememberMerchant(
-        corrected,
+        statements.rows.single,
         rememberMapping: true,
       );
 
@@ -277,6 +278,7 @@ void main() {
       expect(aliases.values, hasLength(1));
       expect(aliases.values.single.alias, 'COSTCO WHSE #0147');
       expect(statements.rows.single.dispositionReason, 'userCorrected');
+      expect(statements.rows.single.sourceContext, isNot(contains('merchantMappingPending')));
     },
   );
 
