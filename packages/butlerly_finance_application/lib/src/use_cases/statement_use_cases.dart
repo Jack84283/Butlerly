@@ -78,6 +78,7 @@ typedef StatementMatchAssessment = ({
 typedef _StatementCandidateContext = ({
   CanonicalTransactionSelection selection,
   List<Transaction> suppressedReceipts,
+  Map<String, Transaction> linkedPayments,
 });
 
 final class _PreparedStatementTransaction {
@@ -562,10 +563,10 @@ final class StatementServices {
         row.reviewReason != 'statementDuplicateCheckUnavailable') {
       return _needsMatchReview(row.reviewReason ?? 'statementInvalidRow');
     }
-    final matches = _rankStatementCandidates(
+    final matches = _rankCanonicalStatementCandidates(
       row,
       paymentSourceId,
-      candidateContext.selection.transactions,
+      candidateContext,
     );
     final duplicateCheck = await duplicates(
       row,
@@ -1517,13 +1518,55 @@ final class StatementServices {
           _canonicalDirection(row) == null) {
         return const [];
       }
-      return _rankStatementCandidates(
+      return _rankCanonicalStatementCandidates(
         row,
         paymentSourceId,
-        (await _statementCandidateContext()).selection.transactions,
+        await _statementCandidateContext(),
       );
     }),
   );
+
+  List<ReconciliationMatchCandidate> _rankCanonicalStatementCandidates(
+    StatementRow row,
+    String paymentSourceId,
+    _StatementCandidateContext context,
+  ) {
+    final matches = {
+      for (final match in _rankStatementCandidates(
+        row,
+        paymentSourceId,
+        context.selection.transactions,
+      ))
+        match.transaction.id: match,
+    };
+    if (context.linkedPayments.isEmpty)
+      return List.unmodifiable(matches.values);
+    for (final receipt in _rankStatementCandidates(
+      row,
+      paymentSourceId,
+      context.suppressedReceipts,
+    )) {
+      final payment = context.linkedPayments[receipt.transaction.id];
+      if (payment == null ||
+          !_isCompatibleStatementTarget(row, paymentSourceId, payment) ||
+          payment.paymentSourceId?.value !=
+              (row.paymentSourceId ?? paymentSourceId)) {
+        continue;
+      }
+      matches.putIfAbsent(
+        payment.id.value,
+        () => ReconciliationMatchCandidate(
+          transaction: TransactionDto.fromDomain(payment),
+          assessment: ReconciliationAssessment(
+            score: receipt.assessment.score,
+            reasons: const [],
+            conflicts: const ['transaction date differs'],
+          ),
+        ),
+      );
+    }
+    return List.unmodifiable(matches.values);
+  }
 
   List<ReconciliationMatchCandidate> _rankStatementCandidates(
     StatementRow row,
@@ -1632,20 +1675,33 @@ final class StatementServices {
   Future<_StatementCandidateContext> _statementCandidateContext() async {
     final source = await transactions.listAll();
     final links = await reconciliationLinks?.listAll() ?? const [];
+    final receiptCandidates = await reconciliationCandidates?.listAll();
     final selection = selectCanonicalTransactions(
       source: source,
       links: links,
-      reconciliationCandidates: await reconciliationCandidates?.listAll(),
+      reconciliationCandidates: receiptCandidates,
       duplicateGroups: await duplicateGroups.list(),
     );
     final canonicalIds = selection.transactions
         .map((value) => value.id)
         .toSet();
-    final linkedReceiptIds = links
+    final linkedReceiptIds = selection.validReconciliationLinks
         .map((value) => value.receiptTransactionId)
         .toSet();
+    final canonical = {
+      for (final value in selection.transactions) value.id: value,
+    };
+    final linkedPayments = <String, Transaction>{};
+    for (final link in selection.validReconciliationLinks) {
+      final payment = canonical[link.paymentTransactionId];
+      if (payment != null &&
+          !canonicalIds.contains(link.receiptTransactionId)) {
+        linkedPayments[link.receiptTransactionId.value] = payment;
+      }
+    }
     return (
       selection: selection,
+      linkedPayments: linkedPayments,
       suppressedReceipts: source
           .where(
             (value) =>

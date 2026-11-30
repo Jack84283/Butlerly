@@ -534,6 +534,8 @@ class AppLocalizations {
       'pageUnavailableBody': 'This page could not be opened.',
       'all': 'All',
       'statementMatchFound': 'Matched',
+      'statementManualFollowupFailed':
+          'The transaction was confirmed, but its statement details need to be updated.',
       'statementConfirmedSourceLocked':
           'The payment source is locked because a statement row is confirmed.',
       'statementManualLinkFailed': 'Could not link the statement item.',
@@ -1764,6 +1766,7 @@ class AppLocalizations {
       'pageUnavailableBody': '无法打开此页面。',
       'all': '全部',
       'statementMatchFound': '已匹配',
+      'statementManualFollowupFailed': '交易已确认，但仍需更新对账单明细。',
       'statementConfirmedSourceLocked': '已有对账单项目确认，无法更改付款来源。',
       'statementManualLinkFailed': '无法关联对账单项目。',
       'statementManualSaveFailed': '无法保存对账单交易。',
@@ -2950,6 +2953,8 @@ class AppLocalizations {
       'pageUnavailableBody': 'No se pudo abrir esta página.',
       'all': 'Todas',
       'statementMatchFound': 'Coincidente',
+      'statementManualFollowupFailed':
+          'La transacción se confirmó, pero falta actualizar los datos del extracto.',
       'statementConfirmedSourceLocked':
           'La fuente de pago está bloqueada porque hay una fila confirmada.',
       'statementManualLinkFailed':

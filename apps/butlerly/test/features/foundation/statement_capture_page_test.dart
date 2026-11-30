@@ -360,73 +360,76 @@ Purchases
     );
   }
 
-  for (final link in [true, false]) {
-    testWidgets(
-      'manual statement ${link ? 'link' : 'creation'} failure is visible',
-      (tester) async {
-        const viewport = Size(700, 1100);
-        tester.view.physicalSize = viewport;
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        await tester.runAsync(() async {
-          final sourceId = PaymentSourceId('sample-card');
-          await finance.savePaymentSource(
-            PaymentSource(
-              id: sourceId,
-              name: 'Example card',
-              type: PaymentSourceType.card,
-              lastFour: '1234',
-              issuer: 'Citi',
-              currency: 'USD',
+  for (final mode in ['link', 'creation', 'follow-up']) {
+    final link = mode == 'link';
+    final postCommit = mode == 'follow-up';
+    testWidgets('manual statement $mode failure is visible', (tester) async {
+      const viewport = Size(700, 1100);
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(() async {
+        final sourceId = PaymentSourceId('sample-card');
+        await finance.savePaymentSource(
+          PaymentSource(
+            id: sourceId,
+            name: 'Example card',
+            type: PaymentSourceType.card,
+            lastFour: '1234',
+            issuer: 'Citi',
+            currency: 'USD',
+          ),
+        );
+        if (link) {
+          final now = DateTime.utc(2026, 11, 4);
+          await SqliteTransactionRepository(database.persistenceDatabase).save(
+            Transaction(
+              id: TransactionId('existing-purchase'),
+              timing: const UnknownTransactionTime(
+                UnknownTransactionTimeReason.unknown,
+              ),
+              money: Money(
+                amount: DecimalValue.parse('14.82'),
+                currency: CurrencyCode('USD'),
+              ),
+              direction: TransactionDirection.expense,
+              sourceType: TransactionSourceType.manual,
+              transactionDate: '2026-11-04',
+              description: 'EXAMPLE MARKET',
+              paymentSourceId: sourceId,
+              provenance: [
+                Provenance(
+                  id: ProvenanceId('existing-provenance'),
+                  sourceType: ProvenanceSourceType.userEntry,
+                  capturedAt: now,
+                ),
+              ],
+              createdAt: now,
+              updatedAt: now,
             ),
           );
-          if (link) {
-            final now = DateTime.utc(2026, 11, 4);
-            await SqliteTransactionRepository(
-              database.persistenceDatabase,
-            ).save(
-              Transaction(
-                id: TransactionId('existing-purchase'),
-                timing: const UnknownTransactionTime(
-                  UnknownTransactionTimeReason.unknown,
-                ),
-                money: Money(
-                  amount: DecimalValue.parse('14.82'),
-                  currency: CurrencyCode('USD'),
-                ),
-                direction: TransactionDirection.expense,
-                sourceType: TransactionSourceType.manual,
-                transactionDate: '2026-11-04',
-                description: 'EXAMPLE MARKET',
-                paymentSourceId: sourceId,
-                provenance: [
-                  Provenance(
-                    id: ProvenanceId('existing-provenance'),
-                    sourceType: ProvenanceSourceType.userEntry,
-                    capturedAt: now,
-                  ),
-                ],
-                createdAt: now,
-                updatedAt: now,
-              ),
-            );
-            await database.database.execute("""
+          await database.database.execute("""
             CREATE TRIGGER reject_test_statement_link BEFORE UPDATE ON statement_rows
             WHEN NEW.status = 'linked'
             BEGIN SELECT RAISE(ABORT, 'forced link failure'); END
           """);
-          } else {
-            await database.database.execute("""
+        } else if (postCommit) {
+          await database.database.execute("""
+              CREATE TRIGGER reject_test_statement_attachment BEFORE INSERT ON attachment_links
+              BEGIN SELECT RAISE(ABORT, 'forced attachment failure'); END
+            """);
+        } else {
+          await database.database.execute("""
             CREATE TRIGGER reject_test_statement_save BEFORE INSERT ON transactions
             BEGIN SELECT RAISE(ABORT, 'forced save failure'); END
           """);
-          }
-        });
-        messenger.setMockMethodCallHandler(
-          channel,
-          (_) async => {
-            'text': """
+        }
+      });
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'text': """
 Costco Anywhere Visa Card by Citi
 Account number ending in: 1234
 Billing period: 10/19/2026 - 11/18/2026
@@ -438,51 +441,78 @@ Sale Date Post Date Description Amount
 Purchases
 11/04 11/05 EXAMPLE MARKET 14.82
 """,
-          },
-        );
-        Future<void> waitFor(Finder finder) async {
-          for (
-            var attempt = 0;
-            attempt < 100 && finder.evaluate().isEmpty;
-            attempt++
-          ) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 15)),
-            );
-            await tester.pump(const Duration(milliseconds: 30));
-          }
-          expect(finder, findsOneWidget);
-        }
-
-        await capture(tester, viewport: viewport);
-        await tester.tap(find.byType(ButlerlyCard).first);
-        final save = find.widgetWithText(ButlerlyCompactActionButton, 'Save');
-        await waitFor(save);
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(save);
-        await tester.tap(save);
-        if (link) {
-          final useExisting = find.text('Use existing');
-          await waitFor(useExisting);
-          await tester.pumpAndSettle();
-          await tester.tap(useExisting);
-        }
-        final error = find.text(
-          link
-              ? 'Could not link the statement item.'
-              : 'Could not save the statement transaction.',
-        );
-        await waitFor(error);
-        await tester.runAsync(() async {
-          final row = (await database.database.query('statement_rows')).single;
-          expect(row['transaction_id'], isNull);
-          expect(
-            await database.database.query('transactions'),
-            hasLength(link ? 1 : 0),
+        },
+      );
+      Future<void> waitFor(Finder finder) async {
+        for (
+          var attempt = 0;
+          attempt < 100 && finder.evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
           );
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        expect(finder, findsOneWidget);
+      }
+
+      await capture(tester, viewport: viewport);
+      await tester.tap(find.byType(ButlerlyCard).first);
+      final save = find.widgetWithText(ButlerlyCompactActionButton, 'Save');
+      await waitFor(save);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      if (link) {
+        final useExisting = find.text('Use existing');
+        await waitFor(useExisting);
+        await tester.pumpAndSettle();
+        await tester.tap(useExisting);
+      }
+      final error = find.text(
+        link
+            ? 'Could not link the statement item.'
+            : postCommit
+            ? 'The transaction was confirmed, but its statement details need to be updated.'
+            : 'Could not save the statement transaction.',
+      );
+      await waitFor(error);
+      await tester.runAsync(() async {
+        final row = (await database.database.query('statement_rows')).single;
+        expect(row['transaction_id'], postCommit ? isNotNull : isNull);
+        expect(
+          await database.database.query('transactions'),
+          hasLength(link || postCommit ? 1 : 0),
+        );
+      });
+      if (postCommit) {
+        final retry = find.text('Retry');
+        expect(retry, findsOneWidget);
+        await tester.runAsync(
+          () => database.database.execute(
+            'DROP TRIGGER reject_test_statement_attachment',
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(retry);
+        await tester.pump();
+        for (var attempt = 0; attempt < 50; attempt++) {
+          final repaired = await tester.runAsync(
+            () => database.database.query('attachment_links'),
+          );
+          if (repaired!.isNotEmpty) break;
+          await tester.pump(const Duration(milliseconds: 25));
+        }
+        await tester.runAsync(() async {
+          expect(
+            await database.database.query('attachment_links'),
+            hasLength(1),
+          );
+          expect(await database.database.query('transactions'), hasLength(1));
         });
-      },
-    );
+      }
+    });
   }
 
   test('statement file picker uses supported platform filters', () {

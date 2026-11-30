@@ -348,12 +348,18 @@ void main() {
             ?.status,
         StatementMatchStatus.needsReview,
       );
+      final targets =
+          (await service.likelyMatches(row, 'source')
+                  as ApplicationSuccess<List<ReconciliationMatchCandidate>>)
+              .value;
+      expect(targets.single.transaction.id, 'payment');
+      await service.create(_statement(), [row]);
+      final before = await transactions.listAll();
       expect(
-        (await service.likelyMatches(row, 'source')
-                as ApplicationSuccess<List<ReconciliationMatchCandidate>>)
-            .value,
-        isEmpty,
+        await service.link(row, 'payment'),
+        isA<ApplicationSuccess<void>>(),
       );
+      expect(await transactions.listAll(), orderedEquals(before));
       expect(
         await service.link(row, 'receipt'),
         isA<ApplicationFailure<void>>(),

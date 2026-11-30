@@ -1696,6 +1696,40 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     }
   }
 
+  Future<void> _writeManualRow<T>(
+    StatementRow row,
+    Future<ApplicationResult<T>> Function(StatementRow) operation,
+    String errorKey, {
+    String? linkTarget,
+  }) async {
+    final result = await operation(row);
+    if (!mounted || result is! ApplicationFailure<T>) return;
+    final refreshed = await widget.service.rows(row.statementId);
+    if (!mounted) return;
+    final current = refreshed is ApplicationSuccess<List<StatementRow>>
+        ? refreshed.value.where((value) => value.id == row.id).firstOrNull
+        : null;
+    final committed =
+        current != null &&
+        (linkTarget == null
+            ? current.status == StatementRowStatus.saved
+            : current.status == StatementRowStatus.linked &&
+                  current.transactionId == linkTarget);
+    if (committed) {
+      _message(
+        context.l10n.text('statementManualFollowupFailed'),
+        retryAction: () => _writeManualRow(
+          current,
+          operation,
+          errorKey,
+          linkTarget: linkTarget,
+        ),
+      );
+    } else {
+      _message(context.l10n.text(errorKey));
+    }
+  }
+
   Future<void> _createSource() async {
     final l10n = context.l10n;
     final name = TextEditingController(text: widget.statement.institution);
@@ -2656,14 +2690,20 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         if (!mounted || decision == null) return;
         if (decision.decision == ButlerlyDuplicateDecision.useExisting &&
             decision.selectedTransactionId != null) {
-          _reportManualFailure(
-            await widget.service.link(row, decision.selectedTransactionId!),
+          await _writeManualRow(
+            row,
+            (current) =>
+                widget.service.link(current, decision.selectedTransactionId!),
             'statementManualLinkFailed',
+            linkTarget: decision.selectedTransactionId,
           );
         } else if (decision.decision ==
             ButlerlyDuplicateDecision.continueAnyway) {
-          _reportManualFailure(
-            await widget.service.save(row, _sourceId!, allowCreateNew: true),
+          final source = _sourceId!;
+          await _writeManualRow(
+            row,
+            (current) =>
+                widget.service.save(current, source, allowCreateNew: true),
             'statementManualSaveFailed',
           );
         }
@@ -2746,13 +2786,18 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                 ),
               );
           if (decision is LinkStatementReconciliation) {
-            _reportManualFailure(
-              await widget.service.link(row, decision.transactionId),
+            await _writeManualRow(
+              row,
+              (current) => widget.service.link(current, decision.transactionId),
               'statementManualLinkFailed',
+              linkTarget: decision.transactionId,
             );
           } else if (decision is CreateStatementSeparately) {
-            _reportManualFailure(
-              await widget.service.save(row, _sourceId!, allowCreateNew: true),
+            final source = _sourceId!;
+            await _writeManualRow(
+              row,
+              (current) =>
+                  widget.service.save(current, source, allowCreateNew: true),
               'statementManualSaveFailed',
             );
           }
@@ -2783,13 +2828,15 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             );
             if (confirmed != true || !mounted || source != _sourceId) return;
           }
-          final saved = await widget.service.save(
+          await _writeManualRow(
             row,
-            source,
-            allowCreateNew: needsSeparateConfirmation,
+            (current) => widget.service.save(
+              current,
+              source,
+              allowCreateNew: needsSeparateConfirmation,
+            ),
+            'statementManualSaveFailed',
           );
-          if (!mounted) return;
-          _reportManualFailure(saved, 'statementManualSaveFailed');
         }
       }
     } else {
