@@ -167,6 +167,15 @@ void main() {
   testWidgets('a valid currency cannot submit a malformed statement year', (
     tester,
   ) async {
+    await tester.runAsync(
+      () => finance.saveUserPreference(
+        UserPreference(
+          locale: 'en',
+          baseCurrency: CurrencyCode('CAD'),
+          timeZoneId: 'UTC',
+        ),
+      ),
+    );
     const text =
         'Citi Credit Card Statement\n2026 totals year-to-date\n'
         'Sale Date Post Date Description Amount\nPurchases\n11/04 11/05 MARKET 14.82';
@@ -175,14 +184,21 @@ void main() {
       tester,
       confirmContext: () async {
         await tester.pump(const Duration(milliseconds: 350));
+        final currency = find.widgetWithText(TextField, 'Currency');
+        expect(tester.widget<TextField>(currency).controller?.text, 'CAD');
+        final year = find.widgetWithText(
+          TextFormField,
+          'Year for transaction dates',
+        );
+        expect(
+          tester.getTopLeft(currency).dy - tester.getBottomLeft(year).dy,
+          12,
+        );
         await tester.enterText(
           find.widgetWithText(TextFormField, 'Year for transaction dates'),
           '99',
         );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Currency'),
-          'USD',
-        );
+        await tester.enterText(currency, 'JPY');
         await tester.pump();
         final confirm = find.widgetWithText(FilledButton, 'Confirm');
         expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
@@ -203,6 +219,8 @@ void main() {
           await finance.statementServices!.rows(list.value.single.id)
               as ApplicationSuccess<List<StatementRow>>;
       expect(rows.value.single.transactionDate?.year, 2026);
+      expect(rows.value.single.currency, 'JPY');
+      expect(rows.value.single.originalText, isNot(contains('JPY')));
     });
   });
 
@@ -273,7 +291,11 @@ Purchases
           channel,
           (_) async => {'text': text},
         );
-        await capture(tester, viewport: viewport);
+        await capture(
+          tester,
+          viewport: viewport,
+          theme: viewport.width >= 1200 ? AppTheme.navy : AppTheme.light,
+        );
         // This test exercises the high-confidence classification card.
         // The mocked text-only OCR path does not supply confidence scores.
         await tester.runAsync(
@@ -323,12 +345,19 @@ Purchases
           );
           await tester.pump(const Duration(milliseconds: 50));
         }
-        expect(find.text('Matched: 0'), findsOneWidget);
-        expect(find.text('Not Matched: 1'), findsOneWidget);
-        expect(find.text('Needs review: 1'), findsOneWidget);
+        expect(find.widgetWithText(ChoiceChip, 'Matched (0)'), findsOneWidget);
+        expect(unmatchedFilter, findsOneWidget);
+        expect(
+          find.widgetWithText(ChoiceChip, 'Needs review (1)'),
+          findsOneWidget,
+        );
+        expect(find.text('Matched: 0'), findsNothing);
+        expect(find.text('Not Matched: 1'), findsNothing);
+        expect(find.text('Needs review: 1'), findsNothing);
         await tester.ensureVisible(unmatchedFilter);
         await tester.tap(unmatchedFilter);
         await tester.pumpAndSettle();
+        expect(tester.widget<ChoiceChip>(unmatchedFilter).selected, isTrue);
         expect(find.text('AUTOPAY'), findsNothing);
         await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
         await tester.pumpAndSettle();
@@ -977,6 +1006,15 @@ Purchases
   testWidgets(
     'statement review and correction remain operable at narrow 2x text scale',
     (tester) async {
+      await tester.runAsync(
+        () => finance.saveUserPreference(
+          UserPreference(
+            locale: 'zh',
+            baseCurrency: CurrencyCode('CAD'),
+            timeZoneId: 'UTC',
+          ),
+        ),
+      );
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -1031,6 +1069,12 @@ Purchases
       await tester.tap(editButton);
       await tester.pumpAndSettle();
       expect(find.text('更正提取的行'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is TextField && widget.controller?.text == 'USD',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('保存更正'), findsOneWidget);
       expect(find.text('取消'), findsOneWidget);
       expect(find.byType(Scrollable), findsWidgets);

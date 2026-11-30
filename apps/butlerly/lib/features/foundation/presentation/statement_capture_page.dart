@@ -123,6 +123,18 @@ class StatementCapturePage extends StatefulWidget {
   State<StatementCapturePage> createState() => _StatementCapturePageState();
 }
 
+Future<String?> _statementCurrencyInputValue(String? existing) async {
+  final code = existing?.trim().toUpperCase();
+  if (code != null && RegExp(r'^[A-Z]{3}$').hasMatch(code)) return code;
+  if (!services.isRegistered<FinanceServices>()) return null;
+  final result = await services<FinanceServices>().loadUserPreference();
+  return switch (result) {
+    ApplicationSuccess<UserPreference?>(:final value) =>
+      value?.baseCurrency.value,
+    ApplicationFailure<UserPreference?>() => null,
+  };
+}
+
 String _statementStatusLabel(BuildContext context, String? statusKey) {
   if (statusKey == null || statusKey.trim().isEmpty) return '';
   return switch (statusKey) {
@@ -763,7 +775,11 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
     if (!needsYear && !needsCurrency) return null;
     var year = needsYear ? facts.statementYear : null;
     var invalidYear = false;
-    String? currency;
+    final initialCurrency = needsCurrency
+        ? await _statementCurrencyInputValue(facts.defaultCurrency)
+        : null;
+    if (!mounted) return null;
+    var currency = initialCurrency;
     var invalidCurrency = false;
     return showButlerlyBottomSheet<({int? year, String? currency})>(
       context: context,
@@ -789,8 +805,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
                     invalidYear = input.isNotEmpty && year == null;
                   }),
                 ),
+              if (needsCurrency) const SizedBox(height: ButlerlySpacing.small),
               if (needsCurrency)
-                TextField(
+                TextFormField(
+                  initialValue: initialCurrency,
                   textCapitalization: TextCapitalization.characters,
                   decoration: InputDecoration(
                     labelText: context.l10n.text('currency'),
@@ -2429,6 +2447,8 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   }
 
   Future<void> _edit(StatementRow row) async {
+    final initialCurrency = await _statementCurrencyInputValue(row.currency);
+    if (!mounted) return;
     final date = TextEditingController(
       text: row.transactionDate?.toIso8601String().substring(0, 10),
     );
@@ -2437,7 +2457,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     );
     final description = TextEditingController(text: row.description);
     final amount = TextEditingController(text: row.amount);
-    final currency = TextEditingController(text: row.currency);
+    final currency = TextEditingController(text: initialCurrency);
     var direction = row.direction;
     var subcategoryId = row.subcategoryId;
     var categoryId = row.categoryId;
@@ -2991,19 +3011,6 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             TextButton(
               onPressed: _refreshMatches,
               child: Text(context.l10n.text('statementAssessmentFailed')),
-            ),
-          if (_matches.isNotEmpty)
-            Wrap(
-              spacing: ButlerlySpacing.compact,
-              runSpacing: ButlerlySpacing.compact,
-              children: [
-                for (final status in StatementMatchStatus.values)
-                  ButlerlyCard(
-                    child: Text(
-                      '${_matchLabel(context, status)}: ${_matches.values.where((row) => row.status == status).length}',
-                    ),
-                  ),
-              ],
             ),
           if (_matches.isNotEmpty)
             Wrap(
