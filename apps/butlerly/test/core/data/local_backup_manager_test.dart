@@ -15,96 +15,101 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   for (final mode in [LocalRestoreMode.merge, LocalRestoreMode.replace]) {
-    test('encrypted restore preserves statement merchant evidence: ${mode.name}', () async {
-      final source = await _Fixture.create();
-      addTearDown(source.dispose);
-      final destination = await _Fixture.create();
-      addTearDown(destination.dispose);
-      const timestamp = '2026-08-20T12:00:00.000Z';
-      final db = source.database.database;
-      await db.insert('merchants', {
-        'id': 'merchant.user.statement-test',
-        'name': 'Statement test shop',
-        'normalized_name': 'statement test shop',
-        'created_at': timestamp,
-        'updated_at': timestamp,
-      });
-      await db.insert('merchant_aliases', {
-        'id': 'alias.user.statement-test',
-        'merchant_id': 'merchant.user.statement-test',
-        'alias': 'STATEMENT SHOP',
-        'normalized_alias': 'statement shop',
-        'created_at': timestamp,
-        'updated_at': timestamp,
-      });
-      await db.insert('provenances', {
-        'id': 'statement-test-p',
-        'source_type': 'import',
-        'captured_at': timestamp,
-      });
-      await db.insert('evidence_items', {
-        'id': 'statement-test-e',
-        'type': 'document',
-        'original_name': 'statement.pdf',
-        'media_type': 'application/pdf',
-        'provenance_id': 'statement-test-p',
-        'created_at': timestamp,
-      });
-      await db.insert('financial_statements', {
-        'id': 'statement-test-s',
-        'evidence_id': 'statement-test-e',
-        'status': 'ready',
-        'created_at': timestamp,
-        'updated_at': timestamp,
-      });
-      for (var position = 0; position < 2; position++) {
-        await db.insert('statement_rows', {
-          'id': 'statement-test-r-$position',
-          'statement_id': 'statement-test-s',
-          'position': position,
-          'original_text': '08/20 STATEMENT SHOP 12.00',
-          'description': 'Edited description',
-          'merchant_descriptor': position == 0 ? 'STATEMENT SHOP' : null,
-          'merchant_id': 'merchant.user.statement-test',
-          'row_kind': 'transaction',
-          'status': 'pending',
-          'disposition_reason': 'userCorrected',
+    test(
+      'encrypted restore preserves statement merchant evidence: ${mode.name}',
+      () async {
+        final source = await _Fixture.create();
+        addTearDown(source.dispose);
+        final destination = await _Fixture.create();
+        addTearDown(destination.dispose);
+        const timestamp = '2026-08-20T12:00:00.000Z';
+        final db = source.database.database;
+        await db.insert('merchants', {
+          'id': 'merchant.user.statement-test',
+          'name': 'Statement test shop',
+          'normalized_name': 'statement test shop',
           'created_at': timestamp,
           'updated_at': timestamp,
         });
-      }
-      final archive = File(path.join(source.root.path, 'merchant.butlerlybackup'));
-      const password = 'Statement-test-password-458!';
-      await source.backups.createPortableBackup(archive, password: password);
-      await destination.backups.restore(
-        archive,
-        mode: mode,
-        password: password,
-      );
-      final restored = destination.database.database;
-      final rows = await restored.query(
-        'statement_rows',
-        where: 'statement_id = ?',
-        whereArgs: ['statement-test-s'],
-        orderBy: 'position',
-      );
-      expect(rows, hasLength(2));
-      expect(rows.first['merchant_descriptor'], 'STATEMENT SHOP');
-      expect(rows.last['merchant_descriptor'], isNull);
-      for (final row in rows) {
-        expect(row['description'], 'Edited description');
-        expect(row['original_text'], '08/20 STATEMENT SHOP 12.00');
-        expect(row['merchant_id'], 'merchant.user.statement-test');
-        expect(row['disposition_reason'], 'userCorrected');
-      }
-      final aliases = await restored.query(
-        'merchant_aliases',
-        where: 'id = ?',
-        whereArgs: ['alias.user.statement-test'],
-      );
-      expect(aliases.single['merchant_id'], 'merchant.user.statement-test');
-      expect(aliases.single['normalized_alias'], 'statement shop');
-    });
+        await db.insert('merchant_aliases', {
+          'id': 'alias.user.statement-test',
+          'merchant_id': 'merchant.user.statement-test',
+          'alias': 'STATEMENT SHOP',
+          'normalized_alias': 'statement shop',
+          'created_at': timestamp,
+          'updated_at': timestamp,
+        });
+        await db.insert('provenances', {
+          'id': 'statement-test-p',
+          'source_type': 'import',
+          'captured_at': timestamp,
+        });
+        await db.insert('evidence_items', {
+          'id': 'statement-test-e',
+          'type': 'document',
+          'original_name': 'statement.pdf',
+          'media_type': 'application/pdf',
+          'provenance_id': 'statement-test-p',
+          'created_at': timestamp,
+        });
+        await db.insert('financial_statements', {
+          'id': 'statement-test-s',
+          'evidence_id': 'statement-test-e',
+          'status': 'ready',
+          'created_at': timestamp,
+          'updated_at': timestamp,
+        });
+        for (var position = 0; position < 2; position++) {
+          await db.insert('statement_rows', {
+            'id': 'statement-test-r-$position',
+            'statement_id': 'statement-test-s',
+            'position': position,
+            'original_text': '08/20 STATEMENT SHOP 12.00',
+            'description': 'Edited description',
+            'merchant_descriptor': position == 0 ? 'STATEMENT SHOP' : null,
+            'merchant_id': 'merchant.user.statement-test',
+            'row_kind': 'transaction',
+            'status': 'pending',
+            'disposition_reason': 'userCorrected',
+            'created_at': timestamp,
+            'updated_at': timestamp,
+          });
+        }
+        final archive = File(
+          path.join(source.root.path, 'merchant.butlerlybackup'),
+        );
+        const password = 'Statement-test-password-458!';
+        await source.backups.createPortableBackup(archive, password: password);
+        await destination.backups.restore(
+          archive,
+          mode: mode,
+          password: password,
+        );
+        final restored = destination.database.database;
+        final rows = await restored.query(
+          'statement_rows',
+          where: 'statement_id = ?',
+          whereArgs: ['statement-test-s'],
+          orderBy: 'position',
+        );
+        expect(rows, hasLength(2));
+        expect(rows.first['merchant_descriptor'], 'STATEMENT SHOP');
+        expect(rows.last['merchant_descriptor'], isNull);
+        for (final row in rows) {
+          expect(row['description'], 'Edited description');
+          expect(row['original_text'], '08/20 STATEMENT SHOP 12.00');
+          expect(row['merchant_id'], 'merchant.user.statement-test');
+          expect(row['disposition_reason'], 'userCorrected');
+        }
+        final aliases = await restored.query(
+          'merchant_aliases',
+          where: 'id = ?',
+          whereArgs: ['alias.user.statement-test'],
+        );
+        expect(aliases.single['merchant_id'], 'merchant.user.statement-test');
+        expect(aliases.single['normalized_alias'], 'statement shop');
+      },
+    );
   }
 
   test('backup and replace restore preserve saved budgets', () async {
