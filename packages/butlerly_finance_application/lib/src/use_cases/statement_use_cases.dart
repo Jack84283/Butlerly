@@ -1925,10 +1925,12 @@ final class StatementServices {
 
   static String? _pendingRowSuffix(StatementRow row) {
     final disposition = row.dispositionReason;
-    if (disposition?.endsWith(_pendingKeepBoth) ?? false)
+    if (disposition?.endsWith(_pendingKeepBoth) ?? false) {
       return _pendingKeepBoth;
-    if (disposition?.endsWith(_pendingFollowup) ?? false)
+    }
+    if (disposition?.endsWith(_pendingFollowup) ?? false) {
       return _pendingFollowup;
+    }
     return null;
   }
 
