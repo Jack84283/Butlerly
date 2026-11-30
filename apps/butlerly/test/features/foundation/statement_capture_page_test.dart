@@ -516,6 +516,17 @@ Purchases
           );
           expect(await database.database.query('transactions'), hasLength(1));
         });
+        for (
+          var attempt = 0;
+          attempt < 50 && retry.evaluate().isNotEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 25));
+        }
+        expect(retry, findsNothing);
       }
     });
   }

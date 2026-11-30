@@ -1682,7 +1682,13 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       row.id,
     );
     _reportManualFailure(result, 'statementManualFollowupFailed');
-    if (mounted) await _refreshMissingStatementEvidence();
+    if (!mounted) return;
+    final refreshed = await widget.service.rows(row.statementId);
+    if (!mounted) return;
+    if (refreshed case ApplicationSuccess<List<StatementRow>>(:final value)) {
+      setState(() => _rows = value);
+    }
+    await _refreshMissingStatementEvidence();
   }
 
   Future<void> _refreshAssignedSource(String id) async {
@@ -1743,12 +1749,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     if (committed) {
       _message(
         context.l10n.text('statementManualFollowupFailed'),
-        retryAction: () => _writeManualRow(
-          current,
-          operation,
-          errorKey,
-          linkTarget: linkTarget,
-        ),
+        retryAction: () => _repairConfirmedEvidence(current),
       );
     } else {
       _message(context.l10n.text(errorKey));
@@ -2864,8 +2865,16 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             _message(context.l10n.text('statementAssessmentFailed'));
             return;
           }
+          final unfiltered = await widget.service.likelyMatches(row, source);
+          if (!mounted || source != _sourceId) return;
+          if (unfiltered
+              is! ApplicationSuccess<List<ReconciliationMatchCandidate>>) {
+            _message(context.l10n.text('statementDuplicateCheckUnavailable'));
+            return;
+          }
           final needsSeparateConfirmation =
               hasDuplicateEvidence ||
+              unfiltered.value.isNotEmpty ||
               assessment.value[row.id]?.reviewReason ==
                   'statementDuplicateCandidate';
           if (needsSeparateConfirmation) {
