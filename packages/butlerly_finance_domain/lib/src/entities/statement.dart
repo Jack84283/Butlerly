@@ -97,7 +97,7 @@ final class StatementRow {
     this.transactionDate,
     this.postingDate,
     this.description,
-    String? merchantDescriptor,
+    this.merchantDescriptor,
     this.amount,
     this.currency,
     this.direction,
@@ -114,7 +114,7 @@ final class StatementRow {
     this.reviewReason,
     this.dispositionReason,
     this.statusBeforeSkip,
-  }) : merchantDescriptor = merchantDescriptor ?? description {
+  }) {
     if (id.trim().isEmpty ||
         statementId.trim().isEmpty ||
         originalText.trim().isEmpty) {

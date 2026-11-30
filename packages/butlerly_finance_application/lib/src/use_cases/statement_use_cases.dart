@@ -1547,6 +1547,17 @@ final class StatementServices {
         }
       }
       await _correct(row);
+      if (!rememberMapping) {
+        await statements.updateRow(
+          _copy(
+            row,
+            status: row.status,
+            sourceContext: _withoutMerchantMappingPending(row.sourceContext),
+            updatedAt: clock.now(),
+          ),
+        );
+        return;
+      }
       // A failed row correction must never leave behind a mapping that claims
       // the correction succeeded. Conversely, a failed mapping write leaves
       // the explicit row correction durable and safely retryable. Mark the
@@ -1568,7 +1579,15 @@ final class StatementServices {
           rethrow;
         }
       }
-      if (!rememberMapping || row.merchantId == null) return;
+      await statements.updateRow(
+        _copy(
+          row,
+          status: row.status,
+          sourceContext: _withoutMerchantMappingPending(row.sourceContext),
+          updatedAt: clock.now(),
+        ),
+      );
+      if (row.merchantId == null) return;
       final normalized = normalizeMerchantName(_merchantDescriptor(row));
       if (normalized.isEmpty) return;
       final rows = await statements.listRows(row.statementId);
@@ -2598,6 +2617,13 @@ final class StatementServices {
       row.merchantDescriptor?.trim().isNotEmpty == true
       ? row.merchantDescriptor!.trim()
       : '';
+
+  static String? _withoutMerchantMappingPending(String? sourceContext) {
+    final value = sourceContext
+        ?.replaceAll('; merchantMappingPending', '')
+        .trim();
+    return value?.isEmpty == true ? null : value;
+  }
 
   static bool _isPaymentRow(StatementRow row) =>
       row.kind == StatementRowKind.payment ||
