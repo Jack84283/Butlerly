@@ -2718,7 +2718,32 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             await widget.service.save(row, _sourceId!, allowCreateNew: true);
           }
         } else {
-          final saved = await widget.service.save(row, _sourceId!);
+          final source = _sourceId!;
+          final assessment = await widget.service.assessMatches([row], source);
+          if (!mounted || source != _sourceId) return;
+          if (assessment
+              is! ApplicationSuccess<Map<String, StatementMatchAssessment>>) {
+            _message(context.l10n.text('statementAssessmentFailed'));
+            return;
+          }
+          final needsSeparateConfirmation =
+              assessment.value[row.id]?.reviewReason ==
+              'statementDuplicateCandidate';
+          if (needsSeparateConfirmation) {
+            final confirmed = await showButlerlyConfirmationSheet(
+              context: context,
+              title: context.l10n.text('statementReconciliationTitle'),
+              message: context.l10n.text('statementDuplicateCandidate'),
+              cancelLabel: context.l10n.text('cancel'),
+              confirmLabel: context.l10n.text('createSeparately'),
+            );
+            if (confirmed != true || !mounted || source != _sourceId) return;
+          }
+          final saved = await widget.service.save(
+            row,
+            source,
+            allowCreateNew: needsSeparateConfirmation,
+          );
           if (!mounted) return;
           if (saved is ApplicationFailure<TransactionDto>) {
             _message(context.l10n.text('statementAssessmentFailed'));
