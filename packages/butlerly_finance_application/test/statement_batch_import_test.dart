@@ -137,6 +137,7 @@ void main() {
         for (final descriptor in [
           '7-ELEVEN 14315',
           'STAR BUCKS',
+          'STARBUKS',
           'COSTCO GAS #0147',
           'COSTCO WHSE #0147',
           'UNKNOWN STORE 1234',
@@ -152,11 +153,26 @@ void main() {
             updatedAt: now,
           ),
       ];
+      rows.add(
+        StatementRow(
+          id: 'explicit-clear',
+          statementId: 'statement',
+          position: 1,
+          originalText: '7-ELEVEN 14315',
+          merchantDescriptor: '7-ELEVEN 14315',
+          sourceContext: 'Local extraction; merchantExplicitlyCleared',
+          dispositionReason: 'userCorrected',
+          status: StatementRowStatus.pending,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
       final before = await transactions.listAll();
       final result = await service.recognizeMerchants(rows);
       expect((result as ApplicationSuccess<Map<String, String>>).value, {
         '7-ELEVEN 14315': 'seven',
         'STAR BUCKS': 'starbucks',
+        'STARBUKS': 'starbucks',
         'COSTCO GAS #0147': 'costco-gas',
         'COSTCO WHSE #0147': 'costco',
       });

@@ -103,7 +103,11 @@ final class ProposeTransactionClassification {
 
 /// Resolves a merchant only through Butlerly's deterministic canonical,
 /// alias, and normalization-pattern matching rules.
-Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
+Merchant? resolveMerchantFromEvidence(
+  Iterable<Merchant> values,
+  String? text, {
+  Merchant? Function()? fallback,
+}) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return null;
   final matches = <_MerchantMatch>[];
@@ -167,7 +171,7 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
       matches.add(evidence.first);
     }
   }
-  if (matches.isEmpty) return null;
+  if (matches.isEmpty) return fallback?.call();
   matches.sort(_MerchantMatch.compare);
   if (matches.length > 1 &&
       matches[0].evidenceLength == matches[1].evidenceLength &&

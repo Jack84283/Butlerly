@@ -688,9 +688,13 @@ final class StatementServices {
     final merchant =
         established.firstOrNull ??
         (row.merchantId == null
-            ? resolveMerchantFromEvidence(values, text) ??
-                  _compactMerchantMatch(values, normalized) ??
-                  _spellingMerchantMatch(values, normalized)
+            ? resolveMerchantFromEvidence(
+                values,
+                text,
+                fallback: () =>
+                    _compactMerchantMatch(values, normalized) ??
+                    _spellingMerchantMatch(values, normalized),
+              )
             : null);
     if (merchant == null) return row;
     return _copyWithMerchant(row, merchant.id.value);
