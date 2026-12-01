@@ -636,17 +636,40 @@ final class StatementServices {
   /// Resolves persisted aliases and canonical merchant evidence before
   /// reconciliation. Unknown evidence remains unresolved rather than being
   /// silently persisted from an ambiguous similarity guess.
-  Future<StatementRow> _resolveMerchantForAssessment(StatementRow row) async {
+  /// Resolve display-time merchant suggestions without writing transactions
+  /// or learning aliases from unconfirmed evidence.
+  Future<ApplicationResult<List<StatementRow>>> recognizeMerchants(
+    List<StatementRow> rows,
+  ) => _runExclusive(
+    () => runApplication('recognize statement merchants', () async {
+      final catalog = await merchants?.listAll();
+      final resolved = <StatementRow>[];
+      for (final row in rows) {
+        resolved.add(
+          row.status == StatementRowStatus.pending ||
+                  row.status == StatementRowStatus.unresolved
+              ? await _resolveMerchantForAssessment(row, catalog: catalog)
+              : row,
+        );
+      }
+      return List.unmodifiable(resolved);
+    }),
+  );
+
+  Future<StatementRow> _resolveMerchantForAssessment(
+    StatementRow row, {
+    List<Merchant>? catalog,
+  }) async {
     if (merchants == null ||
         (row.merchantId != null && row.dispositionReason == 'userCorrected')) {
       return row;
     }
     final descriptor = _merchantDescriptor(row);
     if (descriptor.isEmpty) return row;
-    final catalog = await merchants!.listAll();
+    final values = catalog ?? await merchants!.listAll();
     final normalized = normalizeMerchantName(descriptor);
     if (normalized.isEmpty) return row;
-    final established = catalog
+    final established = values
         .where(
           (merchant) =>
               merchant.status == MerchantStatus.active &&
@@ -662,7 +685,7 @@ final class StatementServices {
     final merchant =
         established.firstOrNull ??
         (row.merchantId == null
-            ? resolveMerchantFromEvidence(catalog, descriptor)
+            ? resolveMerchantFromEvidence(values, descriptor)
             : null);
     if (merchant == null) return row;
     return _copyWithMerchant(row, merchant.id.value);
