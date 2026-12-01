@@ -585,15 +585,17 @@ final class StatementServices {
     final candidate = matches.length == 1 ? matches.single : null;
     if (candidate != null &&
         !_needsStatementConfidenceReview(row) &&
-        candidate.assessment.conflicts.isEmpty &&
+        candidate.assessment.conflicts.every(
+          (conflict) => conflict == 'merchant text differs',
+        ) &&
         !(candidateContext.selection.issuesByTransaction[TransactionId(
                   candidate.transaction.id,
                 )] ??
                 const [])
             .any((issue) => issue.code == 'unresolvedDuplicate') &&
         candidate.assessment.reasons.contains('transaction date matches') &&
-        (candidate.assessment.reasons.contains('merchant identity matches') ||
-            candidate.assessment.reasons.contains('merchant text matches')) &&
+        candidate.assessment.reasons.contains('amount and currency match') &&
+        candidate.assessment.reasons.contains('payment source matches') &&
         duplicateCheck.value.candidates.every(
           (duplicate) => duplicate.transaction.id == candidate.transaction.id,
         )) {
