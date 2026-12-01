@@ -900,7 +900,10 @@ void main() {
           createdAt: now,
         ),
       );
-      expect(await statements.canDeleteStatement('protected-statement'), isTrue);
+      expect(
+        await statements.canDeleteStatement('protected-statement'),
+        isTrue,
+      );
       await statements.removeStatement('protected-statement');
       expect(await statements.findStatement('protected-statement'), isNull);
       expect(

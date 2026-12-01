@@ -1669,7 +1669,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     unawaited(_refreshMissingStatementEvidence());
     final recognition = await widget.service.recognizeMerchants(_rows);
     if (!mounted || request != _matchRequest) return;
-    if (recognition case ApplicationSuccess<Map<String, String>>(:final value)) {
+    if (recognition case ApplicationSuccess<Map<String, String>>(
+      :final value,
+    )) {
       setState(() => _recognizedMerchantIds = value);
     }
     if (source == null) return;
