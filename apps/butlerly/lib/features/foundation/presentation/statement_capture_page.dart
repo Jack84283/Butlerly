@@ -1665,6 +1665,11 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       _matchFailed = false;
     });
     unawaited(_refreshMissingStatementEvidence());
+    final recognition = await widget.service.recognizeMerchants(_rows);
+    if (!mounted || request != _matchRequest) return;
+    if (recognition case ApplicationSuccess<List<StatementRow>>(:final value)) {
+      setState(() => _rows = value);
+    }
     if (source == null) return;
     final result = await widget.service.assessMatches(_rows, source);
     if (!mounted || request != _matchRequest) return;
