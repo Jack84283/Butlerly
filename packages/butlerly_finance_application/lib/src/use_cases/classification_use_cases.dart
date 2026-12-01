@@ -169,6 +169,11 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
   }
   if (matches.isEmpty) return null;
   matches.sort(_MerchantMatch.compare);
+  if (matches.length > 1 &&
+      matches[0].evidenceLength == matches[1].evidenceLength &&
+      matches[0].kind == matches[1].kind) {
+    return null;
+  }
   return matches.first.merchant;
 }
 
@@ -197,7 +202,7 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
 
 /// A match is ranked by the evidence that matched the source text, not by the
 /// merchant's canonical name. Longer evidence is more specific; the kind rank
-/// only resolves equal-length matches, and the merchant ID makes ties stable.
+/// only resolves equal-length matches. Equal evidence remains ambiguous.
 enum _MerchantMatchKind {
   exactCanonical(5),
   exactAlias(4),

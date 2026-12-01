@@ -2663,6 +2663,16 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         RegExp(r'^[A-Za-z]{3}$').hasMatch(currency.text.trim())
         ? currency.text.trim().toUpperCase()
         : null;
+    var correctionContext = row.sourceContext ?? 'Local extraction';
+    if (merchantSelected) {
+      correctionContext = correctionContext.replaceAll(
+        '; merchantExplicitlyCleared',
+        '',
+      );
+      if (merchantId == null) {
+        correctionContext += '; merchantExplicitlyCleared';
+      }
+    }
     final corrected = StatementRow(
       id: row.id,
       statementId: row.statementId,
@@ -2685,8 +2695,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         _ => row.kind,
       },
       confidence: row.confidence,
-      sourceContext:
-          '${row.sourceContext ?? 'Local extraction'}; user corrected',
+      sourceContext: '$correctionContext; user corrected',
       status:
           correctedDate != null &&
               normalizedAmount != null &&

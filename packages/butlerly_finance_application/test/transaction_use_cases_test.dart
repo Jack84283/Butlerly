@@ -416,7 +416,7 @@ void main() {
     expect(await resolve('Market alias terminal'), 'merchant.alias');
     expect(await resolve('Premium service charge'), 'merchant.pattern');
     expect(await resolve('foo premium'), 'merchant.specific');
-    expect(await resolve('same evidence'), 'merchant.tie-a');
+    expect(await resolve('same evidence'), isNull);
   });
 
   test(

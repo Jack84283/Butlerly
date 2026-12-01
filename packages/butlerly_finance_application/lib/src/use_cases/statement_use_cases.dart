@@ -660,6 +660,7 @@ final class StatementServices {
     List<Merchant>? catalog,
   }) async {
     if (merchants == null ||
+        _merchantExplicitlyCleared(row) ||
         (row.merchantId != null && row.dispositionReason == 'userCorrected')) {
       return row;
     }
@@ -688,7 +689,8 @@ final class StatementServices {
         established.firstOrNull ??
         (row.merchantId == null
             ? resolveMerchantFromEvidence(values, text) ??
-                  _compactMerchantMatch(values, normalized)
+                  _compactMerchantMatch(values, normalized) ??
+                  _spellingMerchantMatch(values, normalized)
             : null);
     if (merchant == null) return row;
     return _copyWithMerchant(row, merchant.id.value);
@@ -711,6 +713,58 @@ final class StatementServices {
           );
     }).toList();
     return matches.length == 1 ? matches.single : null;
+  }
+
+  // Only one edit in a long token, with every other token unchanged.
+  static Merchant? _spellingMerchantMatch(
+    List<Merchant> values,
+    String normalized,
+  ) {
+    final tokens = normalized.split(' ');
+    final matches = values.where((merchant) {
+      if (merchant.status != MerchantStatus.active) return false;
+      final names = [
+        merchant.normalizedName,
+        ...merchant.aliases
+            .where((alias) => alias.status == MerchantMatchingStatus.active)
+            .map((alias) => alias.normalizedAlias),
+      ];
+      return names.any((name) {
+        final other = name.split(' ');
+        if (tokens.length != other.length) return false;
+        var differences = 0;
+        for (var i = 0; i < tokens.length; i++) {
+          if (tokens[i] == other[i]) continue;
+          if (++differences > 1 ||
+              tokens[i].length < 6 ||
+              other[i].length < 6 ||
+              !_oneMerchantEdit(tokens[i], other[i])) {
+            return false;
+          }
+        }
+        return differences == 1;
+      });
+    }).toList();
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  static bool _oneMerchantEdit(String a, String b) {
+    if ((a.length - b.length).abs() > 1) return false;
+    if (a.length > b.length) return _oneMerchantEdit(b, a);
+    var i = 0;
+    var j = 0;
+    var edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] == b[j]) {
+        i++;
+        j++;
+      } else {
+        if (++edits > 1) return false;
+        if (a.length == b.length) i++;
+        j++;
+      }
+    }
+    return edits + b.length - j == 1;
   }
 
   Future<Set<String>> _consolidatedStatementKeys() async => {
@@ -2329,7 +2383,7 @@ final class StatementServices {
     }
     final now = clock.now();
     final transactionId = _transactionIdForRow(row);
-    final proposalResult = classifier == null
+    final proposalResult = classifier == null || _merchantExplicitlyCleared(row)
         ? null
         : await classifier!.call(
             merchantId: row.merchantId == null
@@ -2707,6 +2761,10 @@ final class StatementServices {
       row.merchantDescriptor?.trim().isNotEmpty == true
       ? row.merchantDescriptor!.trim()
       : '';
+
+  static bool _merchantExplicitlyCleared(StatementRow row) =>
+      row.merchantId == null &&
+      row.sourceContext?.contains('; merchantExplicitlyCleared') == true;
 
   static bool _hasPendingMerchantMapping(StatementRow row) =>
       row.sourceContext?.contains('; merchantMappingPending') == true;
