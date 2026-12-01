@@ -91,6 +91,7 @@ void main() {
   Future<File> archivedSchema({
     required int version,
     required String label,
+    Future<void> Function(Database)? seedSnapshot,
   }) async {
     final oldDb = File(path.join(root.path, '$label.sqlite'));
     final quoted = oldDb.path.replaceAll("'", "''");
@@ -105,6 +106,13 @@ void main() {
         // Deployment schema 18 introduces budgets.
         await connection.execute('DROP TABLE budgets');
       }
+      if (version <= 21) {
+        await connection.execute(
+          'ALTER TABLE statement_rows ADD COLUMN transaction_id TEXT '
+          'REFERENCES transactions(id)',
+        );
+      }
+      await seedSnapshot?.call(connection);
       await connection.execute('PRAGMA user_version = $version');
     } finally {
       await connection.close();
@@ -1433,6 +1441,91 @@ void main() {
       'financial_profiles',
     });
   });
+
+  for (final sourceVersion in [21, 22]) {
+    for (final merge in [false, true]) {
+      final mode = merge ? 'Merge' : 'Replace';
+      test('$mode restores v$sourceVersion statement processing', () async {
+        const time = '2026-11-05T00:00:00Z';
+        final archive = await archivedSchema(
+          version: sourceVersion,
+          label: 'statement-$sourceVersion-$mode',
+          seedSnapshot: (connection) async {
+            await connection.insert('transactions', {
+              'id': 'historical-purchase',
+              'occurred_at': time,
+              'transaction_date': '2026-11-05',
+              'amount_coefficient': '1275',
+              'amount_scale': 2,
+              'currency': 'USD',
+              'direction': 'expense',
+              'source_type': 'import',
+              'status': 'active',
+              'created_at': time,
+              'updated_at': time,
+            });
+            await connection.insert('provenances', {
+              'id': 'statement-source',
+              'source_type': 'import',
+              'captured_at': time,
+            });
+            await connection.insert('evidence_items', {
+              'id': 'statement-evidence',
+              'type': 'document',
+              'original_name': 'statement.pdf',
+              'media_type': 'application/pdf',
+              'provenance_id': 'statement-source',
+              'created_at': time,
+            });
+            await connection.insert('financial_statements', {
+              'id': 'statement-workspace',
+              'evidence_id': 'statement-evidence',
+              'status': 'completed',
+              'created_at': time,
+              'updated_at': time,
+            });
+            await connection.insert('statement_rows', {
+              'id': 'processed-purchase',
+              'statement_id': 'statement-workspace',
+              'position': 0,
+              'original_text': 'EXAMPLE STORE 12.75',
+              'merchant_descriptor': 'EXAMPLE STORE',
+              'row_kind': 'purchase',
+              'status': 'linked',
+              if (sourceVersion == 21) 'transaction_id': 'historical-purchase',
+              'created_at': time,
+              'updated_at': time,
+            });
+          },
+        );
+        const password = 'correct horse battery staple';
+        for (var attempt = 0; attempt < 2; attempt++) {
+          if (merge) {
+            await RawMergeService(
+              database,
+              backups,
+              restores,
+            ).restoreMerge(archive, password: password);
+          } else {
+            await restores.restoreReplace(archive, password: password);
+          }
+          final row = (await database.database.query('statement_rows')).single;
+          expect(row['status'], 'linked');
+          expect(row['merchant_descriptor'], 'EXAMPLE STORE');
+          expect(row.containsKey('transaction_id'), isFalse);
+          final transaction = (await database.database.query(
+            'transactions',
+          )).single;
+          expect(transaction['id'], 'historical-purchase');
+          expect(transaction['amount_coefficient'], '1275');
+          expect(
+            await database.database.rawQuery('PRAGMA foreign_key_check'),
+            isEmpty,
+          );
+        }
+      });
+    }
+  }
 
   test('newer unsupported schema rejects without mutating live data', () async {
     await setProbe('never-change-live');

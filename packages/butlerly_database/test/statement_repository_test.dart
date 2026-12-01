@@ -347,10 +347,7 @@ void main() {
       expect(consolidated.selectedTransactionId, existing.id);
       expect(
         consolidated.transactionIds,
-        unorderedEquals([
-          existing.id,
-          secondTransaction.id,
-        ]),
+        unorderedEquals([existing.id, secondTransaction.id]),
       );
       expect(
         await groups.findActiveTransactionIdsForKey(key),
