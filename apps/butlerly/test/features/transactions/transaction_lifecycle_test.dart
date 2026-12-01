@@ -38,6 +38,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -1958,6 +1959,9 @@ void main() {
   testWidgets('Transactions rows use the Home dashboard row style', (
     tester,
   ) async {
+    final now = DateTime.now().toUtc();
+    final firstDate = DateTime.utc(now.year, now.month - 1, 11);
+    final secondDate = DateTime.utc(now.year, now.month - 1, 10);
     final finance = services<FinanceServices>();
     await finance.saveMerchant(
       Merchant(id: MerchantId('merchant-row'), name: 'Corner Market'),
@@ -1974,7 +1978,7 @@ void main() {
       CreateTransactionCommand(
         id: 'organized-row',
         provenanceId: 'manual-organized-row',
-        timing: KnownTransactionTime(DateTime.utc(2026, 8, 11)),
+        timing: KnownTransactionTime(firstDate),
         money: Money(
           amount: DecimalValue.parse('31.00'),
           currency: CurrencyCode('USD'),
@@ -1990,7 +1994,7 @@ void main() {
       CreateTransactionCommand(
         id: 'organized-row-previous-day',
         provenanceId: 'manual-organized-row-previous-day',
-        timing: KnownTransactionTime(DateTime.utc(2026, 8, 10)),
+        timing: KnownTransactionTime(secondDate),
         money: Money(
           amount: DecimalValue.parse('12.00'),
           currency: CurrencyCode('USD'),
@@ -2009,10 +2013,18 @@ void main() {
     expect(find.text('Weekly'), findsNothing);
     expect(find.text('2 transactions'), findsNWidgets(2));
     expect(find.text('\$43.00'), findsNWidgets(2));
-    expect(find.text('Aug 11, 2026'), findsOneWidget);
-    expect(find.text('Aug 10, 2026'), findsOneWidget);
+    expect(
+      find.text(DateFormat('MMM d, yyyy', 'en').format(firstDate)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(DateFormat('MMM d, yyyy', 'en').format(secondDate)),
+      findsOneWidget,
+    );
     final monthCard = find.byKey(
-      const ValueKey('transaction-month-card-2026-08'),
+      ValueKey(
+        'transaction-month-card-${DateFormat('yyyy-MM').format(firstDate)}',
+      ),
     );
     expect(monthCard, findsOneWidget);
     expect(
@@ -2101,11 +2113,16 @@ void main() {
   testWidgets(
     'Transactions reuses Search controls and filters while preserving content',
     (tester) async {
+      final now = DateTime.now().toUtc();
+      final incomeDate = DateTime.utc(now.year, now.month - 1, 9);
+      final expenseDate = DateTime.utc(now.year, now.month - 1, 8);
+      final oldDate = DateTime.utc(now.year, now.month - 5, 8);
+      final oldMonth = DateFormat('MMMM yyyy', 'en').format(oldDate);
       await services<FinanceServices>().createTransaction(
         CreateTransactionCommand(
           id: 'tab-income',
           provenanceId: 'manual-tab-income',
-          timing: KnownTransactionTime(DateTime.utc(2026, 8, 9)),
+          timing: KnownTransactionTime(incomeDate),
           money: Money(
             amount: DecimalValue.parse('100.00'),
             currency: CurrencyCode('USD'),
@@ -2118,7 +2135,7 @@ void main() {
         CreateTransactionCommand(
           id: 'tab-expense',
           provenanceId: 'manual-tab-expense',
-          timing: KnownTransactionTime(DateTime.utc(2026, 8, 8)),
+          timing: KnownTransactionTime(expenseDate),
           money: Money(
             amount: DecimalValue.parse('25.00'),
             currency: CurrencyCode('USD'),
@@ -2131,7 +2148,7 @@ void main() {
         CreateTransactionCommand(
           id: 'old-expense',
           provenanceId: 'manual-old-expense',
-          timing: KnownTransactionTime(DateTime.utc(2026, 4, 8)),
+          timing: KnownTransactionTime(oldDate),
           money: Money(
             amount: DecimalValue.parse('15.00'),
             currency: CurrencyCode('USD'),
@@ -2174,8 +2191,8 @@ void main() {
       await tester.tap(find.text('Clear filters'));
       await tester.pumpAndSettle();
 
-      expect(find.text('April 2026'), findsOneWidget);
-      await tester.tap(find.text('April 2026'));
+      expect(find.text(oldMonth), findsOneWidget);
+      await tester.tap(find.text(oldMonth));
       await tester.pumpAndSettle();
       expect(find.text('Older expense'), findsOneWidget);
     },
