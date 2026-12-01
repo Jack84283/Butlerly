@@ -144,7 +144,9 @@ void main() {
     final result = await resolvedService.recognizeMerchants([row]);
     expect(
       (result as ApplicationSuccess<List<StatementRow>>)
-          .value.single.merchantId,
+          .value
+          .single
+          .merchantId,
       merchant.id.value,
     );
     expect(await transactions.listAll(), isEmpty);
@@ -163,7 +165,8 @@ void main() {
     final result = await service.assessMatches([row], 'source');
     expect(
       (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
-          .value[row.id]?.status,
+          .value[row.id]
+          ?.status,
       StatementMatchStatus.matched,
     );
     expect(await transactions.listAll(), hasLength(1));
