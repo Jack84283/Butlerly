@@ -255,6 +255,12 @@ CREATE TABLE reconciliation_links(
       }
       await database.execute('PRAGMA foreign_keys = ON');
 
+      // Model the v9 statement-row relationship consumed by v10 rather than
+      // applying that historical migration to the current v22 baseline.
+      await database.execute(
+        'ALTER TABLE statement_rows ADD COLUMN transaction_id TEXT REFERENCES transactions(id)',
+      );
+
       await database.execute('DROP TABLE payment_settlements');
       await database.execute('''
 CREATE TABLE payment_settlements(

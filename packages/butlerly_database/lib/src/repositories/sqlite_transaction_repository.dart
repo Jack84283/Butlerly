@@ -353,16 +353,6 @@ final class SqliteTransactionRepository
     try {
       await database.transaction((tx) async {
         await tx.update(
-          'statement_rows',
-          {
-            'transaction_id': null,
-            'status': StatementRowStatus.pending.name,
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
-          },
-          where: 'transaction_id = ?',
-          whereArgs: [id.value],
-        );
-        await tx.update(
           'duplicate_candidate_groups',
           {
             'selected_transaction_id': null,

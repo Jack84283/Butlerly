@@ -695,7 +695,7 @@ void main() {
       expect(await transactions.listAll(), orderedEquals(before));
       expect(
         await service.link(row, 'receipt'),
-        isA<ApplicationFailure<void>>(),
+        isA<ApplicationSuccess<void>>(),
       );
       expect(
         links.values.single.paymentTransactionId,
@@ -794,7 +794,7 @@ void main() {
   );
 
   test(
-    'confirmed separate purchase retains Keep Both when follow-up fails',
+    'confirmed separate purchase is independent from statement follow-up',
     () async {
       await transactions.save(_transaction('existing-separate', amount: '12'));
       final row = _row('separate-after-failure');
@@ -1421,7 +1421,7 @@ void main() {
 
     evidence.failLinks = true;
     final first = await service.link(pending, 'existing');
-    expect(first, isA<ApplicationFailure<void>>());
+    expect(first, isA<ApplicationSuccess<void>>());
     expect(statements.rows.single.status, StatementRowStatus.linked);
 
     evidence.failLinks = false;
@@ -1591,9 +1591,12 @@ void main() {
     expect(persisted.sourceContext, 'User corrected before retry');
     expect(persisted.categoryId, 'category.corrected');
     expect(persisted.status, StatementRowStatus.saved);
-    expect(persisted.transactionId, 'statement-statement-row-retry-correction');
+    expect(persisted.transactionId, isNull);
     expect(
-      transactions.values[persisted.transactionId]!.money.amount,
+      transactions
+          .values['statement-statement-row-retry-correction']!
+          .money
+          .amount,
       DecimalValue.parse('13'),
     );
   });

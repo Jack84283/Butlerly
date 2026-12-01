@@ -347,11 +347,18 @@ void main() {
       expect(consolidated.selectedTransactionId, existing.id);
       expect(
         consolidated.transactionIds,
-        unorderedEquals([existing.id, secondTransaction.id]),
+        unorderedEquals([
+          existing.id,
+          secondTransaction.id,
+        ]),
       );
       expect(
         await groups.findActiveTransactionIdsForKey(key),
-        unorderedEquals([existing.id, secondTransaction.id]),
+        unorderedEquals([
+          existing.id,
+          firstTransaction.id,
+          secondTransaction.id,
+        ]),
       );
       await groups.remove(consolidated.id);
       expect(
@@ -366,7 +373,7 @@ void main() {
         (await statements.listRows(
           'batch-statement',
         )).firstWhere((row) => row.id == third.id).transactionId,
-        existing.id.value,
+        isNull,
       );
     },
   );
@@ -474,7 +481,7 @@ void main() {
       expect((await transactions.listAll()), hasLength(1));
       expect(
         (await statements.listRows(row.statementId)).single.transactionId,
-        transaction.id.value,
+        isNull,
       );
       expect(
         (await evidenceRepository.listForTransaction(transaction.id)),
@@ -657,7 +664,7 @@ void main() {
       (await reopenedStatements.listRows(
         'reopen-statement',
       )).single.transactionId,
-      tx.id.value,
+      isNull,
     );
     await second.close();
     await directory.delete(recursive: true);
@@ -837,7 +844,7 @@ void main() {
   );
 
   test(
-    'statement removal refuses rows already linked to a transaction',
+    'statement removal preserves independently saved transactions',
     () async {
       final now = DateTime.utc(2026);
       await statements.saveStatement(
@@ -892,11 +899,12 @@ void main() {
           updatedAt: now,
         ),
       ]);
+      await statements.removeStatement('protected-statement');
+      expect(await statements.findStatement('protected-statement'), isNull);
       expect(
-        () => statements.removeStatement('protected-statement'),
-        throwsA(isA<RepositoryException>()),
+        await transactions.findById(TransactionId('existing-transaction')),
+        isNotNull,
       );
-      expect(await statements.findStatement('protected-statement'), isNotNull);
     },
   );
 
@@ -950,71 +958,74 @@ void main() {
     },
   );
 
-  test('permanent transaction deletion reopens its statement row', () async {
-    final now = DateTime.utc(2026, 8, 26);
-    await statements.saveStatement(
-      FinancialStatement(
-        id: 'statement',
-        evidenceId: 'evidence',
-        paymentSourceId: 'source',
-        status: StatementStatus.ready,
+  test(
+    'permanent transaction deletion preserves processed statement rows',
+    () async {
+      final now = DateTime.utc(2026, 8, 26);
+      await statements.saveStatement(
+        FinancialStatement(
+          id: 'statement',
+          evidenceId: 'evidence',
+          paymentSourceId: 'source',
+          status: StatementStatus.ready,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final transaction = Transaction(
+        id: TransactionId('linked-transaction'),
+        timing: const UnknownTransactionTime(
+          UnknownTransactionTimeReason.unknown,
+        ),
+        money: Money(
+          amount: DecimalValue.parse('12'),
+          currency: CurrencyCode('USD'),
+        ),
+        direction: TransactionDirection.expense,
+        sourceType: TransactionSourceType.import,
+        transactionDate: '2026-08-20',
+        paymentSourceId: PaymentSourceId('source'),
+        provenance: [
+          Provenance(
+            id: ProvenanceId('linked-transaction-p'),
+            sourceType: ProvenanceSourceType.import,
+            capturedAt: now,
+            originalRepresentation: '2026-08-20 SHOP -12.00 USD',
+          ),
+        ],
         createdAt: now,
         updatedAt: now,
-      ),
-    );
-    final transaction = Transaction(
-      id: TransactionId('linked-transaction'),
-      timing: const UnknownTransactionTime(
-        UnknownTransactionTimeReason.unknown,
-      ),
-      money: Money(
-        amount: DecimalValue.parse('12'),
-        currency: CurrencyCode('USD'),
-      ),
-      direction: TransactionDirection.expense,
-      sourceType: TransactionSourceType.import,
-      transactionDate: '2026-08-20',
-      paymentSourceId: PaymentSourceId('source'),
-      provenance: [
-        Provenance(
-          id: ProvenanceId('linked-transaction-p'),
-          sourceType: ProvenanceSourceType.import,
-          capturedAt: now,
-          originalRepresentation: '2026-08-20 SHOP -12.00 USD',
-        ),
-      ],
-      createdAt: now,
-      updatedAt: now,
-    );
-    final linked = StatementRow(
-      id: 'linked-row',
-      statementId: 'statement',
-      position: 0,
-      originalText: '2026-08-20 SHOP -12.00 USD',
-      transactionDate: DateTime.utc(2026, 8, 20),
-      amount: '12',
-      currency: 'USD',
-      direction: TransactionDirection.expense.name,
-      status: StatementRowStatus.saved,
-      transactionId: transaction.id.value,
-      createdAt: now,
-      updatedAt: now,
-    );
-    await SqliteTransactionRepository(database).save(transaction);
-    await statements.saveRows([linked]);
+      );
+      final linked = StatementRow(
+        id: 'linked-row',
+        statementId: 'statement',
+        position: 0,
+        originalText: '2026-08-20 SHOP -12.00 USD',
+        transactionDate: DateTime.utc(2026, 8, 20),
+        amount: '12',
+        currency: 'USD',
+        direction: TransactionDirection.expense.name,
+        status: StatementRowStatus.saved,
+        transactionId: transaction.id.value,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await SqliteTransactionRepository(database).save(transaction);
+      await statements.saveRows([linked]);
 
-    await SqliteTransactionRepository(
-      database,
-    ).removePermanently(transaction.id);
+      await SqliteTransactionRepository(
+        database,
+      ).removePermanently(transaction.id);
 
-    final reopened = (await statements.listRows('statement')).single;
-    expect(reopened.status, StatementRowStatus.pending);
-    expect(reopened.transactionId, isNull);
-    expect(
-      await SqliteTransactionRepository(database).findById(transaction.id),
-      isNull,
-    );
-  });
+      final reopened = (await statements.listRows('statement')).single;
+      expect(reopened.status, StatementRowStatus.saved);
+      expect(reopened.transactionId, isNull);
+      expect(
+        await SqliteTransactionRepository(database).findById(transaction.id),
+        isNull,
+      );
+    },
+  );
 
   test('statement and rows roll back together when a row fails', () async {
     final now = DateTime.utc(2026);

@@ -389,7 +389,7 @@ Purchases
     );
   }
 
-  for (final mode in ['link', 'creation', 'follow-up']) {
+  for (final mode in ['link', 'creation']) {
     final link = mode == 'link';
     final postCommit = mode == 'follow-up';
     testWidgets('manual statement $mode failure is visible', (tester) async {
@@ -499,25 +499,25 @@ Purchases
         await tester.pumpAndSettle();
         await tester.tap(useExisting);
       }
-      final error = find.text(
-        link
-            ? 'Could not link the statement item.'
-            : postCommit
-            ? 'The transaction was confirmed, but its statement details need to be updated.'
-            : 'Could not save the statement transaction.',
-      );
-      await waitFor(error);
+      if (!postCommit) {
+        final error = find.text(
+          link
+              ? 'Could not link the statement item.'
+              : 'Could not save the statement transaction.',
+        );
+        await waitFor(error);
+      }
       await tester.runAsync(() async {
         final row = (await database.database.query('statement_rows')).single;
-        expect(row['transaction_id'], postCommit ? isNotNull : isNull);
+        expect(row['transaction_id'], isNull);
+        expect(row['status'], postCommit ? 'saved' : 'pending');
         expect(
           await database.database.query('transactions'),
           hasLength(link || postCommit ? 1 : 0),
         );
       });
       if (postCommit) {
-        expect(find.text('Retry'), findsOneWidget);
-        await tester.pageBack();
+        expect(find.text('Retry'), findsNothing);
         await tester.pumpAndSettle();
         await tester.runAsync(
           () => database.database.execute(

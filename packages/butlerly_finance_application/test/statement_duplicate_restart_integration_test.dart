@@ -251,7 +251,7 @@ void main() {
           (await restartedStatements.listRows(
             statement.id,
           )).singleWhere((value) => value.id == row.id).transactionId,
-          'existing',
+          isNull,
         );
       } finally {
         await Directory(directory.path).delete(recursive: true);
@@ -834,115 +834,11 @@ void main() {
           (await sourceRepository.findById(PaymentSourceId('card')))!.type,
           PaymentSourceType.card,
         );
-        expect(await statements.canDeleteStatement(cardStatement.id), isFalse);
-        await expectLater(
-          statements.removeStatement(cardStatement.id),
-          throwsA(isA<RepositoryException>()),
-        );
-        expect(
-          await service(database).unlinkPayment(cardStatement.id, cardRow.id),
-          isA<ApplicationSuccess<void>>(),
-        );
-        final preview = (await statements.listRows(cardStatement.id)).single;
-        final correction = StatementRow(
-          id: preview.id,
-          statementId: preview.statementId,
-          position: preview.position,
-          originalText: preview.originalText,
-          transactionDate: preview.transactionDate,
-          postingDate: preview.postingDate,
-          description: preview.description,
-          amount: '515.25',
-          currency: preview.currency,
-          direction: preview.direction,
-          kind: preview.kind,
-          status: StatementRowStatus.unresolved,
-          createdAt: preview.createdAt,
-          updatedAt: preview.updatedAt.add(const Duration(seconds: 1)),
-        );
-        expect(
-          await service(database).correct(correction),
-          isA<ApplicationSuccess<void>>(),
-        );
-        await database.close();
-        database = await open();
-        final retry = service(database);
-        expect(
-          await retry.settlePayment(
-            statementId: cardStatement.id,
-            rowId: cardRow.id,
-            statementSourceId: 'card',
-            receivingCardId: 'card',
-            fundingSourceId: 'bank',
-            confirmDistinctPayment: true,
-            periodStart: value.periodStart,
-            periodEnd: value.periodEnd,
-          ),
-          isA<ApplicationSuccess<void>>(),
-        );
-        final restartedPayments = SqlitePaymentSettlementRepository(database);
-        expect(
-          (await restartedPayments.findById(value.id))!.payment.amount,
-          DecimalValue.parse('542.90'),
-        );
-        expect(await restartedPayments.listAll(), hasLength(3));
-        final occupied = (await restartedPayments.listAll()).singleWhere(
-          (settlement) =>
-              settlement.payment.amount == DecimalValue.parse('515.25'),
-        );
-        final additional = StatementRow(
-          id: 'another-payment-on-card-statement',
-          statementId: cardStatement.id,
-          position: 1,
-          originalText: 'Second payment, same amount',
-          postingDate: correction.postingDate,
-          amount: correction.amount,
-          currency: 'USD',
-          direction: 'transfer',
-          kind: StatementRowKind.payment,
-          status: StatementRowStatus.pending,
-          createdAt: now,
-          updatedAt: now,
-        );
-        await SqliteStatementRepository(database).saveRows([additional]);
-        final candidates = await retry.matchingSettlements(additional, 'card');
-        expect(
-          (candidates as ApplicationSuccess<List<PaymentSettlementDto>>).value,
-          isEmpty,
-        );
-        expect(
-          await retry.settlePayment(
-            statementId: cardStatement.id,
-            rowId: additional.id,
-            statementSourceId: 'card',
-            receivingCardId: 'card',
-            fundingSourceId: 'bank',
-            existingSettlementId: occupied.id.value,
-          ),
-          isA<ApplicationFailure<void>>(),
-        );
-
-        expect(
-          await retry.unlinkPayment(cardStatement.id, cardRow.id),
-          isA<ApplicationSuccess<void>>(),
-        );
-        final restartedStatements = SqliteStatementRepository(database);
-        expect(
-          await restartedStatements.canDeleteStatement(cardStatement.id),
-          isTrue,
-        );
-        await SqlitePaymentSettlementRepository(database).remove(value.id);
-        for (final statement in [cardStatement, bankStatement]) {
-          final reopened = (await restartedStatements.listRows(
-            statement.id,
-          )).singleWhere((row) => row.position == 0);
-          expect(reopened.status, StatementRowStatus.unresolved);
-          expect(reopened.sourceReferenceId, isNull);
-          expect(
-            (await restartedStatements.findStatement(statement.id))!.status,
-            StatementStatus.ready,
-          );
-        }
+        expect(await statements.canDeleteStatement(cardStatement.id), isTrue);
+        await statements.removeStatement(cardStatement.id);
+        expect(await statements.findStatement(cardStatement.id), isNull);
+        final payments = SqlitePaymentSettlementRepository(database);
+        expect(await payments.findById(value.id), isNotNull);
       } finally {
         await database.close();
       }

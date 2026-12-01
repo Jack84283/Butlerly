@@ -457,25 +457,7 @@ final class StatementServices {
   Future<Set<String>> _occupiedStatementTargets(
     Set<String> candidates, {
     String? withinStatement,
-  }) async {
-    if (candidates.isEmpty) return const {};
-    final occupied = <String>{};
-    for (final statement in await statements.listStatements(
-      includeArchived: true,
-    )) {
-      if (withinStatement != null && statement.id != withinStatement) continue;
-      for (final row in await statements.listRows(statement.id)) {
-        final id = row.transactionId;
-        if (id != null &&
-            candidates.contains(id) &&
-            (row.status == StatementRowStatus.saved ||
-                row.status == StatementRowStatus.linked)) {
-          occupied.add(id);
-        }
-      }
-    }
-    return occupied;
-  }
+  }) async => const {};
 
   Future<ApplicationResult<List<TransactionDto>>> statementReviewCandidates(
     StatementRow row,
@@ -847,18 +829,15 @@ final class StatementServices {
             );
           }
           if (fresh.status == StatementMatchStatus.matched) {
-            final target = fresh.transaction!;
             final now = clock.now();
             prepared.add(
               StatementRowTransaction.link(
                 row: _copy(
                   effectiveRow,
                   status: StatementRowStatus.linked,
-                  transactionId: target.id,
                   dispositionReason: 'linkExisting',
                   updatedAt: now,
                 ),
-                evidenceLink: _statementAttachment(statement, target.id),
               ),
             );
             duplicateMetadataRowIds.add(row.id);
@@ -1038,15 +1017,10 @@ final class StatementServices {
             row: _copy(
               effectiveRow,
               status: StatementRowStatus.saved,
-              transactionId: transaction.value.id.value,
               dispositionReason: 'createNew',
               updatedAt: now,
             ),
             transaction: transaction.value,
-            evidenceLink: _statementAttachment(
-              statement,
-              transaction.value.id.value,
-            ),
           ),
         );
         imported++;
@@ -1979,9 +1953,7 @@ final class StatementServices {
       if (_isPaymentRow(resolvedRow)) {
         _invalidSettlement('A card payment must link to a payment settlement.');
       }
-      final alreadyLinked =
-          persisted?.status == StatementRowStatus.linked &&
-          persisted?.transactionId == transactionId;
+      final alreadyLinked = persisted?.status == StatementRowStatus.linked;
       if (!alreadyLinked) {
         final target = await transactions.findById(
           TransactionId(transactionId),
@@ -2001,35 +1973,17 @@ final class StatementServices {
           );
         }
       }
-      if (persisted?.status == StatementRowStatus.linked && !alreadyLinked) {
-        throw const DomainValidationException(
-          code: DomainErrorCode.invalidState,
-          field: 'transactionId',
-          message:
-              'The statement row is already linked to another transaction.',
-        );
-      }
-      if (!alreadyLinked &&
-          (await _occupiedStatementTargets({
-            transactionId,
-          }, withinStatement: row.statementId)).isNotEmpty) {
-        throw const RepositoryException(
-          RepositoryFailureCode.constraint,
-          'statement transaction already linked',
-        );
-      }
       final linked = alreadyLinked
           ? persisted!
           : _copy(
               row,
               status: StatementRowStatus.linked,
-              transactionId: transactionId,
-              dispositionReason: 'linkExisting$_pendingFollowup',
+              dispositionReason: 'linkExisting',
               updatedAt: clock.now(),
             );
       await _invalidateAnalysis();
       if (!alreadyLinked) await workflow.linkRow(linked);
-      await _completeConfirmedRow(statement, linked);
+      await _repairDuplicateReview(linked, removeStatementReference: true);
     }),
   );
 
@@ -2055,15 +2009,13 @@ final class StatementServices {
           'save transaction for the assigned statement payment source',
         );
       }
-      if ((row.status == StatementRowStatus.saved ||
-              row.status == StatementRowStatus.linked) &&
-          row.transactionId != null) {
+      if (row.status == StatementRowStatus.saved) {
         final existing = await transactions.findById(
-          TransactionId(row.transactionId!),
+          TransactionId(_transactionIdForRow(row)),
         );
         if (existing != null) {
           await _invalidateAnalysis();
-          await _completeConfirmedRow(statement, row);
+          await _completeConfirmedRow(row);
           return TransactionDto.fromDomain(existing);
         }
       }
@@ -2089,11 +2041,9 @@ final class StatementServices {
       );
       final transaction = prepared.value;
       final now = transaction.updatedAt;
-      final transactionId = transaction.id.value;
       final savedRow = _copy(
         row,
         status: StatementRowStatus.saved,
-        transactionId: transactionId,
         dispositionReason: distinctFromConsolidation
             ? '${DuplicateTransactionKey.fromTransactionFacts(transaction)!.distinctStatementDisposition}$_pendingFollowup'
             : 'createNew${allowCreateNew ? _pendingKeepBoth : _pendingFollowup}',
@@ -2101,7 +2051,7 @@ final class StatementServices {
       );
       await _invalidateAnalysis();
       await workflow.saveRowTransaction(savedRow, transaction);
-      await _completeConfirmedRow(statement, savedRow);
+      await _completeConfirmedRow(savedRow);
       final dto = TransactionDto.fromDomain(transaction);
       return TransactionDto(
         id: dto.id,
@@ -2132,28 +2082,6 @@ final class StatementServices {
     }),
   );
 
-  AttachmentLink? _statementAttachment(
-    FinancialStatement statement,
-    String transactionId,
-  ) => evidence == null
-      ? null
-      : AttachmentLink(
-          id: AttachmentLinkId(
-            'statement-attachment-${statement.id}-$transactionId',
-          ),
-          transactionId: TransactionId(transactionId),
-          evidenceId: EvidenceId(statement.evidenceId),
-          createdAt: clock.now(),
-        );
-
-  Future<void> _linkStatementEvidence(
-    FinancialStatement statement,
-    String transactionId,
-  ) async {
-    final attachment = _statementAttachment(statement, transactionId);
-    if (attachment != null) await evidence!.link(attachment);
-  }
-
   static const _pendingFollowup = '|pendingStatementFollowup';
   static const _pendingKeepBoth = '|pendingStatementKeepBoth';
 
@@ -2168,12 +2096,8 @@ final class StatementServices {
     return null;
   }
 
-  Future<void> _completeConfirmedRow(
-    FinancialStatement statement,
-    StatementRow row,
-  ) async {
+  Future<void> _completeConfirmedRow(StatementRow row) async {
     final suffix = _pendingRowSuffix(row);
-    await _linkStatementEvidence(statement, row.transactionId!);
     await _repairDuplicateReview(
       row,
       resolvedStatus: suffix == _pendingKeepBoth
@@ -2204,10 +2128,8 @@ final class StatementServices {
       final repository = evidence;
       final missing = <String>{};
       for (final row in rows) {
-        final transactionId = row.transactionId;
-        if (transactionId == null ||
-            (row.status != StatementRowStatus.saved &&
-                row.status != StatementRowStatus.linked)) {
+        if (row.status != StatementRowStatus.saved &&
+            row.status != StatementRowStatus.linked) {
           continue;
         }
         if (_pendingRowSuffix(row) != null) {
@@ -2215,12 +2137,8 @@ final class StatementServices {
           continue;
         }
         if (repository == null) continue;
-        final attachments = await repository.listForTransaction(
-          TransactionId(transactionId),
-        );
-        if (!attachments.any((item) => item.id.value == statement.evidenceId)) {
-          missing.add(row.id);
-        }
+        // Statement evidence remains owned by the statement, never attached
+        // to an independent financial record.
       }
       return Set.unmodifiable(missing);
     }),
@@ -2235,10 +2153,8 @@ final class StatementServices {
       final row = (await statements.listRows(
         statementId,
       )).where((value) => value.id == rowId).firstOrNull;
-      final transactionId = row?.transactionId;
       if (statement == null ||
           row == null ||
-          transactionId == null ||
           (row.status != StatementRowStatus.saved &&
               row.status != StatementRowStatus.linked)) {
         throw const RepositoryException(
@@ -2246,7 +2162,7 @@ final class StatementServices {
           'repair evidence for a confirmed statement row',
         );
       }
-      await _completeConfirmedRow(statement, row);
+      await _completeConfirmedRow(row);
     }),
   );
 
@@ -2408,13 +2324,12 @@ final class StatementServices {
         .findActiveTransactionIdsForKey(key);
     final transactionIds = <TransactionId>{
       ...?existing?.transactionIds,
-      ...activeTransactionIds.where(
-        (id) =>
-            id.value != row.transactionId ||
-            (row.dispositionReason != key.distinctStatementDisposition &&
-                row.dispositionReason !=
-                    '${key.distinctStatementDisposition}$_pendingFollowup'),
-      ),
+      if ((existing == null ||
+              existing.status == DuplicateCandidateGroupStatus.unresolved) &&
+          row.dispositionReason != key.distinctStatementDisposition &&
+          row.dispositionReason !=
+              '${key.distinctStatementDisposition}$_pendingFollowup')
+        ...activeTransactionIds,
     }.toList()..sort((left, right) => left.value.compareTo(right.value));
     final persistedStatementRows = existing?.statementRows ?? const [];
     final statementRowsById = <String, DuplicateCandidateStatementRow>{};
@@ -2599,7 +2514,6 @@ final class StatementServices {
   static StatementRow _copy(
     StatementRow row, {
     required StatementRowStatus status,
-    String? transactionId,
     String? sourceContext,
     String? sourceReferenceId,
     String? reviewReason,
@@ -2628,9 +2542,7 @@ final class StatementServices {
         ? null
         : sourceContext ?? row.sourceContext,
     status: status,
-    transactionId: clearTransactionId
-        ? null
-        : transactionId ?? row.transactionId,
+    transactionId: null,
     merchantId: row.merchantId,
     categoryId: row.categoryId,
     subcategoryId: row.subcategoryId,

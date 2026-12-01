@@ -326,15 +326,6 @@ final class SqliteStatementRepository
       );
       if (statement.isEmpty) return false;
       final evidenceId = statement.single['evidence_id']! as String;
-      final rows = await tx.query(
-        'statement_rows',
-        columns: ['transaction_id'],
-        where:
-            'statement_id = ? AND (transaction_id IS NOT NULL OR status = ?)',
-        whereArgs: [id, StatementRowStatus.settled.name],
-        limit: 1,
-      );
-      if (rows.isNotEmpty) return false;
       final evidence = await tx.query(
         'evidence_items',
         columns: ['provenance_id'],
@@ -370,20 +361,6 @@ final class SqliteStatementRepository
           throw const RepositoryException(
             RepositoryFailureCode.notFound,
             'remove statement',
-          );
-        }
-        final savedRows = await tx.query(
-          'statement_rows',
-          columns: ['transaction_id'],
-          where:
-              'statement_id = ? AND (transaction_id IS NOT NULL OR status = ?)',
-          whereArgs: [id, StatementRowStatus.settled.name],
-          limit: 1,
-        );
-        if (savedRows.isNotEmpty) {
-          throw const RepositoryException(
-            RepositoryFailureCode.constraint,
-            'remove statement with financial records',
           );
         }
         final evidenceId = statement.single['evidence_id']! as String;
@@ -440,79 +417,50 @@ final class SqliteStatementRepository
   }
 
   @override
-  Future<void> saveRowTransactions(
-    List<StatementRowTransaction> values,
-  ) => _mapped(
-    'save statement row transactions',
-    () => database.transaction((tx) async {
-      final statementIds = <String>{};
-      for (final value in values) {
-        if (value.transaction case final transaction?) {
-          await SqliteTransactionRepository.saveWithExecutor(tx, transaction);
-        } else if (value.row.status == StatementRowStatus.linked) {
-          final target = await tx.query(
-            'transactions',
-            columns: ['id'],
-            where: 'id = ? AND status = ?',
-            whereArgs: [value.row.transactionId, TransactionStatus.active.name],
-          );
-          final occupied = await tx.query(
-            'statement_rows',
-            columns: ['id'],
-            where: 'transaction_id = ? AND status IN (?, ?)',
-            whereArgs: [
-              value.row.transactionId,
-              StatementRowStatus.saved.name,
-              StatementRowStatus.linked.name,
-            ],
-          );
-          if (target.isEmpty || occupied.isNotEmpty) {
-            throw const RepositoryException(
-              RepositoryFailureCode.constraint,
-              'link eligible statement transaction once',
+  Future<void> saveRowTransactions(List<StatementRowTransaction> values) =>
+      _mapped(
+        'save statement row transactions',
+        () => database.transaction((tx) async {
+          final statementIds = <String>{};
+          for (final value in values) {
+            if (value.transaction case final transaction?) {
+              await SqliteTransactionRepository.saveWithExecutor(
+                tx,
+                transaction,
+              );
+            }
+            final count = await tx.update(
+              'statement_rows',
+              _row(value.row),
+              where: 'id = ? AND status NOT IN (?, ?)',
+              whereArgs: [
+                value.row.id,
+                StatementRowStatus.saved.name,
+                StatementRowStatus.linked.name,
+              ],
             );
+            if (count != 1) {
+              throw const RepositoryException(
+                RepositoryFailureCode.constraint,
+                'complete statement row once',
+              );
+            }
+            statementIds.add(value.row.statementId);
           }
-        }
-        if (value.evidenceLink case final link?) {
-          await tx.insert('attachment_links', {
-            'id': link.id.value,
-            'transaction_id': link.transactionId.value,
-            'evidence_id': link.evidenceId.value,
-            'created_at': link.createdAt.toIso8601String(),
-          }, conflictAlgorithm: ConflictAlgorithm.ignore);
-        }
-        final count = await tx.update(
-          'statement_rows',
-          _row(value.row),
-          where: 'id = ? AND status NOT IN (?, ?)',
-          whereArgs: [
-            value.row.id,
-            StatementRowStatus.saved.name,
-            StatementRowStatus.linked.name,
-          ],
-        );
-        if (count != 1) {
-          throw const RepositoryException(
-            RepositoryFailureCode.constraint,
-            'complete statement row once',
-          );
-        }
-        statementIds.add(value.row.statementId);
-      }
-      for (final statementId in statementIds) {
-        final latest = values
-            .where((value) => value.row.statementId == statementId)
-            .map((value) => value.row.updatedAt)
-            .fold<DateTime?>(null, (current, value) {
-              if (current == null || value.isAfter(current)) return value;
-              return current;
-            });
-        if (latest != null) {
-          await refreshStatementStatus(tx, statementId, latest);
-        }
-      }
-    }),
-  );
+          for (final statementId in statementIds) {
+            final latest = values
+                .where((value) => value.row.statementId == statementId)
+                .map((value) => value.row.updatedAt)
+                .fold<DateTime?>(null, (current, value) {
+                  if (current == null || value.isAfter(current)) return value;
+                  return current;
+                });
+            if (latest != null) {
+              await refreshStatementStatus(tx, statementId, latest);
+            }
+          }
+        }),
+      );
 
   @override
   Future<void> saveRowTransaction(StatementRow row, Transaction transaction) =>
@@ -544,23 +492,6 @@ final class SqliteStatementRepository
   Future<void> linkRow(StatementRow row) async {
     try {
       await database.transaction((tx) async {
-        final occupied = await tx.query(
-          'statement_rows',
-          columns: ['id'],
-          where: 'statement_id = ? AND transaction_id = ? AND status IN (?, ?)',
-          whereArgs: [
-            row.statementId,
-            row.transactionId,
-            StatementRowStatus.saved.name,
-            StatementRowStatus.linked.name,
-          ],
-        );
-        if (occupied.isNotEmpty) {
-          throw const RepositoryException(
-            RepositoryFailureCode.constraint,
-            'link eligible statement transaction once',
-          );
-        }
         final count = await tx.update(
           'statement_rows',
           _row(row),
@@ -665,7 +596,6 @@ final class SqliteStatementRepository
     'confidence': v.confidence,
     'source_context': v.sourceContext,
     'status': v.status.name,
-    'transaction_id': v.transactionId,
     'merchant_id': v.merchantId,
     'category_id': v.categoryId,
     'subcategory_id': v.subcategoryId,
@@ -698,7 +628,6 @@ final class SqliteStatementRepository
           {
             'row_kind': 'other',
             'direction': 'transfer',
-            'transaction_id': null,
             'status': 'pending' || 'unresolved' || 'deferred' || 'skipped',
           } =>
             StatementRowKind.payment,
@@ -707,7 +636,7 @@ final class SqliteStatementRepository
         confidence: (r['confidence'] as num?)?.toDouble(),
         sourceContext: r['source_context'] as String?,
         status: StatementRowStatus.values.byName(r['status']! as String),
-        transactionId: r['transaction_id'] as String?,
+        transactionId: null,
         merchantId: r['merchant_id'] as String?,
         categoryId: r['category_id'] as String?,
         subcategoryId: r['subcategory_id'] as String?,

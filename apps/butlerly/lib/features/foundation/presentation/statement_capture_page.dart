@@ -1768,8 +1768,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         current != null &&
         (linkTarget == null
             ? current.status == StatementRowStatus.saved
-            : current.status == StatementRowStatus.linked &&
-                  current.transactionId == linkTarget);
+            : current.status == StatementRowStatus.linked);
     if (committed) {
       _message(
         context.l10n.text('statementManualFollowupFailed'),

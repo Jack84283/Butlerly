@@ -142,15 +142,10 @@ final class StatementRow {
         message: 'A settled payment row must reference a payment settlement.',
       );
     }
-    if ((status == StatementRowStatus.saved ||
-            status == StatementRowStatus.linked) &&
-        transactionId == null) {
-      invalid(
-        code: DomainErrorCode.invalidState,
-        field: 'transactionId',
-        message: 'Completed rows must reference a transaction.',
-      );
-    }
+    // A statement is an independent import workspace. `transactionId` is
+    // retained only as an in-memory reconciliation candidate during a single
+    // confirmation operation; it must never be required for, or persisted by,
+    // a completed row.
   }
 
   final String id;

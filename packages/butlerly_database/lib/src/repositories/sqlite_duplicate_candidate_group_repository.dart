@@ -48,41 +48,10 @@ final class SqliteDuplicateCandidateGroupRepository
     return result;
   }
 
-  // Explicitly distinct statement purchases remain independent of an older
-  // consolidation while their duplicate-key facts are unchanged.
-  static const _notDistinctStatementPurchase =
-      """
-    NOT EXISTS (
-      SELECT 1 FROM statement_rows sr
-      WHERE sr.transaction_id = transactions.id AND sr.status = 'saved'
-      AND REPLACE(sr.disposition_reason, '|pendingStatementFollowup', '') =
-        '${DuplicateTransactionKey.distinctStatementDispositionPrefix}' ||
-        transactions.transaction_date || '|' || transactions.amount_coefficient ||
-        '|' || transactions.amount_scale || '|' || UPPER(transactions.currency) ||
-        '|' || transactions.direction
-      AND EXISTS (
-        SELECT 1 FROM duplicate_candidate_groups g
-        JOIN duplicate_candidate_group_transactions membership ON membership.group_id = g.id
-        JOIN transactions member ON member.id = membership.transaction_id
-        WHERE g.status = 'consolidated'
-          AND g.transaction_date = transactions.transaction_date
-          AND g.amount_coefficient = transactions.amount_coefficient
-          AND g.amount_scale = transactions.amount_scale
-          AND UPPER(g.currency) = UPPER(transactions.currency)
-          AND g.direction = transactions.direction
-        GROUP BY g.id
-        HAVING COUNT(*) >= 2
-          AND COUNT(*) = SUM(CASE WHEN
-            member.transaction_date = g.transaction_date
-            AND member.amount_coefficient = g.amount_coefficient
-            AND member.amount_scale = g.amount_scale
-            AND UPPER(member.currency) = UPPER(g.currency)
-            AND member.direction = g.direction
-            AND member.status IN ('active', 'archived')
-          THEN 1 ELSE 0 END)
-      )
-    )
-  """;
+  // Statement rows are independent workspaces and do not identify financial
+  // transactions after confirmation. Distinct-purchase review state therefore
+  // lives only in the duplicate decision, not in a hidden row relationship.
+  static const _notDistinctStatementPurchase = '1 = 1';
 
   @override
   Future<List<DuplicateTransactionGroupMatch>>
@@ -236,16 +205,27 @@ final class SqliteDuplicateCandidateGroupRepository
     );
     final statementRows = _statementRows(row['statement_rows']);
     final statementRowsIssue = await _statementRowsIssue(row['statement_rows']);
-    final membership = await _completeMembership(
-      duplicateKey,
-      links
-          .map((link) => TransactionId(link['transaction_id']! as String))
-          .toList(growable: false),
-      statementRows,
-    );
     final storedStatus = DuplicateCandidateGroupStatus.values.byName(
       row['status']! as String,
     );
+    final linkedIds = links
+        .map((link) => TransactionId(link['transaction_id']! as String))
+        .toList(growable: false);
+    // A resolved decision owns its explicitly saved membership. Do not add a
+    // later same-key statement import merely because it shares financial
+    // facts; that would silently rewrite a decision without a relationship.
+    final membership = storedStatus == DuplicateCandidateGroupStatus.unresolved
+        ? await _completeMembership(duplicateKey, linkedIds, statementRows)
+        : (
+            ids: List<TransactionId>.unmodifiable(linkedIds),
+            issue: linkedIds.length < 2 && statementRows.isEmpty
+                ? const DuplicateCandidateGroupIntegrityIssue(
+                    code: 'incompleteDuplicateGroup',
+                    detail:
+                        'Saved duplicate membership has fewer than two surviving members; the decision was reopened for repair.',
+                  )
+                : null,
+          );
     // Recheck all saved groups, including unresolved ones. A transaction can
     // be edited after a resolved decision is reopened, and the reopened state
     // must remain detectable after persistence/restart without relying on an
@@ -354,7 +334,12 @@ final class SqliteDuplicateCandidateGroupRepository
     List<TransactionId> linkedIds,
     List<DuplicateCandidateStatementRow> statementRows,
   ) async {
-    final matchingIds = await _findHistoricalTransactionIdsForKey(key);
+    // A group carrying statement-row review evidence may intentionally omit
+    // an independently imported statement transaction. Do not reconstruct a
+    // hidden statement-to-transaction relationship from matching facts.
+    final matchingIds = statementRows.isEmpty
+        ? await _findHistoricalTransactionIdsForKey(key)
+        : const <TransactionId>[];
     final linked = linkedIds.toSet();
     final missing = matchingIds.where((id) => !linked.contains(id)).toList();
     final ids = <TransactionId>{...linkedIds, ...matchingIds}.toList()
