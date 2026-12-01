@@ -214,7 +214,6 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
   return matches.first.merchant;
 }
 
-
 bool _singleMerchantEdit(String a, String b) {
   if ((a.length - b.length).abs() > 1) return false;
   if (a.length > b.length) return _singleMerchantEdit(b, a);
