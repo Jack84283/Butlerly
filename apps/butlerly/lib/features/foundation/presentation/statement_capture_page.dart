@@ -870,6 +870,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
               : value.kind,
           postingDate: value.postingDate,
           description: value.description,
+          merchantDescriptor: value.description,
           amount: value.amount,
           currency: value.currency,
           direction: value.direction,
@@ -2149,6 +2150,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
           originalText: line,
           transactionDate: date,
           description: parts[1],
+          merchantDescriptor: parts[1],
           amount: amount,
           currency: currency,
           direction: direction,
@@ -2462,6 +2464,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     var subcategoryId = row.subcategoryId;
     var categoryId = row.categoryId;
     var merchantId = row.merchantId;
+    var rememberMerchantMapping =
+        row.sourceContext?.contains('merchantMappingPending') == true &&
+        row.merchantId != null;
     var tagIds = row.tagIds.toSet();
     final accepted = await showButlerlyBottomSheet<bool>(
       context: context,
@@ -2501,9 +2506,35 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                           label: context.l10n.text('merchant'),
                           clearLabel: context.l10n.text('clear'),
                           createTooltip: context.l10n.text('create'),
-                          onChanged: (value) =>
-                              setDialogState(() => merchantId = value),
+                          onChanged: (value) => setDialogState(() {
+                            merchantId = value;
+                            // An intentional merchant correction is the
+                            // only case where remembering is preselected.
+                            rememberMerchantMapping =
+                                value != null && value != row.merchantId;
+                          }),
                         ),
+                        if (merchantId != null &&
+                            (merchantId != row.merchantId ||
+                                row.sourceContext?.contains(
+                                      'merchantMappingPending',
+                                    ) ==
+                                    true))
+                          CheckboxListTile(
+                            value: rememberMerchantMapping,
+                            contentPadding: EdgeInsets.zero,
+                            onChanged: (value) => setDialogState(
+                              () => rememberMerchantMapping = value ?? false,
+                            ),
+                            title: Text(
+                              context.l10n.text('rememberMerchantMapping'),
+                            ),
+                            subtitle: Text(
+                              context.l10n.text(
+                                'rememberMerchantMappingDescription',
+                              ),
+                            ),
+                          ),
                         ButlerlyCategorySelector(
                           categories: widget.masterData.categories,
                           masterData: widget.masterData.presentation,
@@ -2629,6 +2660,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       transactionDate: correctedDate,
       postingDate: correctedPostingDate,
       description: description.text.trim(),
+      merchantDescriptor: row.merchantDescriptor,
       amount: normalizedAmount,
       currency: correctedCurrency,
       direction: direction,
@@ -2663,7 +2695,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       updatedAt: DateTime.now().toUtc(),
     );
     _reportManualFailure(
-      await widget.service.correct(corrected),
+      await widget.service.correctAndRememberMerchant(
+        corrected,
+        rememberMapping: rememberMerchantMapping,
+      ),
       'statementManualDispositionFailed',
     );
     final refreshed = await widget.service.rows(widget.statement.id);

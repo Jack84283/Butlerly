@@ -225,8 +225,24 @@ final class ReconciliationMatcher {
       conflicts.add('transaction date differs');
     }
 
+    final sameMerchant =
+        receipt.merchantId != null && receipt.merchantId == payment.merchantId;
     final merchantScore = _merchantSimilarity(receipt, payment);
-    if (merchantScore >= ReconciliationPolicy.exactMerchantSimilarity) {
+    final conflictingMerchants =
+        receipt.merchantId != null &&
+        payment.merchantId != null &&
+        receipt.merchantId != payment.merchantId;
+    if (conflictingMerchants) {
+      // Canonical identities are established evidence. Descriptor text must
+      // never erase a disagreement between them.
+      conflicts.add('merchant identity differs');
+    } else if (sameMerchant) {
+      // A canonical merchant identity is stronger and less brittle than the
+      // statement descriptor. It remains only one corroborating signal: the
+      // caller still requires the financial facts and uniqueness safeguards.
+      score += ReconciliationPolicy.exactMerchantWeight;
+      reasons.add('merchant identity matches');
+    } else if (merchantScore >= ReconciliationPolicy.exactMerchantSimilarity) {
       score += ReconciliationPolicy.exactMerchantWeight;
       reasons.add('merchant text matches');
     } else if (merchantScore >=

@@ -716,6 +716,9 @@ class AppLocalizations {
       'statementReconciliationInsufficient':
           'Insufficient information to reconcile statement totals',
       'saveCorrections': 'Save corrections',
+      'rememberMerchantMapping': 'Remember this merchant mapping',
+      'rememberMerchantMappingDescription':
+          'Automatically recognize this merchant in future imports.',
       'createNewPaymentSource': 'Create new payment source',
       'dateNeedsReview': 'Date needs review',
       'currencyNeedsReview': 'Currency needs review',
@@ -1930,6 +1933,8 @@ class AppLocalizations {
       'statementReconciliationMismatch': '消费小计与新增费用不匹配',
       'statementReconciliationInsufficient': '信息不足，无法核对账单总额',
       'saveCorrections': '保存更正',
+      'rememberMerchantMapping': '记住此商户映射',
+      'rememberMerchantMappingDescription': '在未来导入中自动识别此商户。',
       'createNewPaymentSource': '创建新的付款来源',
       'dateNeedsReview': '日期需要审核',
       'currencyNeedsReview': '币种需要审核',
@@ -3149,6 +3154,9 @@ class AppLocalizations {
       'statementReconciliationInsufficient':
           'Información insuficiente para conciliar los totales del estado de cuenta',
       'saveCorrections': 'Guardar correcciones',
+      'rememberMerchantMapping': 'Recordar esta asignación de comercio',
+      'rememberMerchantMappingDescription':
+          'Reconocer automáticamente este comercio en futuras importaciones.',
       'createNewPaymentSource': 'Crear nueva fuente de pago',
       'dateNeedsReview': 'La fecha necesita revisión',
       'currencyNeedsReview': 'La moneda necesita revisión',

@@ -542,6 +542,33 @@ void main() {
     );
   });
 
+  test('conflicting canonical merchant identities override matching text', () {
+    final now = DateTime.utc(2026, 8, 20);
+    final receipt = _transaction(
+      id: 'receipt-merchant-conflict',
+      sourceType: TransactionSourceType.evidenceCapture,
+      date: '2026-08-20',
+      merchant: 'Coffee Shop',
+      merchantId: MerchantId('merchant.coffee.one'),
+      provenanceType: ProvenanceSourceType.scan,
+      now: now,
+    );
+    final payment = _transaction(
+      id: 'payment-merchant-conflict',
+      sourceType: TransactionSourceType.manual,
+      date: '2026-08-20',
+      merchant: 'Coffee Shop',
+      merchantId: MerchantId('merchant.coffee.two'),
+      provenanceType: ProvenanceSourceType.userEntry,
+      now: now,
+    );
+
+    final assessment = ReconciliationMatcher.assess(receipt, payment);
+
+    expect(assessment.conflicts, contains('merchant identity differs'));
+    expect(assessment.reasons, isNot(contains('merchant text matches')));
+  });
+
   test('reject delegates only rejection and never creates a link', () async {
     final workflow = _FakeWorkflow();
     final candidate = ReconciliationCandidate(
@@ -958,6 +985,7 @@ Transaction _transaction({
   TransactionDirection direction = TransactionDirection.expense,
   String paymentSourceId = 'cash',
   String currency = 'USD',
+  MerchantId? merchantId,
 }) => Transaction(
   id: TransactionId(id),
   timing: const UnknownTransactionTime(UnknownTransactionTimeReason.unknown),
@@ -969,6 +997,7 @@ Transaction _transaction({
   sourceType: sourceType,
   transactionDate: date,
   rawCounterparty: merchant,
+  merchantId: merchantId,
   paymentSourceId: PaymentSourceId(paymentSourceId),
   provenance: [
     Provenance(

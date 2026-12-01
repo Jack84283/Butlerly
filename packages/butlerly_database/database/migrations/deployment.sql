@@ -1122,3 +1122,6 @@ CREATE TABLE IF NOT EXISTS financial_profiles (
 -- Source: v19_to_v20.sql
 ALTER TABLE payment_settlements ADD COLUMN funding_payment_source_id
   TEXT REFERENCES payment_sources(id) ON DELETE SET NULL;
+-- BUTLERLY_MIGRATION_TARGET: 21
+-- Source: v20_to_v21.sql
+ALTER TABLE statement_rows ADD COLUMN merchant_descriptor TEXT;

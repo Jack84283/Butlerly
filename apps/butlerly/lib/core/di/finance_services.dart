@@ -518,6 +518,7 @@ final class FinanceServices {
                paymentSettlements: paymentSettlements,
                paymentSources: paymentSources,
                merchants: merchants,
+               merchantAliases: merchantAliases,
                invalidateAnalysis: analysisInvalidation,
                consistencyGate: consistencyGate,
                applyRules: transactionRules == null

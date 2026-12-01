@@ -99,6 +99,7 @@ final class StatementServices {
     this.reconciliationCandidates,
     this.applyRules,
     this.merchants,
+    this.merchantAliases,
     this.invalidateAnalysis,
     this.consistencyGate,
     required this.duplicateGroups,
@@ -118,6 +119,7 @@ final class StatementServices {
   final ReconciliationCandidateRepository? reconciliationCandidates;
   final ApplyTransactionRules? applyRules;
   final MerchantRepository? merchants;
+  final MerchantAliasRepository? merchantAliases;
   final InvalidateAnalysis? invalidateAnalysis;
   final AnalysisConsistencyGate? consistencyGate;
   final DuplicateCandidateGroupRepository duplicateGroups;
@@ -422,8 +424,9 @@ final class StatementServices {
           : await _statementCandidateContext();
       final results = <String, StatementMatchAssessment>{};
       for (final row in openRows) {
+        final resolved = await _resolveMerchantForAssessment(row);
         results[row.id] = await _assessMatch(
-          row,
+          resolved,
           paymentSourceId,
           repeatedRows.contains(row.id),
           consolidatedKeys,
@@ -540,6 +543,9 @@ final class StatementServices {
     Set<String> consolidatedKeys,
     _StatementCandidateContext candidateContext,
   ) async {
+    if (_hasPendingMerchantMapping(row)) {
+      return _needsMatchReview('statementManualDispositionFailed');
+    }
     if (_isPaymentRow(row)) {
       return _needsMatchReview('statementSettlementNeedsReview');
     }
@@ -586,7 +592,8 @@ final class StatementServices {
                 const [])
             .any((issue) => issue.code == 'unresolvedDuplicate') &&
         candidate.assessment.reasons.contains('transaction date matches') &&
-        candidate.assessment.reasons.contains('merchant text matches') &&
+        (candidate.assessment.reasons.contains('merchant identity matches') ||
+            candidate.assessment.reasons.contains('merchant text matches')) &&
         duplicateCheck.value.candidates.every(
           (duplicate) => duplicate.transaction.id == candidate.transaction.id,
         )) {
@@ -623,6 +630,41 @@ final class StatementServices {
   bool _needsStatementConfidenceReview(StatementRow row) =>
       row.dispositionReason != 'userCorrected' &&
       intakePolicy.needsConfidenceReview(row.confidence);
+
+  /// Resolves persisted aliases and canonical merchant evidence before
+  /// reconciliation. Unknown evidence remains unresolved rather than being
+  /// silently persisted from an ambiguous similarity guess.
+  Future<StatementRow> _resolveMerchantForAssessment(StatementRow row) async {
+    if (merchants == null ||
+        (row.merchantId != null && row.dispositionReason == 'userCorrected')) {
+      return row;
+    }
+    final descriptor = _merchantDescriptor(row);
+    if (descriptor.isEmpty) return row;
+    final catalog = await merchants!.listAll();
+    final normalized = normalizeMerchantName(descriptor);
+    if (normalized.isEmpty) return row;
+    final established = catalog
+        .where(
+          (merchant) =>
+              merchant.status == MerchantStatus.active &&
+              (merchant.normalizedName == normalized ||
+                  merchant.aliases.any(
+                    (alias) =>
+                        alias.status == MerchantMatchingStatus.active &&
+                        alias.normalizedAlias == normalized,
+                  )),
+        )
+        .toList();
+    if (established.length > 1) return row;
+    final merchant =
+        established.firstOrNull ??
+        (row.merchantId == null
+            ? resolveMerchantFromEvidence(catalog, descriptor)
+            : null);
+    if (merchant == null) return row;
+    return _copyWithMerchant(row, merchant.id.value);
+  }
 
   Future<Set<String>> _consolidatedStatementKeys() async => {
     for (final group in await duplicateGroups.list())
@@ -761,6 +803,12 @@ final class StatementServices {
       for (final row in rows) {
         final persisted = persistedRows[row.id];
         final effectiveRow = persisted ?? row;
+        if (_hasPendingMerchantMapping(effectiveRow) &&
+            (effectiveRow.status == StatementRowStatus.pending ||
+                effectiveRow.status == StatementRowStatus.unresolved)) {
+          needsReview++;
+          continue;
+        }
         if (reviewedMatches != null) {
           final fresh = revalidated?[row.id];
           if (fresh == null) continue;
@@ -1462,53 +1510,204 @@ final class StatementServices {
   }
 
   Future<ApplicationResult<void>> correct(StatementRow row) => _runExclusive(
-    () => runApplication('correct statement row', () async {
-      final previous = (await statements.listRows(
-        row.statementId,
-      )).where((value) => value.id == row.id).firstOrNull;
-      await _invalidateAnalysis();
-      await statements.updateRow(row);
-      if (previous == null) {
-        return;
-      }
-      final previousHasDuplicateFacts =
-          previous.amount != null &&
-          previous.currency != null &&
-          previous.transactionDate != null &&
-          _canonicalDirection(previous) != null;
-      final currentHasDuplicateFacts =
-          row.amount != null &&
-          row.currency != null &&
-          row.transactionDate != null &&
-          _canonicalDirection(row) != null;
-      final previousKey = previousHasDuplicateFacts
-          ? _duplicateKeyForRow(previous)
-          : null;
-      final currentKey = currentHasDuplicateFacts
-          ? _duplicateKeyForRow(row)
-          : null;
-      if (previousKey == currentKey) return;
-      if (previousKey != null) {
-        await _repairDuplicateReview(previous, removeStatementReference: true);
-      }
-      if (currentKey != null && row.status == StatementRowStatus.unresolved) {
-        final activeIds = await duplicateGroups.findActiveTransactionIdsForKey(
-          currentKey,
-        );
-        if (activeIds.isNotEmpty) {
-          await _repairDuplicateReview(
-            row,
-            pendingStatementRows: [
-              DuplicateCandidateStatementRow(
-                statementId: row.statementId,
-                rowId: row.id,
+    () => runApplication('correct statement row', () => _correct(row)),
+  );
+
+  /// Corrects a row and remembers an explicit merchant choice without ever
+  /// replacing a mapping previously established for another merchant.
+  ///
+  /// The alias is deliberately based on original statement evidence, rather
+  /// than the editable description, so future imports can reproduce it.
+  Future<ApplicationResult<void>> correctAndRememberMerchant(
+    StatementRow row, {
+    required bool rememberMapping,
+  }) => _runExclusive(
+    () => runApplication('correct statement row and merchant mapping', () async {
+      MerchantAlias? aliasToPersist;
+      if (rememberMapping &&
+          row.merchantId != null &&
+          merchantAliases != null) {
+        final descriptor = _merchantDescriptor(row);
+        final normalized = normalizeMerchantName(descriptor);
+        if (normalized.isNotEmpty) {
+          final allMerchants = await merchants?.listAll() ?? const <Merchant>[];
+          final canonicalCollision = allMerchants
+              .where(
+                (merchant) =>
+                    merchant.status == MerchantStatus.active &&
+                    merchant.normalizedName == normalized &&
+                    merchant.id != MerchantId(row.merchantId!),
+              )
+              .firstOrNull;
+          if (canonicalCollision != null) {
+            throw const DomainValidationException(
+              code: DomainErrorCode.invalidState,
+              field: 'merchantAlias',
+              message: 'This statement description is already a merchant name.',
+            );
+          }
+          final existing = allMerchants
+              .expand((merchant) => merchant.aliases)
+              .where(
+                (alias) =>
+                    alias.status == MerchantMatchingStatus.active &&
+                    alias.normalizedAlias == normalized,
+              )
+              .firstOrNull;
+          if (existing != null &&
+              existing.merchantId != MerchantId(row.merchantId!)) {
+            throw const DomainValidationException(
+              code: DomainErrorCode.invalidState,
+              field: 'merchantAlias',
+              message:
+                  'This statement description is already mapped to another merchant.',
+            );
+          }
+          if (existing == null) {
+            final now = clock.now();
+            aliasToPersist = MerchantAlias(
+              id: MerchantAliasId(
+                'statement-alias.${row.statementId}.${row.id}',
               ),
-            ],
-          );
+              merchantId: MerchantId(row.merchantId!),
+              alias: descriptor,
+              createdAt: now,
+              updatedAt: now,
+            );
+          }
         }
       }
+      final normalized = normalizeMerchantName(_merchantDescriptor(row));
+      final context = _withoutMerchantMappingPending(row.sourceContext);
+      if (!rememberMapping || row.merchantId == null || normalized.isEmpty) {
+        await _correct(
+          _copy(
+            row,
+            status: row.status,
+            sourceContext: context,
+            clearSourceContext: context == null,
+            updatedAt: clock.now(),
+          ),
+        );
+        return;
+      }
+      if (merchantAliases == null) {
+        throw const RepositoryException(
+          RepositoryFailureCode.unavailable,
+          'remember statement merchant mapping',
+        );
+      }
+      // Persist the correction and retry intent together before any alias or
+      // repeated-row writes. Keep the intent until every step succeeds.
+      final pending = _copy(
+        row,
+        status: row.status,
+        sourceContext:
+            '${context ?? 'Local extraction'}; merchantMappingPending',
+        updatedAt: clock.now(),
+      );
+      await _correct(pending);
+      if (aliasToPersist != null) await merchantAliases!.save(aliasToPersist);
+      final rows = await statements.listRows(row.statementId);
+      for (final candidate in rows) {
+        if (candidate.id == row.id ||
+            (candidate.status != StatementRowStatus.pending &&
+                candidate.status != StatementRowStatus.unresolved) ||
+            candidate.dispositionReason == 'userCorrected' ||
+            normalizeMerchantName(_merchantDescriptor(candidate)) !=
+                normalized) {
+          continue;
+        }
+        await _correct(
+          StatementRow(
+            id: candidate.id,
+            statementId: candidate.statementId,
+            position: candidate.position,
+            originalText: candidate.originalText,
+            transactionDate: candidate.transactionDate,
+            postingDate: candidate.postingDate,
+            description: candidate.description,
+            merchantDescriptor: candidate.merchantDescriptor,
+            amount: candidate.amount,
+            currency: candidate.currency,
+            direction: candidate.direction,
+            kind: candidate.kind,
+            confidence: candidate.confidence,
+            sourceContext: candidate.sourceContext,
+            status: candidate.status,
+            transactionId: candidate.transactionId,
+            merchantId: row.merchantId,
+            categoryId: candidate.categoryId,
+            subcategoryId: candidate.subcategoryId,
+            tagIds: candidate.tagIds,
+            paymentSourceId: candidate.paymentSourceId,
+            sourceReferenceId: candidate.sourceReferenceId,
+            reviewReason: candidate.reviewReason,
+            dispositionReason: candidate.dispositionReason,
+            statusBeforeSkip: candidate.statusBeforeSkip,
+            createdAt: candidate.createdAt,
+            updatedAt: clock.now(),
+          ),
+        );
+      }
+      await statements.updateRow(
+        _copy(
+          pending,
+          status: pending.status,
+          sourceContext: context,
+          clearSourceContext: context == null,
+          updatedAt: clock.now(),
+        ),
+      );
     }),
   );
+
+  Future<void> _correct(StatementRow row) async {
+    final previous = (await statements.listRows(
+      row.statementId,
+    )).where((value) => value.id == row.id).firstOrNull;
+    await _invalidateAnalysis();
+    await statements.updateRow(row);
+    if (previous == null) {
+      return;
+    }
+    final previousHasDuplicateFacts =
+        previous.amount != null &&
+        previous.currency != null &&
+        previous.transactionDate != null &&
+        _canonicalDirection(previous) != null;
+    final currentHasDuplicateFacts =
+        row.amount != null &&
+        row.currency != null &&
+        row.transactionDate != null &&
+        _canonicalDirection(row) != null;
+    final previousKey = previousHasDuplicateFacts
+        ? _duplicateKeyForRow(previous)
+        : null;
+    final currentKey = currentHasDuplicateFacts
+        ? _duplicateKeyForRow(row)
+        : null;
+    if (previousKey == currentKey) return;
+    if (previousKey != null) {
+      await _repairDuplicateReview(previous, removeStatementReference: true);
+    }
+    if (currentKey != null && row.status == StatementRowStatus.unresolved) {
+      final activeIds = await duplicateGroups.findActiveTransactionIdsForKey(
+        currentKey,
+      );
+      if (activeIds.isNotEmpty) {
+        await _repairDuplicateReview(
+          row,
+          pendingStatementRows: [
+            DuplicateCandidateStatementRow(
+              statementId: row.statementId,
+              rowId: row.id,
+            ),
+          ],
+        );
+      }
+    }
+  }
 
   Future<ApplicationResult<List<ReconciliationMatchCandidate>>> likelyMatches(
     StatementRow row,
@@ -1522,8 +1721,9 @@ final class StatementServices {
           _canonicalDirection(row) == null) {
         return const [];
       }
+      final resolved = await _resolveMerchantForAssessment(row);
       final matches = _rankCanonicalStatementCandidates(
-        row,
+        resolved,
         paymentSourceId,
         await _statementCandidateContext(),
       );
@@ -1608,7 +1808,9 @@ final class StatementServices {
       direction: _directionForRow(row),
       sourceType: TransactionSourceType.import,
       transactionDate: date,
-      rawCounterparty: row.description ?? row.originalText,
+      rawCounterparty:
+          row.merchantDescriptor ?? row.description ?? row.originalText,
+      merchantId: row.merchantId == null ? null : MerchantId(row.merchantId!),
       paymentSourceId: PaymentSourceId(source),
       provenance: [
         Provenance(
@@ -1742,7 +1944,14 @@ final class StatementServices {
       final persisted = (await statements.listRows(
         row.statementId,
       )).where((value) => value.id == row.id).firstOrNull;
-      if (_isPaymentRow(persisted ?? row)) {
+      final resolvedRow = await _resolveMerchantForAssessment(persisted ?? row);
+      if (_hasPendingMerchantMapping(resolvedRow)) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'complete merchant mapping before confirming statement row',
+        );
+      }
+      if (_isPaymentRow(resolvedRow)) {
         _invalidSettlement('A card payment must link to a payment settlement.');
       }
       final alreadyLinked =
@@ -1757,7 +1966,7 @@ final class StatementServices {
               (value) => value.id == target.id,
             ) ||
             !_isCompatibleStatementTarget(
-              persisted ?? row,
+              resolvedRow,
               statement.paymentSourceId,
               target,
             )) {
@@ -2021,6 +2230,16 @@ final class StatementServices {
     String paymentSourceId, {
     required bool allowCreateNew,
   }) async {
+    // Import Data and individual Save use the same persisted alias resolution
+    // as review assessment. This enriches only the transaction being created;
+    // it never mutates prior canonical transactions.
+    row = await _resolveMerchantForAssessment(row);
+    if (_hasPendingMerchantMapping(row)) {
+      throw const RepositoryException(
+        RepositoryFailureCode.constraint,
+        'complete merchant mapping before confirming statement row',
+      );
+    }
     if (row.amount == null ||
         row.currency == null ||
         row.transactionDate == null ||
@@ -2356,6 +2575,7 @@ final class StatementServices {
     StatementRow row, {
     required StatementRowStatus status,
     String? transactionId,
+    String? sourceContext,
     String? sourceReferenceId,
     String? reviewReason,
     String? dispositionReason,
@@ -2363,6 +2583,7 @@ final class StatementServices {
     bool clearStatusBeforeSkip = false,
     bool clearTransactionId = false,
     bool clearSourceReference = false,
+    bool clearSourceContext = false,
     required DateTime updatedAt,
   }) => StatementRow(
     id: row.id,
@@ -2372,12 +2593,15 @@ final class StatementServices {
     transactionDate: row.transactionDate,
     postingDate: row.postingDate,
     description: row.description,
+    merchantDescriptor: row.merchantDescriptor,
     amount: row.amount,
     currency: row.currency,
     direction: row.direction,
     kind: row.kind,
     confidence: row.confidence,
-    sourceContext: row.sourceContext,
+    sourceContext: clearSourceContext
+        ? null
+        : sourceContext ?? row.sourceContext,
     status: status,
     transactionId: clearTransactionId
         ? null
@@ -2398,6 +2622,54 @@ final class StatementServices {
     createdAt: row.createdAt,
     updatedAt: updatedAt,
   );
+
+  static StatementRow _copyWithMerchant(StatementRow row, String merchantId) =>
+      StatementRow(
+        id: row.id,
+        statementId: row.statementId,
+        position: row.position,
+        originalText: row.originalText,
+        transactionDate: row.transactionDate,
+        postingDate: row.postingDate,
+        description: row.description,
+        merchantDescriptor: row.merchantDescriptor,
+        amount: row.amount,
+        currency: row.currency,
+        direction: row.direction,
+        kind: row.kind,
+        confidence: row.confidence,
+        sourceContext: row.sourceContext,
+        status: row.status,
+        transactionId: row.transactionId,
+        merchantId: merchantId,
+        categoryId: row.categoryId,
+        subcategoryId: row.subcategoryId,
+        tagIds: row.tagIds,
+        paymentSourceId: row.paymentSourceId,
+        sourceReferenceId: row.sourceReferenceId,
+        reviewReason: row.reviewReason,
+        dispositionReason: row.dispositionReason,
+        statusBeforeSkip: row.statusBeforeSkip,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      );
+
+  /// The descriptor is independent from editable description and full source
+  /// text. Historic rows without captured descriptors do not establish aliases.
+  static String _merchantDescriptor(StatementRow row) =>
+      row.merchantDescriptor?.trim().isNotEmpty == true
+      ? row.merchantDescriptor!.trim()
+      : '';
+
+  static bool _hasPendingMerchantMapping(StatementRow row) =>
+      row.sourceContext?.contains('; merchantMappingPending') == true;
+
+  static String? _withoutMerchantMappingPending(String? sourceContext) {
+    final value = sourceContext
+        ?.replaceAll('; merchantMappingPending', '')
+        .trim();
+    return value?.isEmpty == true ? null : value;
+  }
 
   static bool _isPaymentRow(StatementRow row) =>
       row.kind == StatementRowKind.payment ||

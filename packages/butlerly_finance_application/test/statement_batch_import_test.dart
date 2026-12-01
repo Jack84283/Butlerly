@@ -47,6 +47,76 @@ void main() {
   );
 
   test(
+    'established alias supplies canonical merchant matching evidence',
+    () async {
+      final merchant = Merchant(
+        id: MerchantId('merchant.costco'),
+        name: 'Costco',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.costco.whse'),
+            merchantId: MerchantId('merchant.costco'),
+            alias: 'COSTCO WHSE',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final existing = _transaction(
+        'costco-existing',
+        amount: '12',
+        paymentSourceId: 'source',
+        description: 'Costco purchase',
+        merchantId: merchant.id,
+      );
+      await transactions.save(existing);
+      final resolvedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([merchant]),
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final base = _row('costco-alias');
+      final statementRow = StatementRow(
+        id: base.id,
+        statementId: base.statementId,
+        position: base.position,
+        originalText: '2026-08-20 COSTCO WHSE #0147 USD 12.00',
+        transactionDate: base.transactionDate,
+        description: 'COSTCO WHSE #0147',
+        merchantDescriptor: 'COSTCO WHSE #0147',
+        amount: base.amount,
+        currency: base.currency,
+        direction: base.direction,
+        kind: base.kind,
+        confidence: base.confidence,
+        status: base.status,
+        merchantId: 'merchant.inferred',
+        createdAt: base.createdAt,
+        updatedAt: base.updatedAt,
+      );
+
+      final result = await resolvedService.assessMatches([
+        statementRow,
+      ], 'source');
+
+      expect(
+        (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[base.id]
+            ?.status,
+        StatementMatchStatus.matched,
+      );
+      expect(
+        (await transactions.findById(existing.id))?.merchantId,
+        merchant.id,
+      );
+    },
+  );
+
+  test(
     'matching assessment distinguishes new and incomplete rows without writes',
     () async {
       final before = await transactions.listAll();
@@ -62,6 +132,211 @@ void main() {
       expect(await transactions.listAll(), orderedEquals(before));
     },
   );
+
+  test(
+    'remembered merchant correction applies only to matching open rows',
+    () async {
+      final merchant = Merchant(
+        id: MerchantId('merchant.costco'),
+        name: 'Costco',
+      );
+      final aliases = _Aliases();
+      final mappedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([merchant]),
+        merchantAliases: aliases,
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final selected = _row('costco-selected');
+      final repeated = _row('costco-repeated');
+      final deferred = _row(
+        'costco-deferred',
+        status: StatementRowStatus.deferred,
+      );
+      final unrelated = _row('other');
+      StatementRow withDescriptor(
+        StatementRow row,
+        String descriptor, {
+        String? merchantId,
+      }) => StatementRow(
+        id: row.id,
+        statementId: row.statementId,
+        position: row.position,
+        originalText: descriptor,
+        transactionDate: row.transactionDate,
+        postingDate: row.postingDate,
+        description: descriptor,
+        merchantDescriptor: descriptor,
+        amount: row.amount,
+        currency: row.currency,
+        direction: row.direction,
+        kind: row.kind,
+        confidence: row.confidence,
+        status: row.status,
+        merchantId: merchantId,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      );
+      await statements.saveRows([
+        withDescriptor(selected, 'COSTCO WHSE #0147'),
+        withDescriptor(
+          repeated,
+          'COSTCO WHSE #0147',
+          merchantId: 'merchant.inferred',
+        ),
+        withDescriptor(deferred, 'COSTCO WHSE #0147'),
+        unrelated,
+      ]);
+
+      final result = await mappedService.correctAndRememberMerchant(
+        withDescriptor(
+          selected,
+          'COSTCO WHSE #0147',
+          merchantId: merchant.id.value,
+        ),
+        rememberMapping: true,
+      );
+
+      expect(result, isA<ApplicationSuccess<void>>());
+      expect(aliases.values.single.normalizedAlias, 'costco whse');
+      expect(
+        statements.rows.singleWhere((row) => row.id == repeated.id).merchantId,
+        merchant.id.value,
+      );
+      expect(
+        statements.rows.singleWhere((row) => row.id == deferred.id).merchantId,
+        isNull,
+      );
+      expect(
+        statements.rows.singleWhere((row) => row.id == unrelated.id).merchantId,
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'failed alias persistence leaves a durable retryable merchant correction',
+    () async {
+      final merchant = Merchant(
+        id: MerchantId('merchant.costco'),
+        name: 'Costco',
+      );
+      final aliases = _Aliases()..failSaves = true;
+      final mappedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([merchant]),
+        merchantAliases: aliases,
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final original = _row('retry-alias');
+      await statements.saveRows([original]);
+      final corrected = StatementRow(
+        id: original.id,
+        statementId: original.statementId,
+        position: original.position,
+        originalText: '2026-08-20 COSTCO WHSE #0147 USD 12.00',
+        transactionDate: original.transactionDate,
+        description: 'Costco correction',
+        merchantDescriptor: 'COSTCO WHSE #0147',
+        amount: original.amount,
+        currency: original.currency,
+        direction: original.direction,
+        kind: original.kind,
+        confidence: original.confidence,
+        status: original.status,
+        merchantId: merchant.id.value,
+        dispositionReason: 'userCorrected',
+        createdAt: original.createdAt,
+        updatedAt: original.updatedAt,
+      );
+
+      final failed = await mappedService.correctAndRememberMerchant(
+        corrected,
+        rememberMapping: true,
+      );
+
+      expect(failed, isA<ApplicationFailure<void>>());
+      expect(aliases.values, isEmpty);
+      expect(statements.rows.single.merchantId, merchant.id.value);
+      expect(statements.rows.single.dispositionReason, 'userCorrected');
+      expect(
+        statements.rows.single.sourceContext,
+        contains('merchantMappingPending'),
+      );
+
+      aliases.failSaves = false;
+      final retried = await mappedService.correctAndRememberMerchant(
+        statements.rows.single,
+        rememberMapping: true,
+      );
+
+      expect(retried, isA<ApplicationSuccess<void>>());
+      expect(aliases.values, hasLength(1));
+      expect(aliases.values.single.alias, 'COSTCO WHSE #0147');
+      expect(statements.rows.single.dispositionReason, 'userCorrected');
+      expect(
+        statements.rows.single.sourceContext,
+        isNot(contains('merchantMappingPending')),
+      );
+    },
+  );
+
+  test('rejects remembering an alias that is another merchant name', () async {
+    final selected = Merchant(
+      id: MerchantId('merchant.selected'),
+      name: 'Costco',
+    );
+    final canonical = Merchant(
+      id: MerchantId('merchant.target'),
+      name: 'Target',
+    );
+    final aliases = _Aliases();
+    final mappedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([selected, canonical]),
+      merchantAliases: aliases,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final row = _row('canonical-collision');
+    await statements.saveRows([row]);
+    final result = await mappedService.correctAndRememberMerchant(
+      StatementRow(
+        id: row.id,
+        statementId: row.statementId,
+        position: row.position,
+        originalText: row.originalText,
+        transactionDate: row.transactionDate,
+        description: 'Target',
+        merchantDescriptor: 'Target',
+        amount: row.amount,
+        currency: row.currency,
+        direction: row.direction,
+        kind: row.kind,
+        confidence: row.confidence,
+        status: row.status,
+        merchantId: selected.id.value,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      ),
+      rememberMapping: true,
+    );
+
+    expect(result, isA<ApplicationFailure<void>>());
+    expect(aliases.values, isEmpty);
+    expect(statements.rows.single.merchantId, isNull);
+  });
 
   test(
     'classifies a 19-item statement without changing existing purchases',
@@ -1576,6 +1851,7 @@ StatementRow _row(
   transactionDate: DateTime.utc(2026, 8, 20),
   postingDate: postingDate,
   description: 'Merchant $id',
+  merchantDescriptor: 'Merchant $id',
   amount: amount,
   currency: currency,
   direction: direction,
@@ -1597,6 +1873,7 @@ Transaction _transaction(
   String? subcategoryId,
   String? paymentSourceId,
   String? description,
+  MerchantId? merchantId,
   String transactionDate = '2026-08-20',
   TransactionSourceType sourceType = TransactionSourceType.manual,
 }) => Transaction(
@@ -1608,6 +1885,7 @@ Transaction _transaction(
   ),
   direction: TransactionDirection.expense,
   sourceType: sourceType,
+  merchantId: merchantId,
   transactionDate: transactionDate,
   paymentSourceId: paymentSourceId == null
       ? null
@@ -1636,14 +1914,45 @@ final class _ReceiptLinks implements ReconciliationLinkRepository {
 }
 
 final class _Merchants implements MerchantRepository {
+  _Merchants([this.values = const []]);
+  final List<Merchant> values;
   @override
   Future<Merchant?> findById(MerchantId id) async => null;
 
   @override
-  Future<List<Merchant>> listAll() async => const [];
+  Future<List<Merchant>> listAll() async => values;
 
   @override
   Future<void> save(Merchant merchant) async {}
+}
+
+class _Aliases implements MerchantAliasRepository {
+  final values = <MerchantAlias>[];
+  bool failSaves = false;
+
+  @override
+  Future<MerchantAlias?> findById(MerchantAliasId id) async =>
+      values.where((value) => value.id == id).firstOrNull;
+
+  @override
+  Future<List<MerchantAlias>> listForMerchant(MerchantId merchantId) async =>
+      values.where((value) => value.merchantId == merchantId).toList();
+
+  @override
+  Future<void> remove(MerchantAliasId id) async =>
+      values.removeWhere((value) => value.id == id);
+
+  @override
+  Future<void> save(MerchantAlias alias) async {
+    if (failSaves) {
+      throw const RepositoryException(
+        RepositoryFailureCode.unavailable,
+        'injected alias persistence failure',
+      );
+    }
+    values.removeWhere((value) => value.id == alias.id);
+    values.add(alias);
+  }
 }
 
 final class _FailingEvidence implements EvidenceRepository {
