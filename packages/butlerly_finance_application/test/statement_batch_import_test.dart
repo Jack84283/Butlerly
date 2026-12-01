@@ -116,6 +116,59 @@ void main() {
     },
   );
 
+  test('recognizes 7-Eleven store descriptors before confirmation', () async {
+    final merchant = Merchant(
+      id: MerchantId('merchant.7_eleven'),
+      name: '7-Eleven',
+    );
+    final resolvedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([merchant]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final base = _row('seven');
+    final row = StatementRow(
+      id: base.id,
+      statementId: base.statementId,
+      position: base.position,
+      originalText: '7-ELEVEN 14315',
+      merchantDescriptor: '7-ELEVEN 14315',
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+      status: StatementRowStatus.pending,
+    );
+    final result = await resolvedService.recognizeMerchants([row]);
+    expect(
+      (result as ApplicationSuccess<List<StatementRow>>)
+          .value.single.merchantId,
+      merchant.id.value,
+    );
+    expect(await transactions.listAll(), isEmpty);
+  });
+
+  test('matches unique exact financial facts despite different text', () async {
+    await transactions.save(
+      _transaction(
+        'existing-financial',
+        amount: '12',
+        paymentSourceId: 'source',
+        description: 'Unrelated descriptor',
+      ),
+    );
+    final row = _row('financial');
+    final result = await service.assessMatches([row], 'source');
+    expect(
+      (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+          .value[row.id]?.status,
+      StatementMatchStatus.matched,
+    );
+    expect(await transactions.listAll(), hasLength(1));
+  });
+
   test(
     'matching assessment distinguishes new and incomplete rows without writes',
     () async {
