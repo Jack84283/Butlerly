@@ -416,7 +416,8 @@ void main() {
     expect(await resolve('Market alias terminal'), 'merchant.alias');
     expect(await resolve('Premium service charge'), 'merchant.pattern');
     expect(await resolve('foo premium'), 'merchant.specific');
-    expect(await resolve('same evidence'), 'merchant.tie-a');
+    // Equal evidence cannot establish a unique merchant identity.
+    expect(await resolve('same evidence'), isNull);
   });
 
   test(
