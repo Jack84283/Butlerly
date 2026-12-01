@@ -174,7 +174,36 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
       if (merchant.status != MerchantStatus.active) return false;
       return merchant.normalizedName.replaceAll(' ', '') == compact;
     }).toList();
-    return candidates.length == 1 ? candidates.single : null;
+    if (candidates.length == 1) return candidates.single;
+    if (candidates.isNotEmpty) return null;
+    // Only allow a single edit within a sufficiently long token, with
+    // identical surrounding tokens. Never drop a business qualifier.
+    final tokens = normalized.split(' ');
+    final fuzzy = values.where((merchant) {
+      if (merchant.status != MerchantStatus.active) return false;
+      final names = [
+        merchant.normalizedName,
+        ...merchant.aliases
+            .where((alias) => alias.status == MerchantMatchingStatus.active)
+            .map((alias) => alias.normalizedAlias),
+      ];
+      return names.any((name) {
+        final other = name.split(' ');
+        if (tokens.length != other.length) return false;
+        var differences = 0;
+        for (var i = 0; i < tokens.length; i++) {
+          if (tokens[i] == other[i]) continue;
+          if (++differences > 1 ||
+              tokens[i].length < 6 ||
+              other[i].length < 6 ||
+              !_singleMerchantEdit(tokens[i], other[i])) {
+            return false;
+          }
+        }
+        return differences == 1;
+      });
+    }).toList();
+    return fuzzy.length == 1 ? fuzzy.single : null;
   }
   matches.sort(_MerchantMatch.compare);
   if (matches.length > 1 &&
@@ -183,6 +212,26 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
     return null;
   }
   return matches.first.merchant;
+}
+
+
+bool _singleMerchantEdit(String a, String b) {
+  if ((a.length - b.length).abs() > 1) return false;
+  if (a.length > b.length) return _singleMerchantEdit(b, a);
+  var i = 0;
+  var j = 0;
+  var edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] == b[j]) {
+      i++;
+      j++;
+    } else {
+      if (++edits > 1) return false;
+      if (a.length == b.length) i++;
+      j++;
+    }
+  }
+  return edits + b.length - j == 1;
 }
 
 (CategoryId, CategoryId?)? consistentClassification(List<Transaction> values) {
