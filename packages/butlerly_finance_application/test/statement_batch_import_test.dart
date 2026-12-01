@@ -141,6 +141,7 @@ void main() {
       updatedAt: base.updatedAt,
       status: StatementRowStatus.pending,
     );
+    final before = await transactions.listAll();
     final result = await resolvedService.recognizeMerchants([row]);
     expect(
       (result as ApplicationSuccess<List<StatementRow>>)
@@ -149,7 +150,7 @@ void main() {
           .merchantId,
       merchant.id.value,
     );
-    expect(await transactions.listAll(), isEmpty);
+    expect(await transactions.listAll(), orderedEquals(before));
   });
 
   test('matches unique exact financial facts despite different text', () async {
@@ -162,6 +163,7 @@ void main() {
       ),
     );
     final row = _row('financial');
+    final before = await transactions.listAll();
     final result = await service.assessMatches([row], 'source');
     expect(
       (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
@@ -169,7 +171,7 @@ void main() {
           ?.status,
       StatementMatchStatus.matched,
     );
-    expect(await transactions.listAll(), hasLength(1));
+    expect(await transactions.listAll(), orderedEquals(before));
   });
 
   test(
