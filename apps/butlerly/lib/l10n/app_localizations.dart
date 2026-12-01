@@ -1305,7 +1305,7 @@ class AppLocalizations {
       'extractionDiagnostics': 'Extraction diagnostics',
       'deleteStatementTitle': 'Delete this statement?',
       'deleteStatementBody':
-          'No transactions were created from this statement. The statement file and extracted data will be permanently removed.',
+          'The statement file and extracted data will be permanently removed. Existing financial transactions will be kept.',
       'statementDeleted': 'Statement deleted.',
       'statementDeleteFailed': 'The statement could not be deleted safely.',
       'statementHasTransactions':
@@ -2417,7 +2417,7 @@ class AppLocalizations {
       'deleteStatement': '删除账单',
       'extractionDiagnostics': '提取诊断',
       'deleteStatementTitle': '删除此账单？',
-      'deleteStatementBody': '此账单尚未创建交易。账单文件和提取数据将被永久删除。',
+      'deleteStatementBody': '账单文件和提取数据将被永久删除。已有财务交易将保留。',
       'statementDeleted': '账单已删除。',
       'statementDeleteFailed': '无法安全删除账单。',
       'statementHasTransactions': '此账单包含已保存交易，无法在此删除。',
@@ -3758,7 +3758,7 @@ class AppLocalizations {
       'extractionDiagnostics': 'Diagnóstico de extracción',
       'deleteStatementTitle': '¿Eliminar este extracto?',
       'deleteStatementBody':
-          'No se crearon transacciones desde este extracto. El archivo y los datos extraídos se eliminarán permanentemente.',
+          'El archivo y los datos extraídos se eliminarán permanentemente. Se conservarán las transacciones financieras existentes.',
       'statementDeleted': 'Extracto eliminado.',
       'statementDeleteFailed':
           'No se pudo eliminar el extracto de forma segura.',

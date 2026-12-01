@@ -326,15 +326,6 @@ final class SqliteStatementRepository
       );
       if (statement.isEmpty) return false;
       final evidenceId = statement.single['evidence_id']! as String;
-      final rows = await tx.query(
-        'statement_rows',
-        columns: ['transaction_id'],
-        where:
-            'statement_id = ? AND (transaction_id IS NOT NULL OR status = ?)',
-        whereArgs: [id, StatementRowStatus.settled.name],
-        limit: 1,
-      );
-      if (rows.isNotEmpty) return false;
       final evidence = await tx.query(
         'evidence_items',
         columns: ['provenance_id'],
@@ -345,11 +336,10 @@ final class SqliteStatementRepository
       if (evidence.isEmpty) return false;
       final provenanceId = evidence.single['provenance_id']! as String;
       final dependencies = await tx.rawQuery(
-        '''SELECT 1 FROM attachment_links WHERE evidence_id = ?
-           UNION ALL SELECT 1 FROM transaction_provenances WHERE provenance_id = ?
+        '''SELECT 1 FROM transaction_provenances WHERE provenance_id = ?
            UNION ALL SELECT 1 FROM suggestions WHERE provenance_id = ?
            LIMIT 1''',
-        [evidenceId, provenanceId, provenanceId],
+        [provenanceId, provenanceId],
       );
       return dependencies.isEmpty;
     });
@@ -372,20 +362,6 @@ final class SqliteStatementRepository
             'remove statement',
           );
         }
-        final savedRows = await tx.query(
-          'statement_rows',
-          columns: ['transaction_id'],
-          where:
-              'statement_id = ? AND (transaction_id IS NOT NULL OR status = ?)',
-          whereArgs: [id, StatementRowStatus.settled.name],
-          limit: 1,
-        );
-        if (savedRows.isNotEmpty) {
-          throw const RepositoryException(
-            RepositoryFailureCode.constraint,
-            'remove statement with financial records',
-          );
-        }
         final evidenceId = statement.single['evidence_id']! as String;
         final evidence = await tx.query(
           'evidence_items',
@@ -397,6 +373,12 @@ final class SqliteStatementRepository
         final extractionProvenances = await tx.query(
           'extractions',
           columns: ['provenance_id'],
+          where: 'evidence_id = ?',
+          whereArgs: [evidenceId],
+        );
+        // Remove document attachments, not the financial transactions.
+        await tx.delete(
+          'attachment_links',
           where: 'evidence_id = ?',
           whereArgs: [evidenceId],
         );

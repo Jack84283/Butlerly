@@ -103,7 +103,11 @@ final class ProposeTransactionClassification {
 
 /// Resolves a merchant only through Butlerly's deterministic canonical,
 /// alias, and normalization-pattern matching rules.
-Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
+Merchant? resolveMerchantFromEvidence(
+  Iterable<Merchant> values,
+  String? text, {
+  Merchant? Function()? fallback,
+}) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return null;
   final matches = <_MerchantMatch>[];
@@ -167,8 +171,13 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
       matches.add(evidence.first);
     }
   }
-  if (matches.isEmpty) return null;
+  if (matches.isEmpty) return fallback?.call();
   matches.sort(_MerchantMatch.compare);
+  if (matches.length > 1 &&
+      matches[0].evidenceLength == matches[1].evidenceLength &&
+      matches[0].kind == matches[1].kind) {
+    return null;
+  }
   return matches.first.merchant;
 }
 
@@ -197,7 +206,7 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
 
 /// A match is ranked by the evidence that matched the source text, not by the
 /// merchant's canonical name. Longer evidence is more specific; the kind rank
-/// only resolves equal-length matches, and the merchant ID makes ties stable.
+/// only resolves equal-length matches. Equal evidence remains ambiguous.
 enum _MerchantMatchKind {
   exactCanonical(5),
   exactAlias(4),

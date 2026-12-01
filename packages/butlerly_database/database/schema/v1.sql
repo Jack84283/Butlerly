@@ -326,7 +326,7 @@ CREATE TABLE statement_rows (
       confidence REAL CHECK(confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
       source_context TEXT,
       status TEXT NOT NULL,
-      transaction_id TEXT REFERENCES transactions(id),
+      transaction_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       merchant_id TEXT REFERENCES merchants(id),

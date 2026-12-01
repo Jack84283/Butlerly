@@ -834,11 +834,9 @@ void main() {
           (await sourceRepository.findById(PaymentSourceId('card')))!.type,
           PaymentSourceType.card,
         );
-        expect(await statements.canDeleteStatement(cardStatement.id), isFalse);
-        await expectLater(
-          statements.removeStatement(cardStatement.id),
-          throwsA(isA<RepositoryException>()),
-        );
+        // A processed statement can now be deleted independently, but
+        // retain it here to exercise the existing settlement correction flow.
+        expect(await statements.canDeleteStatement(cardStatement.id), isTrue);
         expect(
           await service(database).unlinkPayment(cardStatement.id, cardRow.id),
           isA<ApplicationSuccess<void>>(),
