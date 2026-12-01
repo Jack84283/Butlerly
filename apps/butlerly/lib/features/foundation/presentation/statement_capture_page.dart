@@ -1646,6 +1646,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   StatementMatchStatus? _matchFilter;
   var _matchRequest = 0;
   var _matching = false;
+  Map<String, String> _recognizedMerchantIds = const {};
   var _matchFailed = false;
 
   String _matchLabel(BuildContext context, StatementMatchStatus status) =>
@@ -1660,11 +1661,17 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     final source = _sourceId;
     setState(() {
       _matches = const {};
+      _recognizedMerchantIds = const {};
       _matchFilter = null;
       _matching = source != null;
       _matchFailed = false;
     });
     unawaited(_refreshMissingStatementEvidence());
+    final recognition = await widget.service.recognizeMerchants(_rows);
+    if (!mounted || request != _matchRequest) return;
+    if (recognition case ApplicationSuccess<Map<String, String>>(:final value)) {
+      setState(() => _recognizedMerchantIds = value);
+    }
     if (source == null) return;
     final result = await widget.service.assessMatches(_rows, source);
     if (!mounted || request != _matchRequest) return;
@@ -2463,7 +2470,8 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     var direction = row.direction;
     var subcategoryId = row.subcategoryId;
     var categoryId = row.categoryId;
-    var merchantId = row.merchantId;
+    var merchantId = _recognizedMerchantIds[row.id] ?? row.merchantId;
+    var merchantSelected = false;
     var rememberMerchantMapping =
         row.sourceContext?.contains('merchantMappingPending') == true &&
         row.merchantId != null;
@@ -2508,14 +2516,15 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                           createTooltip: context.l10n.text('create'),
                           onChanged: (value) => setDialogState(() {
                             merchantId = value;
+                            merchantSelected = true;
                             // An intentional merchant correction is the
                             // only case where remembering is preselected.
                             rememberMerchantMapping =
-                                value != null && value != row.merchantId;
+                                value != null && merchantSelected;
                           }),
                         ),
                         if (merchantId != null &&
-                            (merchantId != row.merchantId ||
+                            (merchantSelected ||
                                 row.sourceContext?.contains(
                                       'merchantMappingPending',
                                     ) ==
@@ -2685,7 +2694,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
           : StatementRowStatus.unresolved,
       categoryId: categoryId,
       subcategoryId: subcategoryId,
-      merchantId: merchantId,
+      merchantId: merchantSelected ? merchantId : row.merchantId,
       tagIds: tagIds.toList(growable: false),
       paymentSourceId: row.paymentSourceId,
       sourceReferenceId: row.sourceReferenceId,
@@ -3161,6 +3170,12 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                         row.description ?? row.originalText,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
+                      if (widget.masterData.presentation.merchantName(
+                            _recognizedMerchantIds[row.id] ?? row.merchantId,
+                          )
+                          case final merchantName?
+                          when merchantName != row.description)
+                        Text(merchantName),
                       Text(
                         [
                           if (row.transactionDate != null ||

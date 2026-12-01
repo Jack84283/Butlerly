@@ -634,17 +634,44 @@ final class StatementServices {
   /// Resolves persisted aliases and canonical merchant evidence before
   /// reconciliation. Unknown evidence remains unresolved rather than being
   /// silently persisted from an ambiguous similarity guess.
-  Future<StatementRow> _resolveMerchantForAssessment(StatementRow row) async {
+  Future<ApplicationResult<Map<String, String>>> recognizeMerchants(
+    List<StatementRow> rows,
+  ) => _runExclusive(
+    () => runApplication('recognize statement merchants', () async {
+      final catalog = await merchants?.listAll() ?? const <Merchant>[];
+      final matches = <String, String>{};
+      for (final row in rows) {
+        if (row.status != StatementRowStatus.pending &&
+            row.status != StatementRowStatus.unresolved) {
+          continue;
+        }
+        final resolved = await _resolveMerchantForAssessment(
+          row,
+          catalog: catalog,
+        );
+        if (resolved.merchantId case final id?) matches[row.id] = id;
+      }
+      return Map.unmodifiable(matches);
+    }),
+  );
+
+  Future<StatementRow> _resolveMerchantForAssessment(
+    StatementRow row, {
+    List<Merchant>? catalog,
+  }) async {
     if (merchants == null ||
         (row.merchantId != null && row.dispositionReason == 'userCorrected')) {
       return row;
     }
     final descriptor = _merchantDescriptor(row);
-    if (descriptor.isEmpty) return row;
-    final catalog = await merchants!.listAll();
-    final normalized = normalizeMerchantName(descriptor);
+    // Older rows may not have a captured descriptor. Their editable
+    // description can assist recognition but must not establish an alias.
+    final text = descriptor.isEmpty ? row.description ?? '' : descriptor;
+    if (text.trim().isEmpty) return row;
+    final values = catalog ?? await merchants!.listAll();
+    final normalized = normalizeMerchantName(text);
     if (normalized.isEmpty) return row;
-    final established = catalog
+    final established = values
         .where(
           (merchant) =>
               merchant.status == MerchantStatus.active &&
@@ -660,10 +687,30 @@ final class StatementServices {
     final merchant =
         established.firstOrNull ??
         (row.merchantId == null
-            ? resolveMerchantFromEvidence(catalog, descriptor)
+            ? resolveMerchantFromEvidence(values, text) ??
+                  _compactMerchantMatch(values, normalized)
             : null);
     if (merchant == null) return row;
     return _copyWithMerchant(row, merchant.id.value);
+  }
+
+  // Recognize spacing variations without guessing a different business.
+  static Merchant? _compactMerchantMatch(
+    List<Merchant> values,
+    String normalized,
+  ) {
+    final compact = normalized.replaceAll(' ', '');
+    if (compact.length < 5) return null;
+    final matches = values.where((merchant) {
+      if (merchant.status != MerchantStatus.active) return false;
+      return merchant.normalizedName.replaceAll(' ', '') == compact ||
+          merchant.aliases.any(
+            (alias) =>
+                alias.status == MerchantMatchingStatus.active &&
+                alias.normalizedAlias.replaceAll(' ', '') == compact,
+          );
+    }).toList();
+    return matches.length == 1 ? matches.single : null;
   }
 
   Future<Set<String>> _consolidatedStatementKeys() async => {
