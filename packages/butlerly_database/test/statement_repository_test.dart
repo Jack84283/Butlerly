@@ -837,7 +837,7 @@ void main() {
   );
 
   test(
-    'statement removal refuses rows already linked to a transaction',
+    'statement removal preserves rows already imported as transactions',
     () async {
       final now = DateTime.utc(2026);
       await statements.saveStatement(
@@ -886,17 +886,28 @@ void main() {
           currency: 'USD',
           transactionDate: DateTime.utc(2026, 8, 12),
           direction: TransactionDirection.expense.name,
-          status: StatementRowStatus.pending,
+          status: StatementRowStatus.linked,
           transactionId: 'existing-transaction',
           createdAt: now,
           updatedAt: now,
         ),
       ]);
-      expect(
-        () => statements.removeStatement('protected-statement'),
-        throwsA(isA<RepositoryException>()),
+      await SqliteEvidenceRepository(database).link(
+        AttachmentLink(
+          id: AttachmentLinkId('statement-link'),
+          transactionId: TransactionId('existing-transaction'),
+          evidenceId: EvidenceId('evidence'),
+          createdAt: now,
+        ),
       );
-      expect(await statements.findStatement('protected-statement'), isNotNull);
+      expect(await statements.canDeleteStatement('protected-statement'), isTrue);
+      await statements.removeStatement('protected-statement');
+      expect(await statements.findStatement('protected-statement'), isNull);
+      expect(
+        await transactions.findById(TransactionId('existing-transaction')),
+        isNotNull,
+      );
+      expect(await database.connection.query('attachment_links'), isEmpty);
     },
   );
 

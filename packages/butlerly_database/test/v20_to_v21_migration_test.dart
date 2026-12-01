@@ -31,6 +31,7 @@ void main() {
         path: path,
         schemaSql: current,
         migrations: {21: await migrationSqlForVersion(21)},
+        targetVersion: 21,
       );
       addTearDown(() async {
         await old.close();

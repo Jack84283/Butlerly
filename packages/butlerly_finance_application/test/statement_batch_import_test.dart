@@ -116,6 +116,55 @@ void main() {
     },
   );
 
+  test('recognizes statement descriptors without changing source rows', () async {
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([
+        Merchant(id: MerchantId('seven'), name: '7-Eleven'),
+        Merchant(id: MerchantId('starbucks'), name: 'Starbucks'),
+        Merchant(id: MerchantId('costco'), name: 'Costco'),
+        Merchant(id: MerchantId('costco-gas'), name: 'Costco Gas'),
+      ]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final rows = [
+      for (final descriptor in [
+        '7-ELEVEN 14315',
+        'STAR BUCKS',
+        'COSTCO GAS #0147',
+        'COSTCO WHSE #0147',
+        'UNKNOWN STORE 1234',
+      ])
+        StatementRow(
+          id: descriptor,
+          statementId: 'statement',
+          position: 0,
+          originalText: descriptor,
+          merchantDescriptor: descriptor,
+          status: StatementRowStatus.pending,
+          createdAt: now,
+          updatedAt: now,
+        ),
+    ];
+    final before = await transactions.listAll();
+    final result = await service.recognizeMerchants(rows);
+    expect(
+      (result as ApplicationSuccess<Map<String, String>>).value,
+      {
+        '7-ELEVEN 14315': 'seven',
+        'STAR BUCKS': 'starbucks',
+        'COSTCO GAS #0147': 'costco-gas',
+        'COSTCO WHSE #0147': 'costco',
+      },
+    );
+    expect(rows.every((row) => row.merchantId == null), isTrue);
+    expect(await transactions.listAll(), orderedEquals(before));
+  });
+
   test(
     'matching assessment distinguishes new and incomplete rows without writes',
     () async {
