@@ -167,8 +167,21 @@ Merchant? resolveMerchantFromEvidence(Iterable<Merchant> values, String? text) {
       matches.add(evidence.first);
     }
   }
-  if (matches.isEmpty) return null;
+  if (matches.isEmpty) {
+    final compact = normalized.replaceAll(' ', '');
+    if (compact.length < 5) return null;
+    final candidates = values.where((merchant) {
+      if (merchant.status != MerchantStatus.active) return false;
+      return merchant.normalizedName.replaceAll(' ', '') == compact;
+    }).toList();
+    return candidates.length == 1 ? candidates.single : null;
+  }
   matches.sort(_MerchantMatch.compare);
+  if (matches.length > 1 &&
+      matches[0].evidenceLength == matches[1].evidenceLength &&
+      matches[0].kind == matches[1].kind) {
+    return null;
+  }
   return matches.first.merchant;
 }
 
