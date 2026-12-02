@@ -10,6 +10,7 @@ import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/core/evidence/platform_ocr_recognizer.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
+import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/features/foundation/presentation/statement_capture_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -253,6 +254,162 @@ void main() {
     expect(status, findsOneWidget);
   });
 
+  for (final merchantViewport in [
+    const Size(390, 1100),
+    const Size(1200, 1100),
+  ]) {
+    testWidgets(
+      'packaged merchant is authoritative in review at ${merchantViewport.width}',
+      (tester) async {
+        tester.view.physicalSize = merchantViewport;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => {
+            'text': '''
+Costco Anywhere Visa Card by Citi
+Account number ending in: 1234
+Billing period: 10/19/2026 - 11/18/2026
+Page 1 of 1
+CARDHOLDER SUMMARY
+New Charges USD 14.82
+ACCOUNT SUMMARY
+Sale Date Post Date Description Amount
+Purchases
+11/04 11/05 7-ELEVEN 14315 14.82
+''',
+          },
+        );
+
+        await capture(
+          tester,
+          viewport: Size(merchantViewport.width, 1000),
+          theme: merchantViewport.width >= 1200
+              ? AppTheme.navy
+              : AppTheme.light,
+        );
+        await tester.runAsync(() async {
+          final row = (await database.database.query('statement_rows')).single;
+          expect(row['merchant_descriptor'], '7-ELEVEN 14315');
+          expect(row['merchant_id'], 'merchant.7_eleven');
+          expect(row['original_text'], contains('7-ELEVEN 14315'));
+        });
+
+        await tester.tap(find.byType(ButlerlyCard).first);
+        for (
+          var attempt = 0;
+          attempt < 100 && find.text('7-Eleven').evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        expect(find.text('7-Eleven'), findsOneWidget);
+        final edit = find.widgetWithText(ButlerlyCompactActionButton, 'Edit');
+        await tester.ensureVisible(edit);
+        await tester.tap(edit);
+        for (
+          var attempt = 0;
+          attempt < 100 &&
+              find.byType(ButlerlyMerchantSelector).evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        expect(
+          tester
+              .widget<ButlerlyMerchantSelector>(
+                find.byType(ButlerlyMerchantSelector),
+              )
+              .value,
+          'merchant.7_eleven',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Amount'),
+          '15.00',
+        );
+        final expectedMerchant = merchantViewport.width >= 1200
+            ? 'merchant.costco'
+            : 'merchant.7_eleven';
+        final expectedMerchantName = merchantViewport.width >= 1200
+            ? 'Costco'
+            : '7-Eleven';
+        if (merchantViewport.width >= 1200) {
+          tester
+              .widget<ButlerlyMerchantSelector>(
+                find.byType(ButlerlyMerchantSelector),
+              )
+              .onChanged(expectedMerchant);
+          await tester.pump();
+          tester
+              .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+              .onChanged!(false);
+          await tester.pump();
+        }
+        final saveCorrections = find.widgetWithText(
+          FilledButton,
+          'Save corrections',
+        );
+        await tester.ensureVisible(saveCorrections);
+        await tester.pumpAndSettle();
+        await tester.tap(saveCorrections);
+        for (var attempt = 0; attempt < 100; attempt++) {
+          final saved = await tester.runAsync(
+            () => database.database.query('statement_rows'),
+          );
+          if (saved?.single['amount'] == '15' &&
+              saved?.single['merchant_id'] == expectedMerchant) {
+            break;
+          }
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        await tester.runAsync(() async {
+          final row = (await database.database.query('statement_rows')).single;
+          expect(row['merchant_id'], expectedMerchant, reason: '$row');
+          expect(row['amount'], '15');
+          expect(
+            row['source_context'],
+            contains(
+              merchantViewport.width >= 1200
+                  ? 'merchantExplicitlySelected'
+                  : 'merchantInferred',
+            ),
+          );
+        });
+        for (
+          var attempt = 0;
+          attempt < 100 &&
+              find.byType(ButlerlyMerchantSelector).evaluate().isNotEmpty;
+          attempt++
+        ) {
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        expect(find.byType(ButlerlyMerchantSelector), findsNothing);
+        for (
+          var attempt = 0;
+          attempt < 100 && find.text(expectedMerchantName).evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        expect(find.text(expectedMerchantName), findsAtLeastNWidgets(1));
+      },
+    );
+  }
+
   for (final viewport in [const Size(390, 1100), const Size(1200, 1100)]) {
     testWidgets(
       'statement review shows classification and settlement actions at ${viewport.width}',
@@ -359,8 +516,70 @@ Purchases
         await tester.pumpAndSettle();
         expect(tester.widget<ChoiceChip>(unmatchedFilter).selected, isTrue);
         expect(find.text('AUTOPAY'), findsNothing);
-        await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+
+        final edit = find.widgetWithText(ButlerlyCompactActionButton, 'Edit');
+        await tester.ensureVisible(edit);
+        await tester.tap(edit);
+        for (
+          var attempt = 0;
+          attempt < 80 && find.text('Correct extracted row').evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('Correct extracted row'), findsOneWidget);
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Cancel'),
+            )
+            .onPressed!();
         await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+              .selected,
+          isTrue,
+        );
+        expect(find.text('AUTOPAY'), findsOneWidget);
+
+        await tester.ensureVisible(unmatchedFilter);
+        await tester.tap(unmatchedFilter);
+        await tester.pumpAndSettle();
+        expect(find.text('AUTOPAY'), findsNothing);
+        final importData = find.byKey(
+          const ValueKey('statement-review-import-data'),
+        );
+        await tester.ensureVisible(importData);
+        await tester.tap(importData);
+        for (
+          var attempt = 0;
+          attempt < 80 &&
+              find.text('Confirm Eligible Items').evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('Confirm Eligible Items'), findsOneWidget);
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Cancel'),
+            )
+            .onPressed!();
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+              .selected,
+          isTrue,
+        );
+        expect(find.text('AUTOPAY'), findsOneWidget);
+
         final action = find.widgetWithText(
           ButlerlyCompactActionButton,
           'Payment settlement',
@@ -1067,8 +1286,18 @@ Purchases
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(editButton);
-      await tester.pumpAndSettle();
+      for (
+        var attempt = 0;
+        attempt < 100 && find.text('更正提取的行').evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 30));
+      }
       expect(find.text('更正提取的行'), findsOneWidget);
+      await tester.pumpAndSettle();
       expect(
         find.byWidgetPredicate(
           (widget) => widget is TextField && widget.controller?.text == 'USD',

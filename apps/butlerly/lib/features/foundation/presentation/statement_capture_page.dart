@@ -894,9 +894,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
       TransactionMasterDataProvider(services<FinanceServices>()).load(),
       services<FinanceServices>().getExtractionForEvidence(item.evidenceId),
     ]);
-    if (!mounted ||
-        results[0] is! ApplicationSuccess<List<StatementRow>> ||
+    if (!mounted) return;
+    if (results[0] is! ApplicationSuccess<List<StatementRow>> ||
         results[1] is! TransactionMasterDataSnapshot) {
+      _message(context.l10n.text('statementAssessmentFailed'));
       return;
     }
     final rowsResult = results[0] as ApplicationSuccess<List<StatementRow>>;
@@ -1646,7 +1647,6 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   StatementMatchStatus? _matchFilter;
   var _matchRequest = 0;
   var _matching = false;
-  Map<String, String> _recognizedMerchantIds = const {};
   var _matchFailed = false;
 
   String _matchLabel(BuildContext context, StatementMatchStatus status) =>
@@ -1661,7 +1661,6 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     final source = _sourceId;
     setState(() {
       _matches = const {};
-      _recognizedMerchantIds = const {};
       _matchFilter = null;
       _matching = source != null;
       _matchFailed = false;
@@ -1669,14 +1668,27 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     unawaited(_refreshMissingStatementEvidence());
     final recognition = await widget.service.recognizeMerchants(_rows);
     if (!mounted || request != _matchRequest) return;
-    if (recognition case ApplicationSuccess<Map<String, String>>(
-      :final value,
-    )) {
-      setState(() => _recognizedMerchantIds = value);
+    if (recognition is! ApplicationSuccess<Map<String, String>>) {
+      setState(() {
+        _matching = false;
+        _matchFailed = true;
+      });
+      return;
     }
-    if (source == null) return;
-    final result = await widget.service.assessMatches(_rows, source);
+    final persisted = await widget.service.rows(widget.statement.id);
     if (!mounted || request != _matchRequest) return;
+    if (persisted is! ApplicationSuccess<List<StatementRow>>) {
+      setState(() {
+        _matching = false;
+        _matchFailed = true;
+      });
+      return;
+    }
+    final rows = persisted.value;
+    setState(() => _rows = rows);
+    if (source == null) return;
+    final result = await widget.service.assessMatches(rows, source);
+    if (!mounted || request != _matchRequest || source != _sourceId) return;
     setState(() {
       _matching = false;
       if (result case ApplicationSuccess<Map<String, StatementMatchAssessment>>(
@@ -1687,6 +1699,31 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         _matchFailed = true;
       }
     });
+  }
+
+  Future<List<StatementRow>?> _authoritativeRowsForAction() async {
+    final request = ++_matchRequest;
+    setState(() {
+      _matching = false;
+      // Keep the last completed assessments visible while an action fetches
+      // authoritative rows. The request token still prevents an older async
+      // response from replacing newer state, and resetting the filter keeps a
+      // cancelled action from leaving every row hidden.
+      _matchFilter = null;
+    });
+    final result = await widget.service.rows(widget.statement.id);
+    if (!mounted || request != _matchRequest) return null;
+    if (result is! ApplicationSuccess<List<StatementRow>>) {
+      _message(context.l10n.text('statementAssessmentFailed'));
+      return null;
+    }
+    setState(() => _rows = result.value);
+    return result.value;
+  }
+
+  Future<StatementRow?> _authoritativeRowForAction(StatementRow row) async {
+    final values = await _authoritativeRowsForAction();
+    return values?.where((value) => value.id == row.id).firstOrNull;
   }
 
   Set<String> _missingStatementEvidence = const {};
@@ -1955,7 +1992,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       _message(context.l10n.text('choosePaymentSourceToContinue'));
       return;
     }
-    final candidates = _rows
+    final authoritativeRows = await _authoritativeRowsForAction();
+    if (authoritativeRows == null || sourceId != _sourceId) return;
+    final candidates = authoritativeRows
         .where(
           (row) =>
               row.status == StatementRowStatus.pending ||
@@ -1979,8 +2018,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     final imports = count(StatementMatchStatus.notMatched);
     final outstanding =
         count(StatementMatchStatus.needsReview) +
-        _rows.where((row) => row.status == StatementRowStatus.deferred).length;
-    final excluded = _rows
+        authoritativeRows
+            .where((row) => row.status == StatementRowStatus.deferred)
+            .length;
+    final excluded = authoritativeRows
         .where((row) => row.status == StatementRowStatus.skipped)
         .length;
     final impact = <(String, String), DecimalValue>{};
@@ -2458,6 +2499,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   }
 
   Future<void> _edit(StatementRow row) async {
+    final current = await _authoritativeRowForAction(row);
+    if (current == null) return;
+    row = current;
     final initialCurrency = await _statementCurrencyInputValue(row.currency);
     if (!mounted) return;
     final date = TextEditingController(
@@ -2472,7 +2516,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     var direction = row.direction;
     var subcategoryId = row.subcategoryId;
     var categoryId = row.categoryId;
-    var merchantId = _recognizedMerchantIds[row.id] ?? row.merchantId;
+    var merchantId = row.merchantId;
     var merchantSelected = false;
     var rememberMerchantMapping =
         row.sourceContext?.contains('merchantMappingPending') == true &&
@@ -2663,16 +2707,23 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         RegExp(r'^[A-Za-z]{3}$').hasMatch(currency.text.trim())
         ? currency.text.trim().toUpperCase()
         : null;
-    var correctionContext = row.sourceContext ?? 'Local extraction';
+    final correctionContext = {
+      for (final part in (row.sourceContext ?? 'Local extraction').split(';'))
+        if (part.trim().isNotEmpty) part.trim(),
+    };
     if (merchantSelected) {
-      correctionContext = correctionContext.replaceAll(
-        '; merchantExplicitlyCleared',
-        '',
-      );
+      correctionContext.removeAll(const {
+        'merchantInferred',
+        'merchantExplicitlySelected',
+        'merchantExplicitlyCleared',
+      });
       if (merchantId == null) {
-        correctionContext += '; merchantExplicitlyCleared';
+        correctionContext.add('merchantExplicitlyCleared');
+      } else {
+        correctionContext.add('merchantExplicitlySelected');
       }
     }
+    correctionContext.add('user corrected');
     final corrected = StatementRow(
       id: row.id,
       statementId: row.statementId,
@@ -2695,7 +2746,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
         _ => row.kind,
       },
       confidence: row.confidence,
-      sourceContext: '$correctionContext; user corrected',
+      sourceContext: correctionContext.join('; '),
       status:
           correctedDate != null &&
               normalizedAmount != null &&
@@ -2734,6 +2785,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
 
   Future<void> _act(StatementRow row, StatementRowStatus status) async {
     if (_sourceId == null) return;
+    final current = await _authoritativeRowForAction(row);
+    if (current == null) return;
+    row = current;
     if (status == StatementRowStatus.saved) {
       final rawStrict = await widget.service.duplicates(row);
       if (!mounted) return;
@@ -3182,7 +3236,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       if (widget.masterData.presentation.merchantName(
-                            _recognizedMerchantIds[row.id] ?? row.merchantId,
+                            row.merchantId,
                           )
                           case final merchantName?
                           when merchantName != row.description)

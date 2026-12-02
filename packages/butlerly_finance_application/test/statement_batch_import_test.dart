@@ -117,7 +117,7 @@ void main() {
   );
 
   test(
-    'recognizes statement descriptors without changing source rows',
+    'recognizes and persists statement descriptors without transaction writes',
     () async {
       final service = StatementServices(
         statements,
@@ -167,6 +167,7 @@ void main() {
           updatedAt: now,
         ),
       );
+      await statements.saveRows(rows);
       final before = await transactions.listAll();
       final result = await service.recognizeMerchants(rows);
       expect((result as ApplicationSuccess<Map<String, String>>).value, {
@@ -177,9 +178,355 @@ void main() {
         'COSTCO WHSE #0147': 'costco',
       });
       expect(rows.every((row) => row.merchantId == null), isTrue);
+      expect(
+        statements.rows
+            .singleWhere((row) => row.id == '7-ELEVEN 14315')
+            .merchantId,
+        'seven',
+      );
+      expect(
+        statements.rows
+            .singleWhere((row) => row.id == 'explicit-clear')
+            .merchantId,
+        isNull,
+      );
       expect(await transactions.listAll(), orderedEquals(before));
     },
   );
+
+  test('unconfirmed inferred merchant does not block recognition', () async {
+    final recognizedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([
+        Merchant(id: MerchantId('seven'), name: '7-Eleven'),
+      ]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final base = _row('inferred');
+    final row = StatementRow(
+      id: base.id,
+      statementId: base.statementId,
+      position: base.position,
+      originalText: '7-ELEVEN 14315',
+      transactionDate: base.transactionDate,
+      description: '7-ELEVEN 14315',
+      merchantDescriptor: '7-ELEVEN 14315',
+      amount: base.amount,
+      currency: base.currency,
+      direction: base.direction,
+      status: base.status,
+      merchantId: 'merchant.unconfirmed',
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+    );
+    await statements.saveRows([row]);
+
+    final result = await recognizedService.recognizeMerchants([row]);
+
+    expect(
+      (result as ApplicationSuccess<Map<String, String>>).value[row.id],
+      'seven',
+    );
+    expect(statements.rows.single.merchantId, 'seven');
+    expect(statements.rows.single.dispositionReason, isNull);
+  });
+
+  test(
+    'stale recognition cannot overwrite a newer explicit correction',
+    () async {
+      final recognizedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now.add(const Duration(minutes: 2))),
+        merchants: _Merchants([
+          Merchant(id: MerchantId('seven'), name: '7-Eleven'),
+        ]),
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final stale = StatementRow(
+        id: 'stale-recognition',
+        statementId: 'statement',
+        position: 4,
+        originalText: '7-ELEVEN 14315 original evidence',
+        transactionDate: DateTime.utc(2026, 8, 20),
+        postingDate: DateTime.utc(2026, 8, 21),
+        description: '7-ELEVEN 14315',
+        merchantDescriptor: '7-ELEVEN 14315',
+        amount: '12',
+        currency: 'USD',
+        direction: TransactionDirection.expense.name,
+        sourceContext: 'Local extraction',
+        status: StatementRowStatus.pending,
+        categoryId: 'category.original',
+        subcategoryId: 'subcategory.original',
+        tagIds: const ['tag.original'],
+        paymentSourceId: 'source',
+        sourceReferenceId: 'reference.original',
+        reviewReason: 'review.original',
+        createdAt: now,
+        updatedAt: now,
+      );
+      await statements.saveRows([stale]);
+      final correctedAt = now.add(const Duration(minutes: 1));
+      statements.beforeMerchantCompareAndSet = () => statements.updateRow(
+        StatementRow(
+          id: stale.id,
+          statementId: stale.statementId,
+          position: 9,
+          originalText: stale.originalText,
+          transactionDate: DateTime.utc(2026, 8, 22),
+          postingDate: DateTime.utc(2026, 8, 23),
+          description: 'User corrected description',
+          merchantDescriptor: stale.merchantDescriptor,
+          amount: '99',
+          currency: 'CAD',
+          direction: TransactionDirection.refund.name,
+          sourceContext:
+              'Local extraction; merchantExplicitlySelected; user corrected',
+          status: StatementRowStatus.unresolved,
+          merchantId: 'merchant.manual',
+          categoryId: 'category.corrected',
+          subcategoryId: 'subcategory.corrected',
+          tagIds: const ['tag.corrected'],
+          paymentSourceId: 'source.corrected',
+          sourceReferenceId: 'reference.corrected',
+          reviewReason: 'review.corrected',
+          dispositionReason: 'userCorrected',
+          createdAt: stale.createdAt,
+          updatedAt: correctedAt,
+        ),
+      );
+
+      final result = await recognizedService.recognizeMerchants([stale]);
+
+      expect(
+        (result as ApplicationSuccess<Map<String, String>>).value[stale.id],
+        'merchant.manual',
+      );
+      final persisted = statements.rows.single;
+      expect(persisted.updatedAt, correctedAt);
+      expect(persisted.merchantId, 'merchant.manual');
+      expect(persisted.description, 'User corrected description');
+      expect(persisted.transactionDate, DateTime.utc(2026, 8, 22));
+      expect(persisted.postingDate, DateTime.utc(2026, 8, 23));
+      expect(persisted.amount, '99');
+      expect(persisted.currency, 'CAD');
+      expect(persisted.categoryId, 'category.corrected');
+      expect(persisted.subcategoryId, 'subcategory.corrected');
+      expect(persisted.tagIds, ['tag.corrected']);
+      expect(persisted.status, StatementRowStatus.unresolved);
+      expect(persisted.dispositionReason, 'userCorrected');
+    },
+  );
+
+  test(
+    'recognition updates only merchant state and the row revision',
+    () async {
+      final recognizedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now.add(const Duration(minutes: 1))),
+        merchants: _Merchants([
+          Merchant(id: MerchantId('seven'), name: '7-Eleven'),
+        ]),
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final row = StatementRow(
+        id: 'preserve-unrelated',
+        statementId: 'statement',
+        position: 7,
+        originalText: 'immutable source evidence',
+        transactionDate: DateTime.utc(2026, 8, 20),
+        postingDate: DateTime.utc(2026, 8, 21),
+        description: 'Editable description',
+        merchantDescriptor: '7-ELEVEN 14315',
+        amount: '12.34',
+        currency: 'USD',
+        direction: TransactionDirection.expense.name,
+        kind: StatementRowKind.purchase,
+        confidence: 0.91,
+        sourceContext: 'Local extraction',
+        status: StatementRowStatus.unresolved,
+        merchantId: 'merchant.unsupported',
+        categoryId: 'category',
+        subcategoryId: 'subcategory',
+        tagIds: const ['tag-a', 'tag-b'],
+        paymentSourceId: 'source',
+        sourceReferenceId: 'reference',
+        reviewReason: 'review',
+        dispositionReason: 'needsReview',
+        statusBeforeSkip: StatementRowStatus.pending,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await statements.saveRows([row]);
+
+      await recognizedService.recognizeMerchants([row]);
+
+      final persisted = statements.rows.single;
+      expect(persisted.merchantId, 'seven');
+      expect(persisted.updatedAt, now.add(const Duration(minutes: 1)));
+      expect(persisted.position, row.position);
+      expect(persisted.originalText, row.originalText);
+      expect(persisted.transactionDate, row.transactionDate);
+      expect(persisted.postingDate, row.postingDate);
+      expect(persisted.description, row.description);
+      expect(persisted.merchantDescriptor, row.merchantDescriptor);
+      expect(persisted.amount, row.amount);
+      expect(persisted.currency, row.currency);
+      expect(persisted.direction, row.direction);
+      expect(persisted.kind, row.kind);
+      expect(persisted.confidence, row.confidence);
+      expect(persisted.status, row.status);
+      expect(persisted.categoryId, row.categoryId);
+      expect(persisted.subcategoryId, row.subcategoryId);
+      expect(persisted.tagIds, row.tagIds);
+      expect(persisted.paymentSourceId, row.paymentSourceId);
+      expect(persisted.sourceReferenceId, row.sourceReferenceId);
+      expect(persisted.reviewReason, row.reviewReason);
+      expect(persisted.dispositionReason, row.dispositionReason);
+      expect(persisted.statusBeforeSkip, row.statusBeforeSkip);
+      expect(persisted.createdAt, row.createdAt);
+    },
+  );
+
+  test('recognition does not reopen a completed row', () async {
+    final recognizedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now.add(const Duration(minutes: 1))),
+      merchants: _Merchants([
+        Merchant(id: MerchantId('seven'), name: '7-Eleven'),
+      ]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final base = _row('completed');
+    final completed = StatementRow(
+      id: base.id,
+      statementId: base.statementId,
+      position: base.position,
+      originalText: '7-ELEVEN 14315',
+      transactionDate: base.transactionDate,
+      description: base.description,
+      merchantDescriptor: '7-ELEVEN 14315',
+      amount: base.amount,
+      currency: base.currency,
+      direction: base.direction,
+      status: StatementRowStatus.saved,
+      transactionId: 'transaction.completed',
+      merchantId: 'merchant.completed',
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+    );
+    await statements.saveRows([completed]);
+
+    await recognizedService.recognizeMerchants([completed]);
+
+    expect(statements.rows.single.status, StatementRowStatus.saved);
+    expect(statements.rows.single.transactionId, 'transaction.completed');
+    expect(statements.rows.single.merchantId, 'merchant.completed');
+    expect(statements.rows.single.updatedAt, completed.updatedAt);
+  });
+
+  test('ambiguous merchant evidence remains unresolved', () async {
+    Merchant ambiguous(String id) => Merchant(
+      id: MerchantId(id),
+      name: 'Merchant $id',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('alias-$id'),
+          merchantId: MerchantId(id),
+          alias: 'SHARED SHOP',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final recognizedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([ambiguous('one'), ambiguous('two')]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final base = _row('ambiguous-merchant');
+    final row = StatementRow(
+      id: base.id,
+      statementId: base.statementId,
+      position: base.position,
+      originalText: 'SHARED SHOP 1234',
+      transactionDate: base.transactionDate,
+      description: 'SHARED SHOP 1234',
+      merchantDescriptor: 'SHARED SHOP 1234',
+      amount: base.amount,
+      currency: base.currency,
+      direction: base.direction,
+      status: base.status,
+      merchantId: 'one',
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+    );
+    await statements.saveRows([row]);
+
+    final result = await recognizedService.recognizeMerchants([row]);
+
+    expect((result as ApplicationSuccess<Map<String, String>>).value, isEmpty);
+    expect(statements.rows.single.merchantId, isNull);
+  });
+
+  test('archived merchant evidence clears a previous inference', () async {
+    final recognizedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([
+        Merchant(
+          id: MerchantId('archived'),
+          name: 'Archived Shop',
+          status: MerchantStatus.archived,
+        ),
+      ]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final base = _row('archived-merchant');
+    final row = StatementRow(
+      id: base.id,
+      statementId: base.statementId,
+      position: base.position,
+      originalText: 'ARCHIVED SHOP 1234',
+      transactionDate: base.transactionDate,
+      description: 'ARCHIVED SHOP 1234',
+      merchantDescriptor: 'ARCHIVED SHOP 1234',
+      amount: base.amount,
+      currency: base.currency,
+      direction: base.direction,
+      status: base.status,
+      merchantId: 'archived',
+      sourceContext: 'Local extraction; merchantInferred',
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+    );
+    await statements.saveRows([row]);
+
+    final result = await recognizedService.recognizeMerchants([row]);
+
+    expect((result as ApplicationSuccess<Map<String, String>>).value, isEmpty);
+    expect(statements.rows.single.merchantId, isNull);
+  });
 
   test(
     'matching assessment distinguishes new and incomplete rows without writes',
@@ -1148,6 +1495,196 @@ void main() {
   });
 
   test(
+    'statement merchant authority is consistent for individual and batch classification',
+    () async {
+      for (final batch in [false, true]) {
+        final testTransactions = _Transactions();
+        final testStatements = _Statements(testTransactions);
+        final testGroups = _Groups(testTransactions);
+        final suggested = Merchant(
+          id: MerchantId('merchant.suggested'),
+          name: 'Suggested Merchant',
+          defaultCategoryId: CategoryId('category.food'),
+          defaultSubcategoryId: CategoryId('category.food.dining'),
+          aliases: [
+            MerchantAlias(
+              id: MerchantAliasId('alias.suggested.shared'),
+              merchantId: MerchantId('merchant.suggested'),
+              alias: 'SHARED SHOP',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        );
+        final alternate = Merchant(
+          id: MerchantId('merchant.alternate'),
+          name: 'Alternate Merchant',
+          aliases: [
+            MerchantAlias(
+              id: MerchantAliasId('alias.alternate.shared'),
+              merchantId: MerchantId('merchant.alternate'),
+              alias: 'SHARED SHOP',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        );
+        final merchantRepository = _Merchants([suggested, alternate]);
+        final classifier = ProposeTransactionClassification(
+          testTransactions,
+          merchantRepository,
+        );
+        final proposal =
+            (await classifier.call(description: 'Suggested Merchant')
+                    as ApplicationSuccess<ClassificationProposal>)
+                .value;
+        expect(proposal.merchantId, suggested.id);
+        expect(proposal.categoryId, CategoryId('category.food'));
+        expect(proposal.subcategoryId, CategoryId('category.food.dining'));
+        final testService = StatementServices(
+          testStatements,
+          testTransactions,
+          testStatements,
+          _Clock(now),
+          merchants: merchantRepository,
+          classifier: classifier,
+          duplicateGroups: testGroups,
+          duplicateChecker: DuplicateTransactionChecker(testTransactions),
+        );
+        final row = _row(
+          'ambiguous-${batch ? 'batch' : 'individual'}',
+          amount: batch ? '14' : '13',
+          description: 'Suggested Merchant',
+          merchantDescriptor: 'SHARED SHOP 1234',
+        );
+
+        if (batch) {
+          expect(
+            await testService.importBatch(_statement(), [row], 'source'),
+            isA<ApplicationSuccess<StatementImportSummary>>(),
+          );
+        } else {
+          expect(
+            await testService.save(row, 'source', allowCreateNew: true),
+            isA<ApplicationSuccess<TransactionDto>>(),
+          );
+        }
+
+        final imported = testTransactions.values.values
+            .where((value) => value.sourceType == TransactionSourceType.import)
+            .single;
+        expect(imported.merchantId, isNull, reason: batch ? 'batch' : 'save');
+        expect(imported.categoryId, CategoryId('category.food'));
+        expect(imported.subcategoryId, CategoryId('category.food.dining'));
+      }
+    },
+  );
+
+  test(
+    'statement merchant decisions survive rules while rule classification remains',
+    () async {
+      final recognized = Merchant(
+        id: MerchantId('merchant.recognized'),
+        name: 'Recognized Merchant',
+      );
+      final manual = Merchant(
+        id: MerchantId('merchant.manual'),
+        name: 'Manual Merchant',
+      );
+      final ruleMerchant = Merchant(
+        id: MerchantId('merchant.rule'),
+        name: 'Rule Merchant',
+      );
+      for (final decision in [
+        (
+          id: 'recognized',
+          merchantId: recognized.id.value,
+          sourceContext: 'Local extraction; merchantInferred',
+          dispositionReason: null,
+          descriptor: recognized.name,
+          expected: recognized.id,
+          batch: false,
+        ),
+        (
+          id: 'manual',
+          merchantId: manual.id.value,
+          sourceContext:
+              'Local extraction; merchantExplicitlySelected; user corrected',
+          dispositionReason: 'userCorrected',
+          descriptor: ruleMerchant.name,
+          expected: manual.id,
+          batch: true,
+        ),
+        (
+          id: 'cleared',
+          merchantId: null,
+          sourceContext:
+              'Local extraction; merchantExplicitlyCleared; user corrected',
+          dispositionReason: 'userCorrected',
+          descriptor: recognized.name,
+          expected: null,
+          batch: true,
+        ),
+      ]) {
+        final testTransactions = _Transactions();
+        final testStatements = _Statements(testTransactions);
+        final testGroups = _Groups(testTransactions);
+        final rule = TransactionRule(
+          id: TransactionRuleId('rule.${decision.id}'),
+          name: 'Classify statement row',
+          descriptionContains: 'Rule target',
+          assignMerchantId: ruleMerchant.id,
+          assignCategoryId: CategoryId('category.transport'),
+          assignSubcategoryId: CategoryId('category.transport.fuel'),
+          createdAt: now,
+          updatedAt: now,
+        );
+        final testService = StatementServices(
+          testStatements,
+          testTransactions,
+          testStatements,
+          _Clock(now),
+          merchants: _Merchants([recognized, manual, ruleMerchant]),
+          applyRules: ApplyTransactionRules(
+            _RuleRepository([rule]),
+            _Clock(now),
+          ),
+          duplicateGroups: testGroups,
+          duplicateChecker: DuplicateTransactionChecker(testTransactions),
+        );
+        final row = _row(
+          decision.id,
+          amount: decision.batch ? '14' : '13',
+          description: 'Rule target ${decision.id}',
+          merchantDescriptor: decision.descriptor,
+          merchantId: decision.merchantId,
+          sourceContext: decision.sourceContext,
+          dispositionReason: decision.dispositionReason,
+        );
+
+        if (decision.batch) {
+          expect(
+            await testService.importBatch(_statement(), [row], 'source'),
+            isA<ApplicationSuccess<StatementImportSummary>>(),
+          );
+        } else {
+          expect(
+            await testService.save(row, 'source', allowCreateNew: true),
+            isA<ApplicationSuccess<TransactionDto>>(),
+          );
+        }
+
+        final imported = testTransactions.values.values
+            .where((value) => value.sourceType == TransactionSourceType.import)
+            .single;
+        expect(imported.merchantId, decision.expected);
+        expect(imported.categoryId, CategoryId('category.transport'));
+        expect(imported.subcategoryId, CategoryId('category.transport.fuel'));
+      }
+    },
+  );
+
+  test(
     'batch import leaves suspected duplicates pending for explicit resolution',
     () async {
       transactions.values['existing'] = _transaction('existing', amount: '12');
@@ -1903,6 +2440,10 @@ StatementRow _row(
   String? direction = 'expense',
   String? categoryId,
   String? subcategoryId,
+  String? description,
+  String? merchantDescriptor,
+  String? merchantId,
+  String? sourceContext,
   String? reviewReason,
   String? dispositionReason,
   DateTime? postingDate,
@@ -1915,13 +2456,15 @@ StatementRow _row(
   originalText: 'Merchant $id',
   transactionDate: DateTime.utc(2026, 8, 20),
   postingDate: postingDate,
-  description: 'Merchant $id',
-  merchantDescriptor: 'Merchant $id',
+  description: description ?? 'Merchant $id',
+  merchantDescriptor: merchantDescriptor ?? description ?? 'Merchant $id',
   amount: amount,
   currency: currency,
   direction: direction,
   categoryId: categoryId,
   subcategoryId: subcategoryId,
+  merchantId: merchantId,
+  sourceContext: sourceContext,
   confidence: confidence,
   transactionId: transactionId,
   status: status,
@@ -2119,10 +2662,14 @@ final class _Transactions implements TransactionRepository {
 }
 
 final class _Statements
-    implements StatementRepository, StatementWorkflowRepository {
+    implements
+        StatementRepository,
+        StatementMerchantRecognitionRepository,
+        StatementWorkflowRepository {
   _Statements(this.transactions);
   final _Transactions transactions;
   final rows = <StatementRow>[];
+  Future<void> Function()? beforeMerchantCompareAndSet;
   @override
   Future<void> saveStatement(FinancialStatement value) async {}
   @override
@@ -2152,6 +2699,70 @@ final class _Statements
   Future<void> updateRow(StatementRow row) async {
     rows.removeWhere((v) => v.id == row.id);
     rows.add(row);
+  }
+
+  @override
+  Future<StatementRow?> compareAndSetInferredMerchant({
+    required String statementId,
+    required String rowId,
+    required DateTime expectedUpdatedAt,
+    required String? merchantId,
+    required String? sourceContext,
+    required DateTime updatedAt,
+  }) async {
+    final before = beforeMerchantCompareAndSet;
+    beforeMerchantCompareAndSet = null;
+    if (before != null) await before();
+    final current = rows
+        .where((row) => row.id == rowId && row.statementId == statementId)
+        .firstOrNull;
+    final flags = current?.sourceContext
+        ?.split(';')
+        .map((value) => value.trim())
+        .toSet();
+    final eligible =
+        current != null &&
+        current.updatedAt == expectedUpdatedAt &&
+        (current.status == StatementRowStatus.pending ||
+            current.status == StatementRowStatus.unresolved) &&
+        flags?.contains('merchantExplicitlySelected') != true &&
+        !(current.dispositionReason == 'userCorrected' &&
+            current.merchantId != null &&
+            flags?.contains('merchantInferred') != true) &&
+        !(current.merchantId == null &&
+            flags?.contains('merchantExplicitlyCleared') == true);
+    if (!eligible) return current;
+    final updated = StatementRow(
+      id: current.id,
+      statementId: current.statementId,
+      position: current.position,
+      originalText: current.originalText,
+      transactionDate: current.transactionDate,
+      postingDate: current.postingDate,
+      description: current.description,
+      merchantDescriptor: current.merchantDescriptor,
+      amount: current.amount,
+      currency: current.currency,
+      direction: current.direction,
+      kind: current.kind,
+      confidence: current.confidence,
+      sourceContext: sourceContext,
+      status: current.status,
+      transactionId: current.transactionId,
+      merchantId: merchantId,
+      categoryId: current.categoryId,
+      subcategoryId: current.subcategoryId,
+      tagIds: current.tagIds,
+      paymentSourceId: current.paymentSourceId,
+      sourceReferenceId: current.sourceReferenceId,
+      reviewReason: current.reviewReason,
+      dispositionReason: current.dispositionReason,
+      statusBeforeSkip: current.statusBeforeSkip,
+      createdAt: current.createdAt,
+      updatedAt: updatedAt,
+    );
+    await updateRow(updated);
+    return updated;
   }
 
   @override

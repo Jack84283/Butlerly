@@ -970,9 +970,13 @@ void main() {
       );
       for (final (descriptor, merchantId) in [
         ('7-ELEVEN 14315 EXAMPLE CITY', 'merchant.7_eleven'),
+        ('AMZN MKTP US', 'merchant.amazon'),
+        ('ATT MOBILITY', 'merchant.att_wireless'),
         ('SAFEWAY #1682 EXAMPLE CITY', 'merchant.safeway'),
         ('THE HOME DEPOT 6603 EXAMPLE CITY', 'merchant.home_depot'),
         ('COSTCO WHSE #0143 EXAMPLE CITY', 'merchant.costco'),
+        ('COSTCO GAS #0147', 'merchant.costco_gas'),
+        ('STAR BUCKS', 'merchant.starbucks'),
         ('USPS PO 123456 EXAMPLE CITY', 'merchant.usps'),
         ('OPENAI *CHATGPT SUBSCR', 'merchant.openai_chatgpt'),
         ('APPLE.COM/BILL', 'merchant.apple'),
@@ -997,6 +1001,271 @@ void main() {
       );
       expect(broad?.name, 'Costco');
       expect(specific?.name, 'Costco Gas');
+    },
+  );
+
+  test(
+    'statement workflow persists packaged-catalog recognition through restart and import',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'butlerly-statement-merchant-',
+      );
+      final path = '${directory.path}/butlerly.db';
+      final schema = await File(
+        '../butlerly_database/database/schema/v1.sql',
+      ).readAsString();
+      final catalog = await File(
+        '../butlerly_database/database/seed/catalog.sql',
+      ).readAsString();
+      final now = DateTime.utc(2026, 12, 1, 12);
+      ButlerlyDatabase? database;
+      try {
+        database = ButlerlyDatabase(
+          factory: databaseFactoryFfi,
+          path: path,
+          schemaSql: schema,
+          seedSql: [catalog],
+        );
+        await database.open();
+        await SqliteEvidenceRepository(database).save(
+          EvidenceItem(
+            id: EvidenceId('merchant-statement-evidence'),
+            type: EvidenceType.document,
+            originalName: 'statement.pdf',
+            mediaType: 'application/pdf',
+            provenance: Provenance(
+              id: ProvenanceId('merchant-statement-provenance'),
+              sourceType: ProvenanceSourceType.scan,
+              capturedAt: now,
+              originalRepresentation: 'synthetic statement',
+            ),
+            createdAt: now,
+          ),
+        );
+        await SqlitePaymentSourceRepository(database).save(
+          PaymentSource(
+            id: PaymentSourceId('merchant-source'),
+            name: 'Synthetic account',
+            type: PaymentSourceType.account,
+          ),
+        );
+        final statements = SqliteStatementRepository(database);
+        final transactions = SqliteTransactionRepository(database);
+        final groups = SqliteDuplicateCandidateGroupRepository(database);
+        final services = StatementServices(
+          statements,
+          transactions,
+          statements,
+          _Clock(now),
+          merchants: SqliteMerchantRepository(database),
+          merchantAliases: SqliteMerchantAliasRepository(database),
+          duplicateGroups: groups,
+          duplicateChecker: DuplicateTransactionChecker(transactions),
+          classifier: ProposeTransactionClassification(
+            transactions,
+            SqliteMerchantRepository(database),
+          ),
+        );
+        final statement = FinancialStatement(
+          id: 'merchant-statement',
+          evidenceId: 'merchant-statement-evidence',
+          paymentSourceId: 'merchant-source',
+          status: StatementStatus.ready,
+          createdAt: now,
+          updatedAt: now,
+        );
+        StatementRow row(String id, String descriptor, int position) =>
+            StatementRow(
+              id: id,
+              statementId: statement.id,
+              position: position,
+              originalText: '12/01 $descriptor 12.34 USD',
+              transactionDate: DateTime.utc(2026, 12, 1),
+              description: descriptor,
+              merchantDescriptor: descriptor,
+              amount: '12.34',
+              currency: 'USD',
+              direction: TransactionDirection.expense.name,
+              status: StatementRowStatus.pending,
+              createdAt: now,
+              updatedAt: now,
+            );
+        final rows = [
+          row('seven-row', '7-ELEVEN 14315', 0),
+          row('costco-row', 'COSTCO WHSE #0147', 1),
+          row('costco-gas-row', 'COSTCO GAS #0147', 2),
+          row('unknown-row', 'LOCAL CORNER XYZ 9876', 3),
+          row('explicit-clear-row', '7-ELEVEN 9999', 4),
+        ];
+
+        expect(
+          await services.create(statement, rows),
+          isA<ApplicationSuccess<void>>(),
+        );
+        expect(
+          {
+            for (final value in await statements.listRows(statement.id))
+              value.id: value.merchantId,
+          },
+          {
+            'seven-row': 'merchant.7_eleven',
+            'costco-row': 'merchant.costco',
+            'costco-gas-row': 'merchant.costco_gas',
+            'unknown-row': null,
+            'explicit-clear-row': 'merchant.7_eleven',
+          },
+        );
+        final unknown = (await statements.listRows(
+          statement.id,
+        )).singleWhere((value) => value.id == 'unknown-row');
+        expect(
+          await services.correctAndRememberMerchant(
+            StatementRow(
+              id: unknown.id,
+              statementId: unknown.statementId,
+              position: unknown.position,
+              originalText: unknown.originalText,
+              transactionDate: unknown.transactionDate,
+              description: unknown.description,
+              merchantDescriptor: unknown.merchantDescriptor,
+              amount: unknown.amount,
+              currency: unknown.currency,
+              direction: unknown.direction,
+              kind: unknown.kind,
+              confidence: unknown.confidence,
+              sourceContext: unknown.sourceContext,
+              status: unknown.status,
+              merchantId: 'merchant.starbucks',
+              dispositionReason: 'userCorrected',
+              createdAt: unknown.createdAt,
+              updatedAt: now.add(const Duration(seconds: 1)),
+            ),
+            rememberMapping: true,
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+        final clear = (await statements.listRows(
+          statement.id,
+        )).singleWhere((value) => value.id == 'explicit-clear-row');
+        expect(
+          await services.correctAndRememberMerchant(
+            StatementRow(
+              id: clear.id,
+              statementId: clear.statementId,
+              position: clear.position,
+              originalText: clear.originalText,
+              transactionDate: clear.transactionDate,
+              postingDate: clear.postingDate,
+              description: clear.description,
+              merchantDescriptor: clear.merchantDescriptor,
+              amount: clear.amount,
+              currency: clear.currency,
+              direction: clear.direction,
+              kind: clear.kind,
+              confidence: clear.confidence,
+              sourceContext:
+                  'Local extraction; merchantExplicitlyCleared; user corrected',
+              status: clear.status,
+              categoryId: clear.categoryId,
+              subcategoryId: clear.subcategoryId,
+              tagIds: clear.tagIds,
+              paymentSourceId: clear.paymentSourceId,
+              sourceReferenceId: clear.sourceReferenceId,
+              reviewReason: clear.reviewReason,
+              dispositionReason: 'userCorrected',
+              createdAt: clear.createdAt,
+              updatedAt: now.add(const Duration(seconds: 2)),
+            ),
+            rememberMapping: false,
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+        await database.close();
+
+        database = ButlerlyDatabase(
+          factory: databaseFactoryFfi,
+          path: path,
+          schemaSql: schema,
+          seedSql: [catalog],
+        );
+        await database.open();
+        final restartedStatements = SqliteStatementRepository(database);
+        final restartedTransactions = SqliteTransactionRepository(database);
+        final restartedGroups = SqliteDuplicateCandidateGroupRepository(
+          database,
+        );
+        final restartedMerchants = SqliteMerchantRepository(database);
+        final restartedServices = StatementServices(
+          restartedStatements,
+          restartedTransactions,
+          restartedStatements,
+          _Clock(now.add(const Duration(minutes: 1))),
+          merchants: restartedMerchants,
+          merchantAliases: SqliteMerchantAliasRepository(database),
+          duplicateGroups: restartedGroups,
+          duplicateChecker: DuplicateTransactionChecker(restartedTransactions),
+          classifier: ProposeTransactionClassification(
+            restartedTransactions,
+            restartedMerchants,
+          ),
+        );
+        final reopened =
+            (await restartedServices.rows(statement.id)
+                    as ApplicationSuccess<List<StatementRow>>)
+                .value;
+        expect(
+          reopened.singleWhere((value) => value.id == 'seven-row').merchantId,
+          'merchant.7_eleven',
+        );
+        expect(
+          reopened
+              .singleWhere((value) => value.id == 'explicit-clear-row')
+              .merchantId,
+          isNull,
+        );
+        expect(
+          (await restartedServices.rows(statement.id)
+                  as ApplicationSuccess<List<StatementRow>>)
+              .value
+              .singleWhere((value) => value.id == 'explicit-clear-row')
+              .merchantId,
+          isNull,
+        );
+        final repeated = row(
+          'repeated-unknown-row',
+          'LOCAL CORNER XYZ 9876',
+          5,
+        );
+        expect(
+          await restartedServices.addRows([repeated]),
+          isA<ApplicationSuccess<void>>(),
+        );
+        expect(
+          (await restartedStatements.listRows(
+            statement.id,
+          )).singleWhere((value) => value.id == repeated.id).merchantId,
+          'merchant.starbucks',
+        );
+        final imported = await restartedServices.save(
+          reopened.singleWhere((value) => value.id == 'seven-row'),
+          'merchant-source',
+          allowCreateNew: true,
+        );
+        expect(imported, isA<ApplicationSuccess<TransactionDto>>());
+        expect(
+          (await restartedTransactions.listAll()).single.merchantId?.value,
+          'merchant.7_eleven',
+        );
+        expect(
+          (await restartedStatements.listRows(
+            statement.id,
+          )).singleWhere((value) => value.id == 'seven-row').originalText,
+          '12/01 7-ELEVEN 14315 12.34 USD',
+        );
+      } finally {
+        await database?.close();
+        await directory.delete(recursive: true);
+      }
     },
   );
 }
