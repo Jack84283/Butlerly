@@ -2464,7 +2464,9 @@ final class StatementServices {
         proposalResult is ApplicationSuccess<ClassificationProposal>
         ? proposalResult.value
         : null;
-    final resolvedMerchantId = row.merchantId ?? proposal?.merchantId?.value;
+    final authoritativeMerchantId = row.merchantId == null
+        ? null
+        : MerchantId(row.merchantId!);
     final transaction = Transaction(
       id: TransactionId(transactionId),
       timing: const UnknownTransactionTime(
@@ -2480,9 +2482,7 @@ final class StatementServices {
       description: row.description,
       rawCounterparty: row.originalText,
       paymentSourceId: PaymentSourceId(row.paymentSourceId ?? paymentSourceId),
-      merchantId: resolvedMerchantId == null
-          ? null
-          : MerchantId(resolvedMerchantId),
+      merchantId: authoritativeMerchantId,
       categoryId: row.categoryId == null
           ? proposal?.categoryId
           : CategoryId(row.categoryId!),
@@ -2525,9 +2525,12 @@ final class StatementServices {
       createdAt: now,
       updatedAt: now,
     );
-    final classified = applyRules == null
+    final ruleClassified = applyRules == null
         ? transaction
         : await applyRules!(transaction);
+    final classified = ruleClassified.merchantId == authoritativeMerchantId
+        ? ruleClassified
+        : ruleClassified.assignMerchant(authoritativeMerchantId, now);
     final resolved = await synchronizeMerchantReviewIssueBestEffort(
       classified,
       now,

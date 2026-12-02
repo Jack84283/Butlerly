@@ -1495,6 +1495,196 @@ void main() {
   });
 
   test(
+    'statement merchant authority is consistent for individual and batch classification',
+    () async {
+      for (final batch in [false, true]) {
+        final testTransactions = _Transactions();
+        final testStatements = _Statements(testTransactions);
+        final testGroups = _Groups(testTransactions);
+        final suggested = Merchant(
+          id: MerchantId('merchant.suggested'),
+          name: 'Suggested Merchant',
+          defaultCategoryId: CategoryId('category.food'),
+          defaultSubcategoryId: CategoryId('category.food.dining'),
+          aliases: [
+            MerchantAlias(
+              id: MerchantAliasId('alias.suggested.shared'),
+              merchantId: MerchantId('merchant.suggested'),
+              alias: 'SHARED SHOP',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        );
+        final alternate = Merchant(
+          id: MerchantId('merchant.alternate'),
+          name: 'Alternate Merchant',
+          aliases: [
+            MerchantAlias(
+              id: MerchantAliasId('alias.alternate.shared'),
+              merchantId: MerchantId('merchant.alternate'),
+              alias: 'SHARED SHOP',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        );
+        final merchantRepository = _Merchants([suggested, alternate]);
+        final classifier = ProposeTransactionClassification(
+          testTransactions,
+          merchantRepository,
+        );
+        final proposal =
+            (await classifier.call(description: 'Suggested Merchant')
+                    as ApplicationSuccess<ClassificationProposal>)
+                .value;
+        expect(proposal.merchantId, suggested.id);
+        expect(proposal.categoryId, CategoryId('category.food'));
+        expect(proposal.subcategoryId, CategoryId('category.food.dining'));
+        final testService = StatementServices(
+          testStatements,
+          testTransactions,
+          testStatements,
+          _Clock(now),
+          merchants: merchantRepository,
+          classifier: classifier,
+          duplicateGroups: testGroups,
+          duplicateChecker: DuplicateTransactionChecker(testTransactions),
+        );
+        final row = _row(
+          'ambiguous-${batch ? 'batch' : 'individual'}',
+          amount: batch ? '14' : '13',
+          description: 'Suggested Merchant',
+          merchantDescriptor: 'SHARED SHOP 1234',
+        );
+
+        if (batch) {
+          expect(
+            await testService.importBatch(_statement(), [row], 'source'),
+            isA<ApplicationSuccess<StatementImportSummary>>(),
+          );
+        } else {
+          expect(
+            await testService.save(row, 'source', allowCreateNew: true),
+            isA<ApplicationSuccess<TransactionDto>>(),
+          );
+        }
+
+        final imported = testTransactions.values.values
+            .where((value) => value.sourceType == TransactionSourceType.import)
+            .single;
+        expect(imported.merchantId, isNull, reason: batch ? 'batch' : 'save');
+        expect(imported.categoryId, CategoryId('category.food'));
+        expect(imported.subcategoryId, CategoryId('category.food.dining'));
+      }
+    },
+  );
+
+  test(
+    'statement merchant decisions survive rules while rule classification remains',
+    () async {
+      final recognized = Merchant(
+        id: MerchantId('merchant.recognized'),
+        name: 'Recognized Merchant',
+      );
+      final manual = Merchant(
+        id: MerchantId('merchant.manual'),
+        name: 'Manual Merchant',
+      );
+      final ruleMerchant = Merchant(
+        id: MerchantId('merchant.rule'),
+        name: 'Rule Merchant',
+      );
+      for (final decision in [
+        (
+          id: 'recognized',
+          merchantId: recognized.id.value,
+          sourceContext: 'Local extraction; merchantInferred',
+          dispositionReason: null,
+          descriptor: recognized.name,
+          expected: recognized.id,
+          batch: false,
+        ),
+        (
+          id: 'manual',
+          merchantId: manual.id.value,
+          sourceContext:
+              'Local extraction; merchantExplicitlySelected; user corrected',
+          dispositionReason: 'userCorrected',
+          descriptor: ruleMerchant.name,
+          expected: manual.id,
+          batch: true,
+        ),
+        (
+          id: 'cleared',
+          merchantId: null,
+          sourceContext:
+              'Local extraction; merchantExplicitlyCleared; user corrected',
+          dispositionReason: 'userCorrected',
+          descriptor: recognized.name,
+          expected: null,
+          batch: true,
+        ),
+      ]) {
+        final testTransactions = _Transactions();
+        final testStatements = _Statements(testTransactions);
+        final testGroups = _Groups(testTransactions);
+        final rule = TransactionRule(
+          id: TransactionRuleId('rule.${decision.id}'),
+          name: 'Classify statement row',
+          descriptionContains: 'Rule target',
+          assignMerchantId: ruleMerchant.id,
+          assignCategoryId: CategoryId('category.transport'),
+          assignSubcategoryId: CategoryId('category.transport.fuel'),
+          createdAt: now,
+          updatedAt: now,
+        );
+        final testService = StatementServices(
+          testStatements,
+          testTransactions,
+          testStatements,
+          _Clock(now),
+          merchants: _Merchants([recognized, manual, ruleMerchant]),
+          applyRules: ApplyTransactionRules(
+            _RuleRepository([rule]),
+            _Clock(now),
+          ),
+          duplicateGroups: testGroups,
+          duplicateChecker: DuplicateTransactionChecker(testTransactions),
+        );
+        final row = _row(
+          decision.id,
+          amount: decision.batch ? '14' : '13',
+          description: 'Rule target ${decision.id}',
+          merchantDescriptor: decision.descriptor,
+          merchantId: decision.merchantId,
+          sourceContext: decision.sourceContext,
+          dispositionReason: decision.dispositionReason,
+        );
+
+        if (decision.batch) {
+          expect(
+            await testService.importBatch(_statement(), [row], 'source'),
+            isA<ApplicationSuccess<StatementImportSummary>>(),
+          );
+        } else {
+          expect(
+            await testService.save(row, 'source', allowCreateNew: true),
+            isA<ApplicationSuccess<TransactionDto>>(),
+          );
+        }
+
+        final imported = testTransactions.values.values
+            .where((value) => value.sourceType == TransactionSourceType.import)
+            .single;
+        expect(imported.merchantId, decision.expected);
+        expect(imported.categoryId, CategoryId('category.transport'));
+        expect(imported.subcategoryId, CategoryId('category.transport.fuel'));
+      }
+    },
+  );
+
+  test(
     'batch import leaves suspected duplicates pending for explicit resolution',
     () async {
       transactions.values['existing'] = _transaction('existing', amount: '12');
@@ -2250,6 +2440,10 @@ StatementRow _row(
   String? direction = 'expense',
   String? categoryId,
   String? subcategoryId,
+  String? description,
+  String? merchantDescriptor,
+  String? merchantId,
+  String? sourceContext,
   String? reviewReason,
   String? dispositionReason,
   DateTime? postingDate,
@@ -2262,13 +2456,15 @@ StatementRow _row(
   originalText: 'Merchant $id',
   transactionDate: DateTime.utc(2026, 8, 20),
   postingDate: postingDate,
-  description: 'Merchant $id',
-  merchantDescriptor: 'Merchant $id',
+  description: description ?? 'Merchant $id',
+  merchantDescriptor: merchantDescriptor ?? description ?? 'Merchant $id',
   amount: amount,
   currency: currency,
   direction: direction,
   categoryId: categoryId,
   subcategoryId: subcategoryId,
+  merchantId: merchantId,
+  sourceContext: sourceContext,
   confidence: confidence,
   transactionId: transactionId,
   status: status,
