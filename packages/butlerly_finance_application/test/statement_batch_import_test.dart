@@ -2,6 +2,9 @@ import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:test/test.dart';
 
+String _testImportId(StatementRow row) =>
+    'statement-${row.statementId}-${row.id}';
+
 void main() {
   late _Transactions transactions;
   late _Statements statements;
@@ -26,6 +29,7 @@ void main() {
       reconciliationLinks: links,
       duplicateGroups: groups,
       duplicateChecker: DuplicateTransactionChecker(transactions),
+      importTransactionId: _testImportId,
     );
   });
 
@@ -1127,6 +1131,7 @@ void main() {
       applyRules: ApplyTransactionRules(_RuleRepository([rule]), _Clock(now)),
       duplicateGroups: groups,
       duplicateChecker: DuplicateTransactionChecker(transactions),
+      importTransactionId: _testImportId,
     );
 
     final result = await ruledService.importBatch(_statement(), [
@@ -1214,11 +1219,41 @@ void main() {
       await service.link(pending, 'existing');
 
       expect(statements.rows.single.status, StatementRowStatus.linked);
-      expect(statements.rows.single.dispositionReason, 'linkExisting');
+      expect(
+        statements.rows.single.dispositionReason,
+        startsWith('linkExisting:'),
+      );
       expect(groups.values, isEmpty);
       expect(
         transactions.values.keys,
         isNot(contains('statement-statement-row-link-me')),
+      );
+    },
+  );
+
+  test(
+    'one existing transaction cannot satisfy two sequential statement rows',
+    () async {
+      transactions.values['only-match'] = _transaction(
+        'only-match',
+        amount: '12',
+      );
+      final first = _row('allocation-first');
+      final second = _row('allocation-second');
+      await service.create(_statement(), [first, second]);
+
+      expect(
+        await service.link(first, 'only-match'),
+        isA<ApplicationSuccess<void>>(),
+      );
+      expect(
+        await service.link(second, 'only-match'),
+        isA<ApplicationFailure<void>>(),
+      );
+      final rows = await statements.listRows('statement');
+      expect(
+        rows.where((row) => row.status == StatementRowStatus.linked),
+        hasLength(1),
       );
     },
   );
@@ -1400,12 +1435,11 @@ void main() {
       );
 
       groups.failSaves = false;
-      final retry = await service.save(
-        statements.rows.single,
-        'source',
-        allowCreateNew: true,
+      final retry = await service.repairConfirmedStatementRow(
+        _statement().id,
+        statements.rows.single.id,
       );
-      expect(retry, isA<ApplicationSuccess<TransactionDto>>());
+      expect(retry, isA<ApplicationSuccess<void>>());
       expect(
         groups.values.values.single.status,
         DuplicateCandidateGroupStatus.keepBoth,
@@ -1755,7 +1789,7 @@ void main() {
       expect(transactions.values, hasLength(2));
       expect(statements.rows.single.status, StatementRowStatus.saved);
       final imported = transactions.values['statement-statement-row-one']!;
-      expect(imported.provenance.single.sourceId, 'statement');
+      expect(imported.provenance.single.sourceId, 'statement-import');
       expect(
         imported.provenance.single.originalRepresentation,
         contains('Merchant'),
@@ -1781,6 +1815,7 @@ void main() {
         duplicateGroups: groups,
         duplicateChecker: DuplicateTransactionChecker(transactions),
         classifier: ProposeTransactionClassification(transactions, merchants),
+        importTransactionId: _testImportId,
       );
 
       final result = await service.save(

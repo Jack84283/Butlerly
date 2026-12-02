@@ -107,6 +107,7 @@ final class StatementServices {
     this.classifier,
     this.paymentSettlements,
     this.paymentSources,
+    this.importTransactionId,
     this.intakePolicy = const StatementIntakePolicy(),
   });
   final StatementIntakePolicy intakePolicy;
@@ -127,6 +128,12 @@ final class StatementServices {
   final ProposeTransactionClassification? classifier;
   final PaymentSettlementRepository? paymentSettlements;
   final PaymentSourceRepository? paymentSources;
+  final String Function(StatementRow row)? importTransactionId;
+
+  // Import identities are financial-record identities, not statement-row
+  // identities. The sequence only resolves same-clock local creation; retry
+  // safety is provided by the independently persisted row disposition.
+  static int _nextImportSequence = 0;
 
   Future<ApplicationResult<List<PaymentSettlementDto>>> matchingSettlements(
     StatementRow row,
@@ -442,6 +449,7 @@ final class StatementServices {
       }
       final occupied = await _occupiedStatementTargets(
         assignments.keys.toSet(),
+        withinStatement: openRows.isEmpty ? null : openRows.first.statementId,
       );
       results.updateAll((_, result) {
         final id = result.transaction?.id;
@@ -457,7 +465,26 @@ final class StatementServices {
   Future<Set<String>> _occupiedStatementTargets(
     Set<String> candidates, {
     String? withinStatement,
-  }) async => const {};
+  }) async {
+    if (candidates.isEmpty || withinStatement == null) return const {};
+    final rows = await statements.listRows(withinStatement);
+    final claimed = rows
+        .where((row) => row.status == StatementRowStatus.linked)
+        .map(_linkedReconciliationKey)
+        .whereType<String>()
+        .toList(growable: false);
+    if (claimed.isEmpty) return const {};
+    // A completed match stores only the financial equivalence class, never a
+    // transaction identifier. When its cardinality exhausts the available
+    // candidates, require an explicit decision for subsequent rows.
+    final occupied = <String>{};
+    for (final key in claimed.toSet()) {
+      final capacity = candidates.length;
+      final usage = claimed.where((value) => value == key).length;
+      if (usage >= capacity) occupied.addAll(candidates);
+    }
+    return occupied;
+  }
 
   Future<ApplicationResult<List<TransactionDto>>> statementReviewCandidates(
     StatementRow row,
@@ -556,10 +583,7 @@ final class StatementServices {
       paymentSourceId,
       candidateContext,
     );
-    final duplicateCheck = await duplicates(
-      row,
-      excludeTransactionId: _transactionIdForRow(row),
-    );
+    final duplicateCheck = await duplicates(row);
     if (duplicateCheck
         is! ApplicationSuccess<DuplicateTransactionCheckResult>) {
       return _needsMatchReview('statementDuplicateCheckUnavailable');
@@ -715,10 +739,7 @@ final class StatementServices {
             _canonicalDirection(row) == null) {
           continue;
         }
-        final result = await duplicates(
-          row,
-          excludeTransactionId: _transactionIdForRow(row),
-        );
+        final result = await duplicates(row);
         if (result case ApplicationSuccess<DuplicateTransactionCheckResult>(
           value: final value,
         ) when value.candidates.isNotEmpty) {
@@ -902,7 +923,6 @@ final class StatementServices {
           exceptionReasons[row.id] = 'statementInvalidRow';
           continue;
         }
-        final transactionId = _transactionIdForRow(effectiveRow);
         final committed =
             persisted?.status == StatementRowStatus.saved ||
             persisted?.status == StatementRowStatus.linked ||
@@ -933,16 +953,7 @@ final class StatementServices {
             continue;
           }
         }
-        final existingTransactionId =
-            (persisted?.reviewReason == 'statementDuplicateCandidate'
-                ? transactionId
-                : persisted?.transactionId) ??
-            (committed ? row.transactionId : null) ??
-            transactionId;
-        final existing = await transactions.findById(
-          TransactionId(existingTransactionId),
-        );
-        if (existing != null) {
+        if (committed) {
           // A retry of a committed row is idempotent even if a newer matching
           // transaction now exists. Repair only the duplicate metadata; never
           // reopen the statement row or overwrite the user's corrections.
@@ -960,10 +971,7 @@ final class StatementServices {
           exceptionReasons[row.id] = 'statementDuplicateCandidate';
           continue;
         }
-        final duplicateResult = await duplicates(
-          effectiveRow,
-          excludeTransactionId: transactionId,
-        );
+        final duplicateResult = await duplicates(effectiveRow);
         if (duplicateResult
             case ApplicationSuccess<DuplicateTransactionCheckResult>(
               value: final duplicate,
@@ -1972,18 +1980,40 @@ final class StatementServices {
             'incompatible statement transaction',
           );
         }
+        final matches = await likelyMatches(
+          resolvedRow,
+          statement.paymentSourceId ?? resolvedRow.paymentSourceId ?? '',
+        );
+        final candidateIds = <String>{transactionId};
+        if (matches case ApplicationSuccess<List<ReconciliationMatchCandidate>>(
+          :final value,
+        )) {
+          candidateIds.addAll(
+            value.map((candidate) => candidate.transaction.id),
+          );
+        }
+        if ((await _occupiedStatementTargets(
+          candidateIds,
+          withinStatement: row.statementId,
+        )).contains(transactionId)) {
+          throw const RepositoryException(
+            RepositoryFailureCode.constraint,
+            'statement transaction allocation already used',
+          );
+        }
       }
       final linked = alreadyLinked
           ? persisted!
           : _copy(
               row,
               status: StatementRowStatus.linked,
-              dispositionReason: 'linkExisting',
+              dispositionReason:
+                  'linkExisting:${_reconciliationKey(resolvedRow)}$_pendingFollowup',
               updatedAt: clock.now(),
             );
       await _invalidateAnalysis();
       if (!alreadyLinked) await workflow.linkRow(linked);
-      await _repairDuplicateReview(linked, removeStatementReference: true);
+      await _completeConfirmedRow(linked, removeStatementReference: true);
     }),
   );
 
@@ -2009,15 +2039,12 @@ final class StatementServices {
           'save transaction for the assigned statement payment source',
         );
       }
-      if (row.status == StatementRowStatus.saved) {
-        final existing = await transactions.findById(
-          TransactionId(_transactionIdForRow(row)),
+      if (row.status == StatementRowStatus.saved ||
+          row.status == StatementRowStatus.linked) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'statement row already processed',
         );
-        if (existing != null) {
-          await _invalidateAnalysis();
-          await _completeConfirmedRow(row);
-          return TransactionDto.fromDomain(existing);
-        }
       }
       var distinctFromConsolidation = false;
       if (row.amount != null &&
@@ -2096,13 +2123,17 @@ final class StatementServices {
     return null;
   }
 
-  Future<void> _completeConfirmedRow(StatementRow row) async {
+  Future<void> _completeConfirmedRow(
+    StatementRow row, {
+    bool removeStatementReference = false,
+  }) async {
     final suffix = _pendingRowSuffix(row);
     await _repairDuplicateReview(
       row,
       resolvedStatus: suffix == _pendingKeepBoth
           ? DuplicateCandidateGroupStatus.keepBoth
           : null,
+      removeStatementReference: removeStatementReference,
     );
     if (suffix != null) {
       final disposition = row.dispositionReason!;
@@ -2192,10 +2223,7 @@ final class StatementServices {
       );
     }
     if (!allowCreateNew) {
-      final strict = await duplicates(
-        row,
-        excludeTransactionId: _transactionIdForRow(row),
-      );
+      final strict = await duplicates(row);
       if (strict is! ApplicationSuccess<DuplicateTransactionCheckResult> ||
           strict.value.candidates.isNotEmpty) {
         throw const RepositoryException(
@@ -2222,7 +2250,7 @@ final class StatementServices {
       }
     }
     final now = clock.now();
-    final transactionId = _transactionIdForRow(row);
+    final transactionId = _newImportTransactionId(row);
     final proposalResult = classifier == null
         ? null
         : await classifier!.call(
@@ -2264,20 +2292,20 @@ final class StatementServices {
           ? null
           : CategoryId(row.subcategoryId!),
       tagIds: row.tagIds.map(TagId.new).toList(growable: false),
-      externalReference: 'statement-row:${row.id}',
+      externalReference: 'statement-import',
       provenance: [
         Provenance(
-          id: ProvenanceId('statement-provenance-${row.id}'),
+          id: ProvenanceId('import-provenance-$transactionId'),
           sourceType: ProvenanceSourceType.import,
           capturedAt: now,
-          sourceId: row.statementId,
+          sourceId: 'statement-import',
           originalRepresentation: row.originalText,
         ),
       ],
       reviewIssues: [
         if (_needsStatementConfidenceReview(row))
           ReviewIssue(
-            id: ReviewIssueId('statement-confidence-${row.id}'),
+            id: ReviewIssueId('statement-confidence-$transactionId'),
             transactionId: TransactionId(transactionId),
             reason: ReviewIssueReason.uncertain,
             detail: 'We were not confident reading this statement row.',
@@ -2285,7 +2313,7 @@ final class StatementServices {
           )
         else if (row.status == StatementRowStatus.unresolved)
           ReviewIssue(
-            id: ReviewIssueId('statement-unresolved-${row.id}'),
+            id: ReviewIssueId('statement-unresolved-$transactionId'),
             transactionId: TransactionId(transactionId),
             reason: ReviewIssueReason.uncertain,
             detail: row.reviewReason?.trim().isNotEmpty == true
@@ -2475,8 +2503,29 @@ final class StatementServices {
     updatedAt: clock.now(),
   );
 
-  static String _transactionIdForRow(StatementRow row) =>
-      'statement-${row.statementId}-${row.id}';
+  String _newImportTransactionId(StatementRow row) =>
+      importTransactionId?.call(row) ??
+      'import-${clock.now().toUtc().microsecondsSinceEpoch}-${++_nextImportSequence}';
+
+  static String _reconciliationKey(StatementRow row) => [
+    row.paymentSourceId ?? '',
+    row.transactionDate?.toIso8601String().substring(0, 10) ?? '',
+    row.postingDate?.toIso8601String().substring(0, 10) ?? '',
+    row.amount ?? '',
+    row.currency?.trim().toUpperCase() ?? '',
+    row.direction ?? '',
+    row.merchantId ?? '',
+  ].join('|');
+
+  static String? _linkedReconciliationKey(StatementRow row) {
+    const prefix = 'linkExisting:';
+    final disposition = row.dispositionReason;
+    return disposition?.startsWith(prefix) == true
+        ? disposition!
+              .substring(prefix.length)
+              .replaceFirst(_pendingFollowup, '')
+        : null;
+  }
 
   static DuplicateTransactionKey _duplicateKeyForRow(StatementRow row) =>
       DuplicateTransactionKey(
