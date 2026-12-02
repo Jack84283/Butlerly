@@ -129,6 +129,78 @@ void main() {
   );
 
   test(
+    'merchant recognition compare-and-set accepts nullable legacy guards',
+    () async {
+      final now = DateTime.utc(2026, 8, 26);
+      final recognizedAt = now.add(const Duration(minutes: 1));
+      final merchants = SqliteMerchantRepository(database);
+      await merchants.save(
+        Merchant(id: MerchantId('merchant.legacy'), name: 'Legacy merchant'),
+      );
+      await merchants.save(
+        Merchant(id: MerchantId('merchant.7_eleven'), name: '7-Eleven'),
+      );
+      await statements.saveStatementWithRows(
+        FinancialStatement(
+          id: 'merchant-nullable-guards-statement',
+          evidenceId: 'evidence',
+          paymentSourceId: 'source',
+          status: StatementStatus.ready,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        [
+          StatementRow(
+            id: 'merchant-null-disposition-row',
+            statementId: 'merchant-nullable-guards-statement',
+            position: 0,
+            originalText: '7-ELEVEN 14315',
+            merchantDescriptor: '7-ELEVEN 14315',
+            status: StatementRowStatus.pending,
+            merchantId: 'merchant.legacy',
+            createdAt: now,
+            updatedAt: now,
+          ),
+          StatementRow(
+            id: 'merchant-null-source-row',
+            statementId: 'merchant-nullable-guards-statement',
+            position: 1,
+            originalText: '7-ELEVEN 14315',
+            merchantDescriptor: '7-ELEVEN 14315',
+            status: StatementRowStatus.unresolved,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+
+      final replaced = await statements.compareAndSetInferredMerchant(
+        statementId: 'merchant-nullable-guards-statement',
+        rowId: 'merchant-null-disposition-row',
+        expectedUpdatedAt: now,
+        merchantId: 'merchant.7_eleven',
+        sourceContext: 'merchantInferred',
+        updatedAt: recognizedAt,
+      );
+      final assigned = await statements.compareAndSetInferredMerchant(
+        statementId: 'merchant-nullable-guards-statement',
+        rowId: 'merchant-null-source-row',
+        expectedUpdatedAt: now,
+        merchantId: 'merchant.7_eleven',
+        sourceContext: 'merchantInferred',
+        updatedAt: recognizedAt,
+      );
+
+      expect(replaced?.merchantId, 'merchant.7_eleven');
+      expect(replaced?.sourceContext, 'merchantInferred');
+      expect(replaced?.updatedAt, recognizedAt);
+      expect(assigned?.merchantId, 'merchant.7_eleven');
+      expect(assigned?.sourceContext, 'merchantInferred');
+      expect(assigned?.updatedAt, recognizedAt);
+    },
+  );
+
+  test(
     'merchant recognition compare-and-set rejects stale and closed rows',
     () async {
       final now = DateTime.utc(2026, 8, 26);

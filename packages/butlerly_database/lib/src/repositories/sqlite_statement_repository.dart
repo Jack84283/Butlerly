@@ -241,14 +241,13 @@ final class SqliteStatementRepository
         AND (source_context IS NULL
           OR source_context NOT LIKE '%merchantExplicitlySelected%')
         AND NOT (
-          disposition_reason = 'userCorrected'
+          COALESCE(disposition_reason, '') = 'userCorrected'
           AND merchant_id IS NOT NULL
-          AND (source_context IS NULL
-            OR source_context NOT LIKE '%merchantInferred%')
+          AND COALESCE(source_context, '') NOT LIKE '%merchantInferred%'
         )
         AND NOT (
           merchant_id IS NULL
-          AND source_context LIKE '%merchantExplicitlyCleared%'
+          AND COALESCE(source_context, '') LIKE '%merchantExplicitlyCleared%'
         )''',
       whereArgs: [
         rowId,
