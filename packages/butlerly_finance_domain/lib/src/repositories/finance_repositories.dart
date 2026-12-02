@@ -332,6 +332,23 @@ abstract interface class StatementRepository {
   Future<void> removeStatement(String id);
 }
 
+/// Atomic persistence used by automatic statement merchant recognition.
+///
+/// Implementations compare [expectedUpdatedAt] with the latest row revision
+/// and may update only merchant recognition state plus the row revision. The
+/// latest persisted row is returned whether the comparison succeeds or a
+/// concurrent edit wins.
+abstract interface class StatementMerchantRecognitionRepository {
+  Future<StatementRow?> compareAndSetInferredMerchant({
+    required String statementId,
+    required String rowId,
+    required DateTime expectedUpdatedAt,
+    required String? merchantId,
+    required String? sourceContext,
+    required DateTime updatedAt,
+  });
+}
+
 abstract interface class StatementWorkflowRepository {
   Future<void> saveRowTransactions(List<StatementRowTransaction> values);
   Future<void> saveRowTransaction(StatementRow row, Transaction transaction);

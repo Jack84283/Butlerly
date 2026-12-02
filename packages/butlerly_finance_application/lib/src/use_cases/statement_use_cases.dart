@@ -664,22 +664,51 @@ final class StatementServices {
   Future<List<StatementRow>> _recognizePersistedRows(
     List<StatementRow> rows,
   ) async {
-    final resolved = await _resolveMerchantRows(rows);
+    if (rows.isEmpty) return const [];
+    final latest = await _latestPersistedRows(rows);
+    final resolved = await _resolveMerchantRows(latest);
     final result = <StatementRow>[];
-    for (var index = 0; index < rows.length; index++) {
-      final original = rows[index];
+    for (var index = 0; index < latest.length; index++) {
+      final original = latest[index];
       var recognized = resolved[index];
-      if (recognized.merchantId != original.merchantId) {
-        recognized = _copyWithMerchant(
-          recognized,
-          recognized.merchantId!,
-          updatedAt: _nextRowRevision(original.updatedAt),
-        );
-        await statements.updateRow(recognized);
+      if (_merchantRecognitionEligible(original) &&
+          (recognized.merchantId != original.merchantId ||
+              recognized.sourceContext != original.sourceContext)) {
+        final repository = switch (statements) {
+          final StatementMerchantRecognitionRepository value => value,
+          _ => throw const RepositoryException(
+            RepositoryFailureCode.unavailable,
+            'persist recognized statement merchant atomically',
+          ),
+        };
+        recognized =
+            await repository.compareAndSetInferredMerchant(
+              statementId: original.statementId,
+              rowId: original.id,
+              expectedUpdatedAt: original.updatedAt,
+              merchantId: recognized.merchantId,
+              sourceContext: recognized.sourceContext,
+              updatedAt: _nextRowRevision(original.updatedAt),
+            ) ??
+            original;
       }
       result.add(recognized);
     }
     return List.unmodifiable(result);
+  }
+
+  Future<List<StatementRow>> _latestPersistedRows(
+    List<StatementRow> requested,
+  ) async {
+    final persisted = <(String, String), StatementRow>{};
+    for (final statementId in requested.map((row) => row.statementId).toSet()) {
+      for (final row in await statements.listRows(statementId)) {
+        persisted[(statementId, row.id)] = row;
+      }
+    }
+    return List.unmodifiable([
+      for (final row in requested) ?persisted[(row.statementId, row.id)],
+    ]);
   }
 
   Future<StatementRow> _resolveMerchantForAssessment(
@@ -688,17 +717,25 @@ final class StatementServices {
   }) async {
     if (merchants == null ||
         _merchantExplicitlyCleared(row) ||
-        (row.merchantId != null && row.dispositionReason == 'userCorrected')) {
+        _merchantExplicitlySelected(row)) {
       return row;
     }
     final descriptor = _merchantDescriptor(row);
     // Older rows may not have a captured descriptor. Their editable
     // description can assist recognition but must not establish an alias.
     final text = descriptor.isEmpty ? row.description ?? '' : descriptor;
-    if (text.trim().isEmpty) return row;
+    if (text.trim().isEmpty) {
+      return row.merchantId == null
+          ? row
+          : _copyWithInferredMerchant(row, null);
+    }
     final values = catalog ?? await merchants!.listAll();
     final normalized = normalizeMerchantName(text);
-    if (normalized.isEmpty) return row;
+    if (normalized.isEmpty) {
+      return row.merchantId == null
+          ? row
+          : _copyWithInferredMerchant(row, null);
+    }
     final merchant = resolveMerchantFromEvidence(
       values,
       text,
@@ -706,8 +743,12 @@ final class StatementServices {
           _compactMerchantMatch(values, normalized) ??
           _spellingMerchantMatch(values, normalized),
     );
-    if (merchant == null) return row;
-    return _copyWithMerchant(row, merchant.id.value);
+    if (merchant == null) {
+      return row.merchantId == null
+          ? row
+          : _copyWithInferredMerchant(row, null);
+    }
+    return _copyWithInferredMerchant(row, merchant.id.value);
   }
 
   // Recognize spacing variations without guessing a different business.
@@ -1754,7 +1795,14 @@ final class StatementServices {
             direction: candidate.direction,
             kind: candidate.kind,
             confidence: candidate.confidence,
-            sourceContext: candidate.sourceContext,
+            sourceContext: _withMerchantContextFlag(
+              candidate.sourceContext,
+              'merchantInferred',
+              remove: const [
+                'merchantExplicitlySelected',
+                'merchantExplicitlyCleared',
+              ],
+            ),
             status: candidate.status,
             transactionId: candidate.transactionId,
             merchantId: row.merchantId,
@@ -2744,9 +2792,9 @@ final class StatementServices {
     updatedAt: updatedAt,
   );
 
-  static StatementRow _copyWithMerchant(
+  static StatementRow _copyWithInferredMerchant(
     StatementRow row,
-    String merchantId, {
+    String? merchantId, {
     DateTime? updatedAt,
   }) => StatementRow(
     id: row.id,
@@ -2762,7 +2810,11 @@ final class StatementServices {
     direction: row.direction,
     kind: row.kind,
     confidence: row.confidence,
-    sourceContext: row.sourceContext,
+    sourceContext: _withMerchantContextFlag(
+      row.sourceContext,
+      'merchantInferred',
+      remove: const ['merchantExplicitlySelected', 'merchantExplicitlyCleared'],
+    ),
     status: row.status,
     transactionId: row.transactionId,
     merchantId: merchantId,
@@ -2798,16 +2850,42 @@ final class StatementServices {
 
   static bool _merchantExplicitlyCleared(StatementRow row) =>
       row.merchantId == null &&
-      row.sourceContext?.contains('; merchantExplicitlyCleared') == true;
+      _hasMerchantContextFlag(row.sourceContext, 'merchantExplicitlyCleared');
+
+  static bool _merchantExplicitlySelected(StatementRow row) =>
+      row.merchantId != null &&
+      (_hasMerchantContextFlag(
+            row.sourceContext,
+            'merchantExplicitlySelected',
+          ) ||
+          (row.dispositionReason == 'userCorrected' &&
+              !_hasMerchantContextFlag(row.sourceContext, 'merchantInferred')));
 
   static bool _hasPendingMerchantMapping(StatementRow row) =>
-      row.sourceContext?.contains('; merchantMappingPending') == true;
+      _hasMerchantContextFlag(row.sourceContext, 'merchantMappingPending');
 
   static String? _withoutMerchantMappingPending(String? sourceContext) {
-    final value = sourceContext
-        ?.replaceAll('; merchantMappingPending', '')
-        .trim();
-    return value?.isEmpty == true ? null : value;
+    final parts = _merchantContextParts(sourceContext)
+      ..remove('merchantMappingPending');
+    return parts.isEmpty ? null : parts.join('; ');
+  }
+
+  static bool _hasMerchantContextFlag(String? sourceContext, String flag) =>
+      _merchantContextParts(sourceContext).contains(flag);
+
+  static Set<String> _merchantContextParts(String? sourceContext) => {
+    for (final part in sourceContext?.split(';') ?? const <String>[])
+      if (part.trim().isNotEmpty) part.trim(),
+  };
+
+  static String _withMerchantContextFlag(
+    String? sourceContext,
+    String flag, {
+    Iterable<String> remove = const [],
+  }) {
+    final parts = _merchantContextParts(sourceContext)..removeAll(remove);
+    parts.add(flag);
+    return parts.join('; ');
   }
 
   static bool _isPaymentRow(StatementRow row) =>

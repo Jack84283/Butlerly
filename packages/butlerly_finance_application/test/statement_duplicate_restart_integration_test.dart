@@ -1095,6 +1095,7 @@ void main() {
           row('costco-row', 'COSTCO WHSE #0147', 1),
           row('costco-gas-row', 'COSTCO GAS #0147', 2),
           row('unknown-row', 'LOCAL CORNER XYZ 9876', 3),
+          row('explicit-clear-row', '7-ELEVEN 9999', 4),
         ];
 
         expect(
@@ -1111,6 +1112,7 @@ void main() {
             'costco-row': 'merchant.costco',
             'costco-gas-row': 'merchant.costco_gas',
             'unknown-row': null,
+            'explicit-clear-row': 'merchant.7_eleven',
           },
         );
         final unknown = (await statements.listRows(
@@ -1139,6 +1141,42 @@ void main() {
               updatedAt: now.add(const Duration(seconds: 1)),
             ),
             rememberMapping: true,
+          ),
+          isA<ApplicationSuccess<void>>(),
+        );
+        final clear = (await statements.listRows(
+          statement.id,
+        )).singleWhere((value) => value.id == 'explicit-clear-row');
+        expect(
+          await services.correctAndRememberMerchant(
+            StatementRow(
+              id: clear.id,
+              statementId: clear.statementId,
+              position: clear.position,
+              originalText: clear.originalText,
+              transactionDate: clear.transactionDate,
+              postingDate: clear.postingDate,
+              description: clear.description,
+              merchantDescriptor: clear.merchantDescriptor,
+              amount: clear.amount,
+              currency: clear.currency,
+              direction: clear.direction,
+              kind: clear.kind,
+              confidence: clear.confidence,
+              sourceContext:
+                  'Local extraction; merchantExplicitlyCleared; user corrected',
+              status: clear.status,
+              categoryId: clear.categoryId,
+              subcategoryId: clear.subcategoryId,
+              tagIds: clear.tagIds,
+              paymentSourceId: clear.paymentSourceId,
+              sourceReferenceId: clear.sourceReferenceId,
+              reviewReason: clear.reviewReason,
+              dispositionReason: 'userCorrected',
+              createdAt: clear.createdAt,
+              updatedAt: now.add(const Duration(seconds: 2)),
+            ),
+            rememberMapping: false,
           ),
           isA<ApplicationSuccess<void>>(),
         );
@@ -1179,10 +1217,24 @@ void main() {
           reopened.singleWhere((value) => value.id == 'seven-row').merchantId,
           'merchant.7_eleven',
         );
+        expect(
+          reopened
+              .singleWhere((value) => value.id == 'explicit-clear-row')
+              .merchantId,
+          isNull,
+        );
+        expect(
+          (await restartedServices.rows(statement.id)
+                  as ApplicationSuccess<List<StatementRow>>)
+              .value
+              .singleWhere((value) => value.id == 'explicit-clear-row')
+              .merchantId,
+          isNull,
+        );
         final repeated = row(
           'repeated-unknown-row',
           'LOCAL CORNER XYZ 9876',
-          4,
+          5,
         );
         expect(
           await restartedServices.addRows([repeated]),

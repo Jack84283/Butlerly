@@ -8,7 +8,10 @@ import '../database/butlerly_database.dart';
 import 'sqlite_transaction_repository.dart';
 
 final class SqliteStatementRepository
-    implements StatementRepository, StatementWorkflowRepository {
+    implements
+        StatementRepository,
+        StatementMerchantRecognitionRepository,
+        StatementWorkflowRepository {
   const SqliteStatementRepository(this.database);
   final ButlerlyDatabase database;
 
@@ -216,6 +219,53 @@ final class SqliteStatementRepository
       throw mapDatabaseException(error, 'update statement row');
     }
   }
+
+  @override
+  Future<StatementRow?> compareAndSetInferredMerchant({
+    required String statementId,
+    required String rowId,
+    required DateTime expectedUpdatedAt,
+    required String? merchantId,
+    required String? sourceContext,
+    required DateTime updatedAt,
+  }) => _mapped('recognize statement row merchant', () async {
+    await database.connection.update(
+      'statement_rows',
+      {
+        'merchant_id': merchantId,
+        'source_context': sourceContext,
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+      },
+      where: '''id = ? AND statement_id = ? AND updated_at = ?
+        AND status IN (?, ?)
+        AND (source_context IS NULL
+          OR source_context NOT LIKE '%merchantExplicitlySelected%')
+        AND NOT (
+          disposition_reason = 'userCorrected'
+          AND merchant_id IS NOT NULL
+          AND (source_context IS NULL
+            OR source_context NOT LIKE '%merchantInferred%')
+        )
+        AND NOT (
+          merchant_id IS NULL
+          AND source_context LIKE '%merchantExplicitlyCleared%'
+        )''',
+      whereArgs: [
+        rowId,
+        statementId,
+        expectedUpdatedAt.toUtc().toIso8601String(),
+        StatementRowStatus.pending.name,
+        StatementRowStatus.unresolved.name,
+      ],
+    );
+    final rows = await database.connection.query(
+      'statement_rows',
+      where: 'id = ? AND statement_id = ?',
+      whereArgs: [rowId, statementId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : _statementRowFromDb(rows.single);
+  });
 
   static Future<void> _validateSettlementLink(
     DatabaseExecutor tx,

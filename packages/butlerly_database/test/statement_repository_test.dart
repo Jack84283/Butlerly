@@ -46,6 +46,169 @@ void main() {
   });
   tearDown(() => database.close());
 
+  test(
+    'merchant recognition compare-and-set preserves unrelated row state',
+    () async {
+      final now = DateTime.utc(2026, 8, 26);
+      final recognizedAt = now.add(const Duration(minutes: 1));
+      final merchants = SqliteMerchantRepository(database);
+      await merchants.save(
+        Merchant(id: MerchantId('merchant.old'), name: 'Old merchant'),
+      );
+      await merchants.save(
+        Merchant(id: MerchantId('merchant.7_eleven'), name: '7-Eleven'),
+      );
+      await statements.saveStatementWithRows(
+        FinancialStatement(
+          id: 'merchant-cas-statement',
+          evidenceId: 'evidence',
+          paymentSourceId: 'source',
+          status: StatementStatus.ready,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        [
+          StatementRow(
+            id: 'merchant-cas-row',
+            statementId: 'merchant-cas-statement',
+            position: 3,
+            originalText: 'immutable evidence',
+            transactionDate: DateTime.utc(2026, 8, 20),
+            postingDate: DateTime.utc(2026, 8, 21),
+            description: 'Editable description',
+            merchantDescriptor: '7-ELEVEN 14315',
+            amount: '12.34',
+            currency: 'USD',
+            direction: TransactionDirection.expense.name,
+            kind: StatementRowKind.purchase,
+            confidence: 0.93,
+            sourceContext: 'Local extraction',
+            status: StatementRowStatus.unresolved,
+            merchantId: 'merchant.old',
+            tagIds: const ['tag'],
+            paymentSourceId: 'source',
+            sourceReferenceId: 'reference',
+            reviewReason: 'review',
+            dispositionReason: 'needsReview',
+            statusBeforeSkip: StatementRowStatus.pending,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+
+      final updated = await statements.compareAndSetInferredMerchant(
+        statementId: 'merchant-cas-statement',
+        rowId: 'merchant-cas-row',
+        expectedUpdatedAt: now,
+        merchantId: 'merchant.7_eleven',
+        sourceContext: 'Local extraction; merchantInferred',
+        updatedAt: recognizedAt,
+      );
+
+      expect(updated?.merchantId, 'merchant.7_eleven');
+      expect(updated?.updatedAt, recognizedAt);
+      expect(updated?.position, 3);
+      expect(updated?.originalText, 'immutable evidence');
+      expect(
+        updated?.transactionDate?.toIso8601String().substring(0, 10),
+        '2026-08-20',
+      );
+      expect(
+        updated?.postingDate?.toIso8601String().substring(0, 10),
+        '2026-08-21',
+      );
+      expect(updated?.description, 'Editable description');
+      expect(updated?.amount, '12.34');
+      expect(updated?.currency, 'USD');
+      expect(updated?.tagIds, ['tag']);
+      expect(updated?.status, StatementRowStatus.unresolved);
+      expect(updated?.dispositionReason, 'needsReview');
+      expect(updated?.sourceReferenceId, 'reference');
+    },
+  );
+
+  test(
+    'merchant recognition compare-and-set rejects stale and closed rows',
+    () async {
+      final now = DateTime.utc(2026, 8, 26);
+      final correctedAt = now.add(const Duration(minutes: 1));
+      final merchants = SqliteMerchantRepository(database);
+      await merchants.save(
+        Merchant(id: MerchantId('merchant.manual'), name: 'Manual merchant'),
+      );
+      await merchants.save(
+        Merchant(id: MerchantId('merchant.saved'), name: 'Saved merchant'),
+      );
+      await merchants.save(
+        Merchant(id: MerchantId('merchant.7_eleven'), name: '7-Eleven'),
+      );
+      await statements.saveStatementWithRows(
+        FinancialStatement(
+          id: 'merchant-guard-statement',
+          evidenceId: 'evidence',
+          paymentSourceId: 'source',
+          status: StatementStatus.ready,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        [
+          StatementRow(
+            id: 'merchant-stale-row',
+            statementId: 'merchant-guard-statement',
+            position: 0,
+            originalText: '7-ELEVEN 14315',
+            merchantDescriptor: '7-ELEVEN 14315',
+            sourceContext:
+                'Local extraction; merchantExplicitlySelected; user corrected',
+            status: StatementRowStatus.pending,
+            merchantId: 'merchant.manual',
+            dispositionReason: 'userCorrected',
+            createdAt: now,
+            updatedAt: correctedAt,
+          ),
+          StatementRow(
+            id: 'merchant-closed-row',
+            statementId: 'merchant-guard-statement',
+            position: 1,
+            originalText: '7-ELEVEN 14315',
+            merchantDescriptor: '7-ELEVEN 14315',
+            status: StatementRowStatus.saved,
+            transactionId: 'transaction.saved',
+            merchantId: 'merchant.saved',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+
+      final stale = await statements.compareAndSetInferredMerchant(
+        statementId: 'merchant-guard-statement',
+        rowId: 'merchant-stale-row',
+        expectedUpdatedAt: now,
+        merchantId: 'merchant.7_eleven',
+        sourceContext: 'Local extraction; merchantInferred',
+        updatedAt: now.add(const Duration(minutes: 2)),
+      );
+      final closed = await statements.compareAndSetInferredMerchant(
+        statementId: 'merchant-guard-statement',
+        rowId: 'merchant-closed-row',
+        expectedUpdatedAt: now,
+        merchantId: 'merchant.7_eleven',
+        sourceContext: 'merchantInferred',
+        updatedAt: now.add(const Duration(minutes: 2)),
+      );
+
+      expect(stale?.merchantId, 'merchant.manual');
+      expect(stale?.updatedAt, correctedAt);
+      expect(stale?.dispositionReason, 'userCorrected');
+      expect(closed?.status, StatementRowStatus.saved);
+      expect(closed?.transactionId, 'transaction.saved');
+      expect(closed?.merchantId, 'merchant.saved');
+      expect(closed?.updatedAt, now);
+    },
+  );
+
   test('skipped rows retain the reassigned source when reopened', () async {
     final now = DateTime.utc(2026, 8, 26);
     const id = 'reassign-statement';
