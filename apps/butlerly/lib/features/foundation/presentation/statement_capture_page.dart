@@ -1705,7 +1705,11 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     final request = ++_matchRequest;
     setState(() {
       _matching = false;
-      _matches = const {};
+      // Keep the last completed assessments visible while an action fetches
+      // authoritative rows. The request token still prevents an older async
+      // response from replacing newer state, and resetting the filter keeps a
+      // cancelled action from leaving every row hidden.
+      _matchFilter = null;
     });
     final result = await widget.service.rows(widget.statement.id);
     if (!mounted || request != _matchRequest) return null;

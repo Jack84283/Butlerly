@@ -516,8 +516,70 @@ Purchases
         await tester.pumpAndSettle();
         expect(tester.widget<ChoiceChip>(unmatchedFilter).selected, isTrue);
         expect(find.text('AUTOPAY'), findsNothing);
-        await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+
+        final edit = find.widgetWithText(ButlerlyCompactActionButton, 'Edit');
+        await tester.ensureVisible(edit);
+        await tester.tap(edit);
+        for (
+          var attempt = 0;
+          attempt < 80 && find.text('Correct extracted row').evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('Correct extracted row'), findsOneWidget);
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Cancel'),
+            )
+            .onPressed!();
         await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+              .selected,
+          isTrue,
+        );
+        expect(find.text('AUTOPAY'), findsOneWidget);
+
+        await tester.ensureVisible(unmatchedFilter);
+        await tester.tap(unmatchedFilter);
+        await tester.pumpAndSettle();
+        expect(find.text('AUTOPAY'), findsNothing);
+        final importData = find.byKey(
+          const ValueKey('statement-review-import-data'),
+        );
+        await tester.ensureVisible(importData);
+        await tester.tap(importData);
+        for (
+          var attempt = 0;
+          attempt < 80 &&
+              find.text('Confirm Eligible Items').evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('Confirm Eligible Items'), findsOneWidget);
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Cancel'),
+            )
+            .onPressed!();
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+              .selected,
+          isTrue,
+        );
+        expect(find.text('AUTOPAY'), findsOneWidget);
+
         final action = find.widgetWithText(
           ButlerlyCompactActionButton,
           'Payment settlement',
