@@ -208,11 +208,11 @@ Merchant? resolveMerchantFromEvidence(
 /// merchant's canonical name. Longer evidence is more specific; the kind rank
 /// only resolves equal-length matches. Equal evidence remains ambiguous.
 enum _MerchantMatchKind {
+  exactAlias(6),
   exactCanonical(5),
-  exactAlias(4),
+  aliasPrefix(4),
   canonicalPrefix(3),
-  aliasPrefix(2),
-  normalizationPattern(1);
+  normalizationPattern(2);
 
   const _MerchantMatchKind(this.rank);
   final int rank;

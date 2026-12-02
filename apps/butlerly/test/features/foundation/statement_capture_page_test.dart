@@ -10,6 +10,7 @@ import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/core/evidence/platform_ocr_recognizer.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
+import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/features/foundation/presentation/statement_capture_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -252,6 +253,88 @@ void main() {
     }
     expect(status, findsOneWidget);
   });
+
+  testWidgets(
+    'packaged merchant is persisted, displayed, and preselected in review',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'text': '''
+Costco Anywhere Visa Card by Citi
+Account number ending in: 1234
+Billing period: 10/19/2026 - 11/18/2026
+Page 1 of 1
+CARDHOLDER SUMMARY
+New Charges USD 14.82
+ACCOUNT SUMMARY
+Sale Date Post Date Description Amount
+Purchases
+11/04 11/05 7-ELEVEN 14315 14.82
+''',
+        },
+      );
+
+      await capture(tester, viewport: const Size(1200, 1000));
+      await tester.runAsync(() async {
+        final row = (await database.database.query('statement_rows')).single;
+        expect(row['merchant_descriptor'], '7-ELEVEN 14315');
+        expect(row['merchant_id'], 'merchant.7_eleven');
+        expect(row['original_text'], contains('7-ELEVEN 14315'));
+      });
+
+      await tester.tap(find.byType(ButlerlyCard).first);
+      for (
+        var attempt = 0;
+        attempt < 100 && find.text('7-Eleven').evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(find.text('7-Eleven'), findsOneWidget);
+      final edit = find.widgetWithText(ButlerlyCompactActionButton, 'Edit');
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ButlerlyMerchantSelector>(
+              find.byType(ButlerlyMerchantSelector),
+            )
+            .value,
+        'merchant.7_eleven',
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Amount'), '15.00');
+      final saveCorrections = find.widgetWithText(
+        FilledButton,
+        'Save corrections',
+      );
+      await tester.ensureVisible(saveCorrections);
+      await tester.tap(saveCorrections);
+      for (var attempt = 0; attempt < 100; attempt++) {
+        final saved = await tester.runAsync(
+          () => database.database.query('statement_rows'),
+        );
+        if (saved?.single['amount'] == '15') break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      await tester.runAsync(() async {
+        final row = (await database.database.query('statement_rows')).single;
+        expect(row['merchant_id'], 'merchant.7_eleven');
+        expect(row['amount'], '15');
+      });
+    },
+  );
 
   for (final viewport in [const Size(390, 1100), const Size(1200, 1100)]) {
     testWidgets(

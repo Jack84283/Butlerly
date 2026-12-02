@@ -103,8 +103,14 @@ String normalizeMerchantName(String value) {
     RegExp(r'[^\p{L}\p{N}]+', unicode: true),
     ' ',
   );
+  // Statement suffixes commonly contain store, terminal, or reference
+  // numbers. Preserve short numeric brand names such as 76, 99 Ranch, and
+  // Forever 21 while discarding identifiers that are reliably non-merchant
+  // evidence.
   normalized = normalized.replaceAll(
-    RegExp(r'\b(store|location|#)?\s*\d{2,}\b'),
+    RegExp(
+      r'\b(?:(?:store|location|terminal|term|reference|ref|transaction|txn|pos)\s+)?\d{3,}\b',
+    ),
     ' ',
   );
   return normalized.replaceAll(RegExp(r'\s+'), ' ').trim();

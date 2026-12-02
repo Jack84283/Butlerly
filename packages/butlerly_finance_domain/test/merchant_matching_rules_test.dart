@@ -47,6 +47,15 @@ void main() {
     expect(normalizeMerchantName('HAIDILAO #1234'), 'haidilao');
   });
 
+  test('normalization removes identifiers but preserves numeric brands', () {
+    expect(normalizeMerchantName('7-ELEVEN 14315'), '7 eleven');
+    expect(normalizeMerchantName('STARBUCKS STORE 1234'), 'starbucks');
+    expect(normalizeMerchantName('SHOP TERMINAL 654321'), 'shop');
+    expect(normalizeMerchantName('76'), '76');
+    expect(normalizeMerchantName('99 Ranch Market'), '99 ranch market');
+    expect(normalizeMerchantName('Forever 21'), 'forever 21');
+  });
+
   test(
     'transaction rules match supported conditions and apply assignments',
     () {

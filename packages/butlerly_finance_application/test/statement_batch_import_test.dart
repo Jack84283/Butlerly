@@ -117,7 +117,7 @@ void main() {
   );
 
   test(
-    'recognizes statement descriptors without changing source rows',
+    'recognizes and persists statement descriptors without transaction writes',
     () async {
       final service = StatementServices(
         statements,
@@ -167,6 +167,7 @@ void main() {
           updatedAt: now,
         ),
       );
+      await statements.saveRows(rows);
       final before = await transactions.listAll();
       final result = await service.recognizeMerchants(rows);
       expect((result as ApplicationSuccess<Map<String, String>>).value, {
@@ -177,9 +178,109 @@ void main() {
         'COSTCO WHSE #0147': 'costco',
       });
       expect(rows.every((row) => row.merchantId == null), isTrue);
+      expect(
+        statements.rows
+            .singleWhere((row) => row.id == '7-ELEVEN 14315')
+            .merchantId,
+        'seven',
+      );
+      expect(
+        statements.rows
+            .singleWhere((row) => row.id == 'explicit-clear')
+            .merchantId,
+        isNull,
+      );
       expect(await transactions.listAll(), orderedEquals(before));
     },
   );
+
+  test('unconfirmed inferred merchant does not block recognition', () async {
+    final recognizedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([
+        Merchant(id: MerchantId('seven'), name: '7-Eleven'),
+      ]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final base = _row('inferred');
+    final row = StatementRow(
+      id: base.id,
+      statementId: base.statementId,
+      position: base.position,
+      originalText: '7-ELEVEN 14315',
+      transactionDate: base.transactionDate,
+      description: '7-ELEVEN 14315',
+      merchantDescriptor: '7-ELEVEN 14315',
+      amount: base.amount,
+      currency: base.currency,
+      direction: base.direction,
+      status: base.status,
+      merchantId: 'merchant.unconfirmed',
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+    );
+    await statements.saveRows([row]);
+
+    final result = await recognizedService.recognizeMerchants([row]);
+
+    expect(
+      (result as ApplicationSuccess<Map<String, String>>).value[row.id],
+      'seven',
+    );
+    expect(statements.rows.single.merchantId, 'seven');
+    expect(statements.rows.single.dispositionReason, isNull);
+  });
+
+  test('ambiguous merchant evidence remains unresolved', () async {
+    Merchant ambiguous(String id) => Merchant(
+      id: MerchantId(id),
+      name: 'Merchant $id',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('alias-$id'),
+          merchantId: MerchantId(id),
+          alias: 'SHARED SHOP',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final recognizedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([ambiguous('one'), ambiguous('two')]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final base = _row('ambiguous-merchant');
+    final row = StatementRow(
+      id: base.id,
+      statementId: base.statementId,
+      position: base.position,
+      originalText: 'SHARED SHOP 1234',
+      transactionDate: base.transactionDate,
+      description: 'SHARED SHOP 1234',
+      merchantDescriptor: 'SHARED SHOP 1234',
+      amount: base.amount,
+      currency: base.currency,
+      direction: base.direction,
+      status: base.status,
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+    );
+    await statements.saveRows([row]);
+
+    final result = await recognizedService.recognizeMerchants([row]);
+
+    expect((result as ApplicationSuccess<Map<String, String>>).value, isEmpty);
+    expect(statements.rows.single.merchantId, isNull);
+  });
 
   test(
     'matching assessment distinguishes new and incomplete rows without writes',

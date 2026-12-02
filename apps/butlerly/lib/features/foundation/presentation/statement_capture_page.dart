@@ -894,9 +894,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
       TransactionMasterDataProvider(services<FinanceServices>()).load(),
       services<FinanceServices>().getExtractionForEvidence(item.evidenceId),
     ]);
-    if (!mounted ||
-        results[0] is! ApplicationSuccess<List<StatementRow>> ||
+    if (!mounted) return;
+    if (results[0] is! ApplicationSuccess<List<StatementRow>> ||
         results[1] is! TransactionMasterDataSnapshot) {
+      _message(context.l10n.text('statementAssessmentFailed'));
       return;
     }
     final rowsResult = results[0] as ApplicationSuccess<List<StatementRow>>;
@@ -1673,6 +1674,12 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       :final value,
     )) {
       setState(() => _recognizedMerchantIds = value);
+    } else {
+      setState(() {
+        _matching = false;
+        _matchFailed = true;
+      });
+      return;
     }
     if (source == null) return;
     final result = await widget.service.assessMatches(_rows, source);
