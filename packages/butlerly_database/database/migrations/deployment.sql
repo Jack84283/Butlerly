@@ -1166,3 +1166,11 @@ SELECT id, statement_id, position, original_text, transaction_date, posting_date
 DROP TABLE statement_rows;
 ALTER TABLE statement_rows_v22 RENAME TO statement_rows;
 CREATE INDEX idx_statement_rows_status ON statement_rows(statement_id, status);
+
+-- BUTLERLY_MIGRATION_TARGET: 23
+-- Source: v22_to_v23.sql
+-- Repair version-22 installations created while statement rows were
+-- independent of transactions. Later version-22 builds retained this logical
+-- reference, so ButlerlyDatabase skips this statement when the column already
+-- exists.
+ALTER TABLE statement_rows ADD COLUMN transaction_id TEXT;
