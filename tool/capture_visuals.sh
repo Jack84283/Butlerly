@@ -10,6 +10,7 @@ commit_short="$(git -C "$repo_root" rev-parse --short=12 HEAD)"
 output_path="${3:-$repo_root/build/visual-verification/$commit_short/$device}"
 
 mkdir -p "$output_path"
+output_path="$(cd "$output_path" && pwd)"
 
 cd "$app_root"
 BUTLERLY_VISUAL_OUTPUT_DIR="$output_path" \

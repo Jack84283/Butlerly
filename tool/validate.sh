@@ -11,6 +11,7 @@ format_check() {
 ./tool/check_toolchain_consistency.sh
 ./tool/verify_toolchain.sh
 "$repo_root/tool/test_check_format.sh"
+"$repo_root/tool/test_capture_visuals.sh"
 
 validate_finance_domain() (
   cd packages/butlerly_finance_domain
