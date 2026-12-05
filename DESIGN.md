@@ -1,318 +1,443 @@
 ---
 name: Butlerly
-description: Quiet-premium, local-first personal finance for clear and confident daily decisions.
-colors:
-  brand-burgundy: "#7A1E3A"
-  brand-deep: "#541127"
-  interactive-rose: "#C76F8B"
-  paper-light: "#F6F7F8"
-  canvas-dark: "#030405"
-  surface-light: "#FFFFFF"
-  surface-dark: "#1F2123"
-  dashboard-dark: "#141516"
-  elevated-dark: "#292B2D"
-  sheet-dark: "#1B1D1F"
-  subtle-light: "#F2F3F5"
-  ink-light: "#14171D"
-  ink-dark: "#FFFFFF"
-  border-light: "#D8DDE6"
-  border-dark: "#282C30"
-  secondary-light: "#4B5563"
-  secondary-dark: "#B4B4B4"
-  tertiary-light: "#6B7280"
-  tertiary-dark: "#9A9A9A"
-  success-light: "#287A52"
-  success-dark: "#4DBA7A"
-  warning-light: "#916814"
-  warning-dark: "#D4A85B"
-  error-light: "#B5444C"
-  error-dark: "#E16C72"
-  info-light: "#356F9F"
-  info-dark: "#6DA7D8"
+document: Design specification
+version: 2
+status: Current
+identity: The Quiet Ledger
+description: Calm, precise, local-first personal finance for clear daily decisions.
+sourceOfTruth:
+  colors: apps/butlerly/lib/design_system/theme/butlerly_semantic_colors.dart
+  typography: apps/butlerly/lib/design_system/tokens/butlerly_typography.dart
+  geometry: apps/butlerly/lib/design_system/tokens/butlerly_tokens.dart
+  responsive: apps/butlerly/lib/design_system/theme/butlerly_responsive_design_tokens.dart
+appearances:
+  light: {background: "#F2F3F7", card: "#FFFFFF", elevated: "#FFFFFF", text: "#151E2B", border: "#D5DEE9"}
+  navy: {background: "#0C1118", card: "#17212E", elevated: "#202D3B", text: "#E8EEF6", border: "#2B394B"}
+  dark: {background: "#0D0D0D", card: "#181818", elevated: "#292B2D", text: "#FFFFFF", border: "#282C30"}
+  system: Follows the operating system Light or Dark preference; never selects Navy.
+accents: {butlerRed: "#7A1E3A", skyBlue: "#315B82", green: "#246B57"}
 typography:
-  display:
-    fontFamily: "Times New Roman, Times, Noto Serif, serif"
-    fontSize: "36px"
-    fontWeight: 500
-    lineHeight: 1.12
-    letterSpacing: "-0.35px"
-  headline:
-    fontFamily: "Times New Roman, Times, Noto Serif, serif"
-    fontSize: "30px"
-    fontWeight: 500
-    lineHeight: 1.2
-  title:
-    fontFamily: "Times New Roman, Times, Noto Serif, serif"
-    fontSize: "20px"
-    fontWeight: 500
-    lineHeight: 1.3
-  body:
-    fontFamily: "platform sans-serif"
-    fontSize: "16px"
-    fontWeight: 400
-    lineHeight: 1.45
-  label:
-    fontFamily: "platform sans-serif"
-    fontSize: "14px"
-    fontWeight: 500
-    lineHeight: 1.43
-rounded:
-  sm: "6px"
-  md: "12px"
-  lg: "18px"
-  card: "16px"
-  pill: "999px"
-spacing:
-  micro: "4px"
-  compact: "8px"
-  small: "12px"
-  standard: "16px"
-  section: "24px"
-  large: "32px"
-  major: "48px"
-  structural: "64px"
-components:
-  button-primary:
-    backgroundColor: "semantic controlPrimary (deep burgundy in light, soft rose in dark)"
-    textColor: "contrasting text color for controlPrimary"
-    typography: "{typography.label}"
-    rounded: "{rounded.pill}"
-    padding: "12px 16px"
-    height: "48px"
-  button-secondary:
-    backgroundColor: "transparent"
-    textColor: "{colors.ink-light}"
-    typography: "{typography.label}"
-    rounded: "{rounded.pill}"
-    padding: "12px 16px"
-    height: "48px"
-  card:
-    backgroundColor: "{colors.surface-light}"
-    textColor: "{colors.ink-light}"
-    rounded: "{rounded.card}"
-    padding: "16px"
-  input:
-    backgroundColor: "{colors.subtle-light}"
-    textColor: "{colors.ink-light}"
-    typography: "{typography.body}"
-    rounded: "{rounded.md}"
-    padding: "16px"
-    height: "48px"
-  navigation:
-    backgroundColor: "semantic footerSurface"
-    textColor: "{colors.ink-light}"
-    typography: "{typography.label}"
-    height: "56px"
+  editorial: Times New Roman, Times, Noto Serif, serif
+  operational: platform-native sans-serif
+spacing: [0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]
+radii: {small: 6, medium: 12, card: 16, overlay: 18, pill: 999}
+breakpoints: {compact: "<801", medium: "801-1023", wide: ">=1024"}
+components: {buttonHeight: 32, minimumInteractiveTarget: 44, preferredPrimaryTarget: 48, cardElevation: 2, navigationHeight: 56}
 ---
 
-<!-- Current design guidance. Keep aligned with approved redesign decisions and Flutter implementation status. -->
-# Design System: Butlerly
+# Butlerly Design Specification V2
 
-<!-- Design decisions are tracked here; refer to Flutter tokens and tests for implementation status. -->
+This document is the authoritative description of what Butlerly looks and feels like. It records approved decisions and the current Flutter implementation; it is not a redesign proposal. `UI_GUIDELINES.md` explains how to implement and evaluate UI, `AGENTS.md` governs engineering work, and `PRODUCT.md` defines product behavior.
 
-## Overview
+Unless a rule is explicitly marked **Gap** or **Proposed — approval required**, it is the current design contract. A proposal is never implementation authority. Source paths are repository-relative.
 
-**Creative North Star: "The Quiet Ledger"**
+## 1. Design philosophy — The Quiet Ledger
 
-Butlerly's visual language treats personal finance as a calm, consequential practice rather than a dashboard spectacle. A quiet-premium neutral foundation gives financial information room to breathe, while a restrained burgundy accent marks actions, review states, and brand presence. The system is deliberately editorial in moments that ask users to interpret money, and deliberately platform-native in functional controls.
+Butlerly is a quiet-premium financial workspace: restrained, trustworthy, and useful before it is decorative. It should feel like a carefully kept ledger translated into a modern native application.
 
-The experience is smartphone-first but width-driven rather than device-branded. Content stays readable inside a centered surface, navigation adapts across compact, medium, and wide layouts, and the same semantic color roles work in light and dark appearance. Depth comes primarily from tonal surfaces and fine borders; elevation is reserved for overlays and modal decisions.
+1. **Financial meaning leads.** Amounts, periods, provenance, status, and next actions receive the strongest hierarchy.
+2. **Calm surfaces support concentration.** Coordinated canvas, card, inner-card, and elevated tones establish depth without ornamental noise.
+3. **Editorial interpretation meets operational precision.** Serif type introduces pages and emphasizes interpretation; native sans-serif type carries controls, dense records, and instructions.
+4. **Consistency earns trust.** Existing semantic tokens, shared components, and page patterns take precedence over page-local invention.
+5. **Responsive, local, and accessible are the same product.** Compact, medium, and wide layouts preserve meaning and capability rather than becoming separate designs.
 
-**Key Characteristics:**
-- Quiet-premium, editorial clarity for financial decisions.
-- Serif hierarchy for editorial and financial emphasis; platform sans-serif for functional UI.
-- Burgundy interaction language with stable semantic success, warning, error, and information colors.
-- Cool light neutrals and near-black dark surfaces with restrained borders and deliberate 6/12/16/18px geometry.
-- Width-driven responsive behavior with 44px minimum touch targets and accessible text scaling.
+Apple's simplicity and hierarchy, Ramp's financial clarity, Mercury's coordinated surfaces, and Linear's operational density informed the audit. Their branding, fonts, assets, frameworks, and proprietary component systems are not Butlerly requirements.
 
-## Colors
+Deliberate Butlerly signatures include the burgundy Butler Red identity, editorial serif headings, restrained pill controls, tabular financial values, compact desktop workspaces, and the compact navigation's existing gold selection frame. These are not licenses to add unrelated ornament.
 
-The palette is neutral-first and semantic. Butler Red is the default brand theme; Sky Blue and Green are supported accent themes while financial status colors remain stable and meaningful.
+## 2. Appearance and accent system
 
-### Primary
-- **Butler Burgundy** (`{colors.brand-burgundy}`): brand identity and default interactive emphasis.
-- **Deep Burgundy** (`{colors.brand-deep}`): primary controls and high-contrast action surfaces.
-- **Soft Rose** (`{colors.interactive-rose}`): selected, review, and dark-theme interactive emphasis.
+### 2.1 Independent settings
 
-### Neutral
-- **Cool Light Canvas** (`{colors.paper-light}`): light appearance background and navigation canvas.
-- **Near-Black Canvas** (`{colors.canvas-dark}`): dark appearance background.
-- **White Surface** (`{colors.surface-light}`): light appearance cards and content surfaces.
-- **Dark Surface** (`{colors.surface-dark}`): dark appearance sheets and content surfaces.
-- **Dashboard Dark** (`{colors.dashboard-dark}`): dark appearance cards and dashboard surfaces.
-- **Raised Dark Surface** (`{colors.elevated-dark}`): dialogs and elevated dark-theme content.
-- **Sheet Dark** (`{colors.sheet-dark}`) and **Subtle Light** (`{colors.subtle-light}`): modal, navigation, and filled-control surfaces.
-- **Light Ink** (`{colors.ink-light}`) and **Dark Ink** (`{colors.ink-dark}`): primary text by appearance.
-- **Light Border** (`{colors.border-light}`) and **Dark Border** (`{colors.border-dark}`): dividers and control outlines.
+- **Light** uses a cool gray canvas and white surfaces.
+- **Navy** uses a blue-black canvas with coordinated navy surfaces and dark brightness behavior.
+- **Dark** uses a neutral near-black canvas with charcoal surfaces.
+- **System** follows the operating system's Light or Dark preference. It must never automatically select Navy.
+- **Butler Red**, **Sky Blue**, and **Green** independently select brand and interaction roles without changing financial status meanings.
 
-### Semantic
-- **Success** (`{colors.success-light}` / `{colors.success-dark}`), **Warning** (`{colors.warning-light}` / `{colors.warning-dark}`), **Error** (`{colors.error-light}` / `{colors.error-dark}`), and **Info** (`{colors.info-light}` / `{colors.info-dark}`) communicate state and never replace text or other accessible cues.
+The implementation authority is `apps/butlerly/lib/design_system/theme/butlerly_semantic_colors.dart`. `apps/butlerly/lib/app/theme/app_theme.dart` maps resolved roles into Flutter themes. Do not substitute raw colors in feature code.
 
-### Named Rules
-**The Rare Accent Rule.** Burgundy is an intentional signal for action, selection, and brand—not a background texture applied to every surface.
+### 2.2 Appearance foundations
 
-**The Meaningful Color Rule.** Financial status colors remain semantically stable across accent themes and are never the sole carrier of meaning.
+| Semantic role | Light | Navy | Dark |
+| --- | --- | --- | --- |
+| Page background | `#F2F3F7` | `#0C1118` | `#0D0D0D` |
+| Card/general surface | `#FFFFFF` | `#17212E` | `#181818` |
+| Inner-card/subtle surface | `#EBEFF5` | `#101722` | `#222222` |
+| Elevated surface | `#FFFFFF` | `#202D3B` | `#292B2D` |
+| Navigation/footer surface | `#F2F3F7` | `#17212E` | `#181818` |
+| Dialog/bottom-sheet surface | `#FFFFFF` | `#202D3B` | `#222222` |
+| Primary text | `#151E2B` | `#E8EEF6` | `#FFFFFF` |
+| Secondary text | `#516278` | `#A5B4C7` | `#B4B4B4` |
+| Tertiary text | `#516278` | `#8498AE` | `#9A9A9A` |
+| Border/divider | `#D5DEE9` | `#2B394B` | `#282C30` |
+| Input border | `#A8BACD` | `#436B92` | `#282C30` |
+| Secondary control surface | `#E3EBF6` | `#202F46` | `#181818` |
 
-## Typography
+Cards, navigation, dialogs, and sheets use their named semantic surface even when two roles currently share a value. This allows a role to evolve centrally without changing page composition.
 
-**Display Font:** Times New Roman (with Times, Noto Serif, and serif fallbacks)
-**Body Font:** Platform sans-serif
-**Label/Mono Font:** Platform sans-serif for labels; tabular figures for financial amounts.
+### 2.3 Accent combinations
 
-**Character:** Editorial serif type gives totals, headings, and financial amounts a composed, human register. Functional copy stays on the platform sans-serif to preserve legibility, familiarity, and cross-platform behavior.
+These are exact resolved roles from `ButlerlySemanticColors`. “Primary/secondary control” gives fill/foreground. Focus also supplies visible keyboard focus; selection is a low-emphasis selected surface.
 
-### Hierarchy
-- **Display** (500, 36px, 1.12): major editorial or summary emphasis.
-- **Headline** (500, 30px, 1.2): page-level titles and high-level financial context.
-- **Title** (500, 20px, 1.3): section headings and meaningful component titles.
-- **Body** (400, 16px, 1.45): primary explanatory and transactional content.
-- **Label** (500, 14px, 1.43): controls, actions, and compact metadata; navigation labels use a smaller 10.5px role.
+#### Light
 
-### Named Rules
-**The Editorial-Functional Split.** Use the serif for interpretation and financial emphasis; use the platform sans-serif for controls, labels, and operational copy.
+| Accent | Brand / deep | Interactive / strong | Focus | Nav selected | Primary control | Secondary control | Selection | Review |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Butler Red | `#7A1E3A` / `#541127` | `#7A1E3A` / `#64162F` | `#7A1E3A` | `#7A1E3A` | `#7A1E3A` / `#FFFFFF` | `#E3EBF6` / `#151E2B` | `#F0E2E6` | `#64162F` |
+| Sky Blue | `#315B82` / `#234563` | `#315B82` / `#284E70` | `#225DA2` | `#315B82` | `#234563` / `#FFFFFF` | `#E3EBF6` / `#151E2B` | `#E2EAF1` | `#284E70` |
+| Green | `#246B57` / `#16483B` | `#1D5B4B` / `#1D5B4B` | `#225DA2` | `#246B57` | `#16483B` / `#FFFFFF` | `#E3EBF6` / `#151E2B` | `#E1EEE9` | `#175241` |
 
-**The Ledger Figures Rule.** Financial amounts use tabular figures and a restrained editorial treatment so columns and comparisons remain easy to scan.
+#### Navy
 
-## Layout
+| Accent | Brand / deep | Interactive / strong | Focus | Nav selected | Primary control | Secondary control | Selection | Review |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Butler Red | `#7A1E3A` / `#541127` | `#CF7F9A` / `#D58DA5` | `#CF7F9A` | `#CF7F9A` | `#813353` / `#FFFFFF` | `#202F46` / `#E8EEF6` | `#2F1723` | `#DBE9FF` |
+| Sky Blue | `#315B82` / `#1E3E5C` | `#7DB7E8` / `#4F82AF` | `#8CC1FF` | `#6686A3` | `#1E3E5C` / `#DBE9FF` | `#202F46` / `#E8EEF6` | `#111F2B` | `#A9D5FF` |
+| Green | `#246B57` / `#16483B` | `#66C7A0` / `#3B8E73` | `#8CC1FF` | `#618B7C` | `#16483B` / `#DBE9FF` | `#202F46` / `#E8EEF6` | `#10251F` | `#A0E8C8` |
 
-Butlerly uses a width-driven responsive model: compact below 801 logical pixels, medium from 801 to 1023 logical pixels, and wide at 1024 logical pixels and above. Qualifying tablet landscape viewports are promoted to wide even below 1024 logical pixels. Compact screens use the bottom navigation shell; wide layouts can use an expanded or collapsed navigation rail. Content is centered inside a readable surface capped at 760px, with 12px content gutters and a spacing rhythm built from 4, 8, 12, 16, 24, 32, 48, and 64px steps. Page chrome may span the viewport. At medium/wide widths, the readable content surface and surrounding page canvas use the same semantic background to avoid mismatched bands; content remains centered and width-capped, while cards and controls use distinct semantic surfaces. Compact viewports retain their existing subtle outside-canvas treatment. Desktop More uses independent two-column card stacks that collapse to one column when narrow.
+#### Dark
 
-Wide task destinations such as Add and Tools may use the full desktop canvas, but their grouped action columns are centered inside a 1280px maximum task-grid width so individual cards do not become visually oversized on large monitors.
+| Accent | Brand / deep | Interactive / strong | Focus | Nav selected | Primary control | Secondary control | Selection | Review |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Butler Red | `#7A1E3A` / `#541127` | `#CF7F9A` / `#D58DA5` | `#CF7F9A` | `#CF7F9A` | `#C76F8B` / `#000000` | `#181818` / `#FFFFFF` | `#24141A` | `#FFFFFF` |
+| Sky Blue | `#315B82` / `#1E3E5C` | `#7DB7E8` / `#4F82AF` | `#7DB7E8` | `#6686A3` | `#1E3E5C` / `#FFFFFF` | `#181818` / `#FFFFFF` | `#111F2B` | `#A9D5FF` |
+| Green | `#246B57` / `#16483B` | `#66C7A0` / `#3B8E73` | `#66C7A0` | `#618B7C` | `#16483B` / `#FFFFFF` | `#181818` / `#FFFFFF` | `#10251F` | `#A0E8C8` |
 
-## Elevation & Depth
+### 2.4 Status, disabled, and financial roles
 
-The system is tonal by default. Cards use a low, consistent 2px elevation with neutral surface separation; overlays use restrained elevation only when a dialog, bottom sheet, or floating element needs to sit above the working surface. Dark appearance uses near-black and charcoal tonal layering instead of glow or heavy contrast effects.
+| Role | Light | Navy | Dark | Meaning |
+| --- | --- | --- | --- | --- |
+| Success | `#287A52` | `#4DBA7A` | `#4DBA7A` | Completed or healthy |
+| Warning | `#916814` | `#D4A85B` | `#D4A85B` | Attention without failure |
+| Error | `#B5444C` | `#E16C72` | `#E16C72` | Failure, destructive, or invalid |
+| Information | `#356F9F` | `#8CC1FF` | `#6DA7D8` | Neutral guidance/information |
 
-### Shadow Vocabulary
-- **Base:** no elevation; separation comes from surface tone and border.
-- **Card:** 2px semantic elevation for dashboard and transaction cards.
-- **Overlay:** 4px semantic elevation for floating elements.
-- **Modal:** 8px semantic elevation for dialogs and bottom sheets.
+Disabled control backgrounds use tertiary text at 16% alpha in Light and 24% in Navy/Dark. Disabled foregrounds remain opaque tertiary text; component borders follow the implemented disabled style. A disabled control must remain distinct without implying selection.
 
-### Named Rules
-**The Tonal Layer Rule.** Establish hierarchy with surface changes before adding elevation; reserve the 2px card lift for scannable content groups.
+Financial roles do not change with the accent: Home income is `#287A52`, spending `#B5444C`, transactions `#4B5563`, and net `#356F9F`. Reconciliation/review uses semantic status and review roles plus explicit text or iconography. Category/chart palettes come from `butlerly_category_colors.dart` and `butlerly_spending_trend_colors.dart`; do not reuse them as status colors.
 
-**The Calm Overlay Rule.** Motion and elevation should clarify a transition or decision, never compete with the financial content.
+## 3. Design tokens
 
-## Shapes
+### 3.1 Typography
 
-Controls use a compact 6px radius for compact icon controls and a full pill for shared buttons. Cards use a 16px radius; inputs use a 12px radius. Dialogs and bottom sheets use a softer 18px radius, while filters and selected tabs can use a full pill. Borders are quiet and semantic; clipping is used to keep interactive card surfaces coherent. Interactive targets are at least 44px, with 48px preferred for primary controls.
+Typography authority is `apps/butlerly/lib/design_system/tokens/butlerly_typography.dart`, with theme wiring in `apps/butlerly/lib/app/theme/app_theme.dart`.
 
-## Components
+- **Editorial serif:** `Times New Roman`, then `Times`, `Noto Serif`, and generic serif. It is not a bundled proprietary font. Use for page titles, interpretive headings, and prominent financial metrics—not controls or dense data.
+- **Platform-native sans-serif:** Flutter's platform default. Use for body, navigation, labels, fields, buttons, tables, statuses, and instructions.
+- **Localization:** platform fallback renders missing localized glyphs. Do not force Latin metrics on Chinese or Spanish text; allow wrapping and test translations.
 
-### Buttons
-- **Shape:** full pill radius with a 48px preferred height.
-- **Primary:** deep burgundy with light text in light mode; soft rose with contrast-aware dark text in dark mode, with the existing 16px horizontal padding.
-- **Secondary / Ghost:** transparent or outlined surface using semantic borders and the same control geometry.
-- **Focus / Disabled:** preserve the minimum target and use semantic focus and muted disabled colors rather than changing geometry.
+| Role | Size / line height | Weight | Tracking | Use |
+| --- | --- | --- | --- | --- |
+| Display small | 36 / 1.12 | 500 | -0.35 | Rare editorial display |
+| Headline large | 30 / 1.20 | 500 | -0.35 | Major page hierarchy |
+| Headline medium | 24 / 1.25 | 500 | -0.35 | Section interpretation |
+| Title large | 20 / 1.30 | 500 | -0.35 | Card/page title |
+| Title medium | 16 / 1.45 | 600 | default | Operational title |
+| Body large | 16 / 1.45 | 400 | default | Primary prose/input |
+| Body medium | 14 / 1.45 | 400 | default | Standard body/row |
+| Body small | 12 / 17px | 400 | default | Supporting metadata |
+| Label large | 14 / 20px | 500 | default | Controls/labels |
 
-### Cards / Containers
-- **Corner Style:** 16px radius (current `ButlerlyRadius.card`).
-- **Background:** `dashboardSurface` / `cardSurface` from `ButlerlySemanticColors`, selected by appearance.
-- **Shadow Strategy:** 2px card elevation at rest; use tonal separation and no decorative outline.
-- **Internal Padding:** standard card headers and content use `ButlerlySpacing.cardPadding` (16px). Nested transaction-style inner cards use the shared `ButlerlyInsetTransactionCard` wrapper for an 8px outer-to-inner horizontal gutter and `ButlerlyTransactionInnerCard` for 4px internal padding, both sourced from responsive geometry tokens. Keep card-header padding independent of inner-card gutters.
+Operational roles include page hero 32/1.12/700, home greeting 24/1.15/700, page intro 16/1.30/400, brand 20, card title 18, compact card title 16, card subtitle 14, and metric value 24 with tabular figures. `ButlerlyHomeTypographyTokens` resolves Home sizes by mode; `DesktopPrimaryShell` applies the implemented desktop text-theme lift only inside the Wide shell: +2px for `headlineLarge`, `headlineMedium`, and `titleLarge`, and +1px for `headlineSmall`, `titleMedium`, `titleSmall`, body, and label roles. Page code must not invent another desktop scale.
 
-### Inputs / Fields
-- **Style:** filled subtle-surface background, 12px radius, and a quiet semantic border; exact surface follows the active appearance.
-- **Focus:** interactive border with a 1.5px emphasis, without changing the field's size.
-- **Error / Disabled:** semantic error or tertiary text roles with preserved labels and recovery guidance.
+| Responsive role | Compact | Medium | Wide |
+| --- | --- | --- | --- |
+| Home brand / greeting / description | 24 / 20 / 13 | 32 / 24 / 14 | 32 / 16 / 14; greeting is in the desktop toolbar |
+| Home card title / summary label / summary amount | 16 / 14 / 20 | 16 / 16 / 24 | 16 / 16 / 24 |
+| Home trend amount / comparison / chart label | 20 / 13 / 12 | 24 / 14 / 13 | 24 / 14 / 13 |
+| Home category / metadata | 13 / 12 | 14 / 13 | 14 / 13 |
+| Transaction title and amount | 14px at 18/14 line height | 15px at 20/15 | 15px at 20/15 |
+| Transaction metadata | 13px at 17/13 | 14px at 18/14 | 14px at 18/14 |
+| Transaction badge | 11px at 15/11 | 12px at 16/12 | 12px at 16/12 |
 
-### Navigation
-- **Compact and medium:** labeled bottom navigation with five primary destinations: Home, Transactions, Add, Tools, and More. Add is the primary capture/action destination; Tools and More group operational and configuration surfaces.
-- **Wide:** width-aware navigation rail with expanded and collapsed modes; expanded width is 188px and collapsed width is 72px.
-- **States:** selected navigation uses the interactive role; unselected navigation uses secondary text and icon roles.
+The Home values come from `ButlerlyHomeTypographyTokens`; transaction values come from `ButlerlyTransactionTypographyTokens`. Transaction geometry, touch targets, semantic colors, and row anatomy do not change with the type scale.
 
-### Bottom Sheets and Dialogs
-- **Shape:** 18px top corners for sheets and 18px corners for dialogs.
-- **Behavior:** safe-area aware, scrollable when needed, with a clear title-to-content-to-action rhythm and an explicit escape path.
+All financial amounts and aligned numeric columns use tabular figures. Use locale-aware formatting; keep sign, currency symbol/code, grouping, precision, and unavailable state together. Never align with spaces.
 
-### Transaction Rows
-- **Structure:** category identity, merchant/title, metadata, and a tabular financial amount arranged for rapid scanning.
-- **Behavior:** preserve semantic labels, stable row height, and clear separation between records without relying on color alone.
+### 3.2 Spacing and sizing
 
-## Do's and Don'ts
+The centralized spacing scale is `0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64` logical pixels in `butlerly_tokens.dart`.
 
-### Do:
-- **Do** use semantic color roles from `ButlerlySemanticColors` instead of feature-local colors.
-- **Do** preserve the width-driven compact, medium, and wide layout modes.
-- **Do** keep interactive targets at least 44px and prefer 48px for primary controls.
-- **Do** use the existing spacing and radius tokens rather than introducing one-off dimensions.
-- **Do** verify light, dark, localized, and large-text states before considering a surface complete.
+| Use | Token/rule |
+| --- | --- |
+| Page gutter | `ButlerlySpacing.pagePadding` / `ButlerlySize.contentGutter`: exactly 12px inside the content surface; centering may add outer canvas space |
+| Card-to-card spacing | `ButlerlySpacing.cardGap`: exactly 12px |
+| Standard outer card padding | 16px |
+| Inset transaction-card horizontal gutter | 8px |
+| Transaction inner-card padding | 4px |
+| Standard stacked field spacing | `ButlerlySpacing.modalItem` / `standard`: 16px; a documented dense feature composition may use `small` (12px) without redefining the standard |
+| Transaction amount/currency inline gap | `ButlerlySpacing.compact`: 8px; when stacked below 280px, use 16px |
+| Header action trailing spacing | `ButlerlySpacing.headerActionTrailing`: 16px; adjacent Add-to-Help visual gap: 12px |
+| Section gap | 24px |
+| Major structural separation | 32–64px |
+| Button visual size | 32px high; 12px horizontal/4px vertical padding; text buttons at least 120px wide |
+| Compact icon | 18px icon in 32px visual control, padded to a 44px target |
+| Standard field | 16px horizontal/vertical content padding, 12px radius, 1px enabled border, 1.5px focus border |
+| Page toolbar | 48px standard; 40px compact where the shared compact-toolbar token is used |
+| Compact navigation | 56px nominal; may grow for safe area or localized labels |
+| Wide rail | 188px expanded, 72px collapsed |
+| Bottom sheet | 16px horizontal/bottom padding; 24px title-to-content and content-to-actions; 8px action gap; 32×4px handle with 8px vertical padding; 90% viewport maximum height |
+| Desktop detail panel | 36% of available workspace width, clamped to 350–520px, separated by a 1px divider; fixed footer padding is 12px |
 
-### Don't:
-- **Don't** use color alone to communicate financial status, review state, or errors.
-- **Don't** replace the editorial/functional typography split with one generic font everywhere.
-- **Don't** add heavy shadows, gradients, or decorative effects that compete with financial comprehension.
-- **Don't** introduce a new navigation or modal pattern when the shared components already cover the behavior.
-- **Don't** treat a desktop-width layout as a scaled-up phone screen; use the existing adaptive shell and readable surface.
+Interactive targets are at least 44×44 logical pixels. Prefer 48×48 for primary actions, transaction-row actions, and touch-heavy workflows. The 32px button token is visual height, not permission for a 32px target.
 
+### 3.3 Shape, borders, elevation, and motion
 
-## Centralized responsive design tokens
-
-All styling decisions must use a named semantic role rather than layout or theme checks scattered across pages. **Layout mode chooses the scale and geometry; theme chooses semantic colors; components consume those resolved tokens.**
-
-- **Mode resolution:** `ButlerlyResponsiveDesignTokens.of(context)` selects Compact, Medium, or Wide, including tablet landscape behavior. It exposes the `homeTypography`, `homeColors`, `geometry`, and `colors` roles. New screens should use the same resolver rather than repeating breakpoint checks inside every widget.
-- **Theme colors:** `ButlerlySemanticColors.palette` remains the source of truth for light/dark appearance and Butler Red, Sky Blue, and Green accents. Avoid literal light/dark colors inside feature widgets.
-- **Font sizes and hierarchy:** `ButlerlyTypography` provides canonical TextStyle roles. The responsive Home typography roles use these styles while choosing size by mode: for example Compact greeting 20, card title 16, amount 20; Medium greeting 24, card title 16, amount 24; desktop toolbar greeting 16 and card title 16. Font family, weight, color, and accessibility text scaling remain in the normal theme and semantic roles.
-- **Spacing and shape:** `ButlerlySpacing`, `ButlerlyRadius`, `ButlerlySize`, and `ButlerlyGeometryTokens` centrally define page gutters, card padding, inner-card padding/gutters, card gaps, section spacing, and component dimensions. Current Home geometry preserves the approved 12 logical-pixel page gutter and inter-card gap; changes must be made in token definitions, not copied as new constants through feature screens.
-- **Scoped typography changes:** Only **Compact Home** uses smaller Home brand, greeting, summary, and chart typography tokens; its card headings use the shared 16px card-title role. The Monthly Summary heading and subtitle align with the Home page's 12px left content gutter, outside the three full-width metric tiles, with no enclosing outer card in Compact mode. Medium and Wide Home retain the standard monthly summary outer card. In Compact Monthly Summary tiles, use 8px top and 4px side/bottom padding, tighten vertical gaps (icon-to-label 4px, label-to-value 0px, value-to-comparison 0px), shorten the Compact label/value boxes to 18px/24px, and allow the comparison text to wrap naturally at 1.1 line height instead of scaling a single line. The three Compact metric tiles use a 4px horizontal gap (8px in Medium/Wide). Medium/Wide tile content spacing is unchanged. **Transaction rows** use one responsive shared component across **all pages**: in Compact mode, title and amount are 14px, metadata 13px, and badge 11px; Medium and Wide preserve their existing 15px/14px/12px row typography. Row geometry, touch targets, color semantics, and shared component behavior remain unchanged. Desktop Home is not restyled by this migration.
-- **Migration status:** Home consumes mode-resolved typography and shared summary color tokens, and transaction rows use mode-resolved typography across pages. Other feature-specific styling is **not yet fully migrated**. Subsequent migrations require separate approval, with comparison tests in Compact, Medium, Wide, light, dark, and large-text states.
-
-The implementation source is `apps/butlerly/lib/design_system/theme/butlerly_responsive_design_tokens.dart`. Keep design documentation, screen implementations, and tests aligned; do not create screen-specific overrides without an explicit design-system role.
-
-## Implementation token authority (October 2026)
-
-For current UI implementation, use `apps/butlerly/lib/design_system/theme/butlerly_semantic_colors.dart` for light/dark color roles, `apps/butlerly/lib/design_system/tokens/butlerly_tokens.dart` and `butlerly_button.dart` for radius/spacing/navigation/button geometry, `apps/butlerly/lib/design_system/tokens/butlerly_typography.dart` for type roles, and shared components under `apps/butlerly/lib/design_system/components/`. `DESIGN.md` is the current design authority; these code tokens and widgets are implementation evidence that must remain aligned with it. Historical visual references and retired redesign targets are not active requirements.
-
-Current defaults include light background `#F6F7F8`, light card `#FFFFFF`, dark background `#030405`, dark dashboard card `#141516`, 16px card radius, 12px page gutter, pill-shaped shared buttons, and 56px minimum navigation bar height (navigation can grow to accommodate localized labels). Accent themes may replace brand roles while financial semantic colors remain stable.
-
-### Exact implemented semantic surfaces
-
-These values are read from `apps/butlerly/lib/design_system/theme/butlerly_semantic_colors.dart` and supplement the implementation contract below.
-
-| Role | Light | Dark |
+| Token | Value | Use |
 | --- | --- | --- |
-| Page background | `#F6F7F8` | `#030405` |
-| General surface | `#F0F2F5` | `#1F2123` |
-| Dashboard/card surface | `#FFFFFF` | `#141516` |
-| Elevated surface | `#F0F2F5` | `#292B2D` |
-| Bottom navigation surface | `#F2F3F5` | `#141516` |
-| Primary text | `#14171D` | `#FFFFFF` |
-| Divider/border | `#D8DDE6` | `#282C30` |
+| Radius small | 6px | Small indicators/tight controls |
+| Radius medium | 12px | Fields/supporting containers |
+| Radius card | 16px | Primary and nested card families |
+| Radius overlay | 18px | Dialogs and sheet top corners |
+| Radius pill | 999px | Buttons, chips, segmented controls |
+| Dense-table divider | 0.5px | Compact desktop table rows |
+| Standard border | 1px | Dividers, inputs, and component outlines |
+| Focused input border | 1.5px | Visible field focus |
+| Compact navigation selection frame | 2px | Existing gold selected frame |
+| Base/raised elevation | 0 | Flat and tonal surfaces |
+| Card elevation | 2 | Standard card separation |
+| Overlay/floating elevation | 4 | Menus and floating overlays |
+| Modal/dialog/sheet elevation | 8 | Modal surfaces |
 
-The compact navigation uses the existing `PrimaryBottomNavigation` component and is not a top-of-page navigation switch. Its nominal 56px height can expand to accommodate localized labels and safe areas. The selected icon receives the semantic `navigationSelectedIcon` color.
+Prefer tonal surfaces and borders to shadows. Shadows communicate elevation, not decoration, and come from shared theme/components. Motion tokens are 120ms quick, 200ms standard, and 300ms emphasized with the shared ease-in-out curve. When Flutter reports disabled animations, shared duration resolves to zero. No workflow depends on animation completion for data integrity.
 
-## Current implementation contract (October 2026)
+## 4. Responsive layouts
 
-The following statements describe the current shipped direction. Runtime code, shared tokens, and tests should remain aligned with them.
+`butlerly_responsive_design_tokens.dart` defines exactly three modes:
 
-- **Colors:** use the semantic light/dark palettes above. The default dark mode is a near-black canvas with charcoal dashboard, sheet, and elevated surfaces; the default light mode is a cool gray canvas with white dashboard cards.
-- **Cards:** use shared components, 16px outer card radius, 16px standard card-header padding, 8px nested transaction-card horizontal gutter through `ButlerlyInsetTransactionCard`, 4px internal padding through `ButlerlyTransactionInnerCard`, 2px card elevation, and no decorative outline. Do not reintroduce page-specific nested card insets.
-- **Buttons:** use the shared primary, secondary, tertiary, destructive, compact, and segmented variants. Shared buttons use full-pill geometry, 16px horizontal padding, 12px vertical padding, and a preferred 48px height.
-- **Navigation:** compact and medium layouts expose Home, Transactions, Add, Tools, and More. Wide layouts use the same destinations in a 188px expanded or 72px collapsed rail. Add remains a first-class capture action; Review, Analysis, Insights, payment settlements, master data, and rules are reached through Tools or contextual routes.
-- **Bottom sheets:** use the shared sheet container with 18px top corners, safe-area-aware padding, semantic surfaces, and explicit escape paths. Selection and filter sheets should use shared controls rather than feature-local variants.
-- **Typography:** use the editorial serif roles for high-level interpretation and financial emphasis, and platform sans-serif roles for functional controls, labels, dense rows, and operational copy. Financial amounts use tabular figures.
-- **Interaction details:** preserve localized full dates in Add/Edit Transaction, the textual image-view action in Transaction Detail, and right-aligned Review decisions, import restoration actions, and Create New Payment Source actions.
-- **Page composition:** keep Analysis headings inside their cards and preserve the shared content spacing across Home, Review, Insights, and Analysis.
-- **Analysis reporting:** the existing Analysis page remains the periodic-report surface. Category, subcategory, merchant, and recurring-pattern sections use the same shared cards, spacing, typography, localization, and responsive behavior; recurring patterns are clearly presented as detected/derived information and never visually merge with actual totals. A next-occurrence date is shown only when cadence and amount evidence support it; otherwise the shared recurring card says the prediction is unavailable.
-- **Analysis evidence states:** breakdown drill-through is driven by the metric's evidence transaction IDs, including occurrence-only and older records; when IDs are present, route/list date defaults must not narrow that evidence set. When a grouped amount cannot be normalized to the selected currency, show the shared localized unavailable state instead of a zero-valued amount.
-- **Analysis quality states:** valid empty periods remain explicit zero/no-spending states, while unavailable summary/category amounts use the same localized unavailable treatment. Unavailable breakdown rows are non-interactive until evidence is available; malformed duplicate decisions remain visible as data-quality limitations.
-- **Statement review:** Show the sale and posting dates, original or normalized merchant description, currency, amount, direction, and review status in the existing statement cards. Show the extracted reconciliation result above the rows. Show classification counts on the filters. Use the shared review sheets for missing context. Prefill missing currency with the configured base currency as an editable suggestion that takes effect on confirmation. Move confirmed card payments through the Payment Settlements action, with matching and funding-source selection visible before saving.
-- **Review duplicate states:** Possible Duplicates uses the existing Review cards, buttons, spacing, typography, and semantic colors for both canonical transaction groups and pending statement-row candidates. Statement evidence remains visible with the matched transaction, source text, and explicit Link, Create New, Skip, and Review Later actions; stale resolved groups reopen in the same surface after duplicate-key edits and expose a localized **Clear stale duplicate relationship** repair action instead of ordinary Keep Both/Consolidate controls. The repair retires obsolete derived metadata without changing transactions, provenance, source evidence, or valid groups that share a member. Incomplete transaction-only groups expose the existing repair action instead of presenting an unusable decision card. A duplicate resolution or stale-relationship repair invalidates materialized Analysis/Insights results before the next read; stale or incomplete repair context survives local backup/restore.
-- **Calendar day summary:** the selected-day amount displays the canonical calendar expense metric and its localized unavailable state when normalization is insufficient; it does not sum raw drill-through rows, whose currencies and directions may differ.
-- **Responsive and accessible behavior:** preserve compact `<801px`, medium `801–1023px`, and wide `>=1024px` modes; keep a 44px minimum touch target, prefer 48px for primary controls, and verify light, dark, localized, and large-text states.
+- **Compact:** below 801 logical pixels.
+- **Medium:** 801–1023 logical pixels.
+- **Wide:** 1024 logical pixels and above.
 
+Do not add a breakpoint without approval. `effectiveButlerlyLayoutMode` and `ButlerlyResponsiveDesignTokens.of` promote a viewport to the existing Wide mode below 1024px only when all three conditions are true: width is greater than height, shortest side is at least 500 logical pixels, and width is at least 801 logical pixels. This is the approved tablet-landscape exception; it creates no fourth mode. A promoted viewport mounts `DesktopPrimaryShell`, whose rail defaults collapsed while the viewport remains below 1024px.
 
-## New-Screen Implementation Gate
+- The page background fills the window; card/inner-card surfaces sit on it consistently.
+- Reading, settings, and editorial content is normally centered and capped at 760px.
+- Wide task grids may extend to 1280px. Tables, Analysis, Review, and list/detail workspaces may use available width.
+- Compact is normally single-column. Medium may use a wider column or approved two-region layout. Wide may use multi-column/list-detail composition when useful.
+- Independent scrolling is permitted for persistent list/detail panes and fixed action footers; focus order and scroll ownership stay apparent. `DesktopTransactionDetailSplitView` keeps results mounted and independently scrollable while a 350–520px detail pane occupies 36% of the available workspace. `ButlerlyDesktopPanelFooter` remains fixed outside the detail scroll body.
+- Compact/medium use `PrimaryBottomNavigation` for Home, Transactions, Add, Tools, and More. Wide uses `DesktopPrimaryShell` with 188px/72px rail and the same destination model.
+- A mobile sheet becomes a constrained sheet, dialog, or detail panel on wide only where an existing production pattern does so. Fields, validation, actions, and escape paths remain equivalent.
+- Keyboard traversal follows visible order; focus is contained by modals and returned on close. Escape closes dismissible overlays; Enter/Space follows platform conventions.
+- Text scaling overrides fixed height. Labels wrap or containers grow; fitted financial values must remain legible. Test all supported languages, large text, and narrow/short windows.
 
-These rules are mandatory for all new functionality and new surfaces, including Budgets.
+## 5. Component registry
 
-1. **Use existing production widgets first.** Reuse `ButlerlyPage`, `ButlerlyHeaderAddButton`, `ButlerlySheet`/`showButlerlyBottomSheet`, standardized cancel/primary buttons, cards, input fields, selectors, loading/empty/error states, and the existing compact/wide shell. A new component is permitted only when no shared component meets the interaction requirements.
-2. **Use design tokens, not isolated pixel values.** Field gaps, outer and inner card gutters, sheet spacing, radii, and typography must come from `ButlerlySpacing`, `ButlerlySheetTokens`, `ButlerlyRadius`, and theme semantics. Compare to a reference production screen before approval.
-3. **Use reference patterns by purpose.** Master Data is the reference for the top-right Add action, management lists, and editor sheets; Add is the reference for creation-task destinations; Analysis is the reference for spending visualization. Do not introduce floating Add buttons, one-off app bars, or raw dialogs for these purposes.
-4. **Keep responsive experiences coherent.** The same feature, visual hierarchy, actions, validation, and localization must exist across compact, medium, and wide layouts, with keyboard access and large-text behavior.
-5. **Validate appearance and behavior.** Before opening or updating a PR, compare light/dark and mobile/desktop layouts, measure input-field gaps against the reference sheet, and run the repository's formatting, analyzer, widget, navigation, accessibility, and persistence gates. Green CI without visual parity is not UI approval.
-6. **Placement is intentional.** Use Add for new creation workflows; use More for preferences and administrative destinations; use Analysis for financial performance and insights. Avoid duplicate navigation entries unless they serve different, documented tasks.
+This registry records current shared components. File-level traceability is in `docs/ui/component-inventory.md`. Every component uses semantic colors, named type/geometry tokens, visible focus, localized labels, and adequate targets. Unless stated otherwise, variants work across all layout modes and expose meaningful screen-reader names.
 
-**Framework decision:** Butlerly is a Flutter application. CSS frameworks such as Tailwind are not a replacement for Flutter widgets or the Butlerly design system. Use Flutter theming and reusable Flutter components as the authoritative implementation.
+### 5.1 Foundation components
+
+| Component | Purpose and anatomy | Flutter source | Variants, states, responsive/accessibility rules | Restrictions |
+| --- | --- | --- | --- | --- |
+| Page container | Semantic canvas, safe area, gutter, optional width constraint and scroll body | `butlerly_components.dart` (`ButlerlyPage`); `butlerly_responsive_body.dart` | Centered reading body or full-width workspace; state content stays in page hierarchy | No page-local scaffold colors/gutters |
+| Page header | Editorial title, optional subtitle/back/help/action | `butlerly_components.dart`; `butlerly_context_help.dart` | Compact stacks/wraps; wide aligns title/actions; labelled actions and logical focus | One primary header per page |
+| Cards/nested cards | Surface, optional header/body/footer; 16px radius, 16px standard padding, elevation 2 | `butlerly_components.dart`; `butlerly_transaction_inner_card.dart`; `butlerly_content_surface.dart` | Standard, inset transaction, inner, content; normal/selected/disabled | Nest only for meaningful hierarchy; no decorative stacks |
+| Divider | 1px semantic divider separating peers | Theme/shared card compositions | Horizontal/vertical where implemented; omit when spacing suffices | Never use a raw neutral color |
+| Icons | Semantic leading/action/status glyph, normally 18–24px | `butlerly_brand_icon.dart`, `butlerly_category_icon.dart`, `butlerly_payment_source_icon.dart`, `butlerly_budget_scope_icon.dart` | Brand/category/source/scope; selected/disabled; actionable icons labelled | Decorative icons excluded from semantics |
+| Section header | Section title plus optional supporting copy/action | `butlerly_components.dart` | Standard/compact; wraps on narrow and large text | Must not compete with page header |
+| Buttons | Primary, secondary, tertiary, destructive text actions; 32px visual pill/44px target | `butlerly_components.dart`; `butlerly_action_group.dart`; `butlerly_button.dart`; `butlerly_button_palette.dart` | Default/hover/focus/pressed/loading/disabled; text buttons min-width 120 | One dominant action per group; destructive is explicit |
+| Compact icon button | 18px glyph, 32px visible circle/pill, 44px padded target | Shared components and shell/panel controls | Default/hover/focus/pressed/disabled; desktop tooltip | Never icon-only without label/tooltip |
+| Segmented control | Mutually exclusive compact choice with pill geometry | `butlerly_compact_section_selector.dart`; feature period selectors | Selected/unselected/hover/focus/disabled; responsive wrapping only where implemented | **Gap:** no universal public abstraction; reuse closest shared selector |
+
+#### 5.1.1 Action-control contract
+
+`AppTheme`, `ButlerlyButtonPalette`, and `ButlerlyButtonTokens` jointly own the following mappings. Text actions use a 32px visual pill, 120px minimum visual width, 12px horizontal/4px vertical padding, label-large typography, and Flutter's padded Material target; the canonical transparent icon action exposes a 44px target around an 18px glyph. Hover, pressed, and keyboard-focus state layers come from the themed Material control and must not be replaced by page-local colors. Focus must remain visible; the current button palette does not define a second custom focus-ring token. A loading action disables repeat submission, preserves its footprint and accessible name, and substitutes progress in place without changing semantic role; **Gap:** no universal loading-button wrapper exists.
+
+| Variant | Fill | Foreground | Border | Selected/interaction and disabled state |
+| --- | --- | --- | --- | --- |
+| Primary | `controlPrimary` / `ButlerlyButtonPalette.primaryFill` | `controlPrimaryText` through `ColorScheme.onPrimary` | none | Material hover/pressed/focus layers over the same semantic fill; disabled background is tertiary text at 16% Light or 24% Navy/Dark, with opaque tertiary foreground |
+| Secondary | `secondaryActionSurface` | `primaryText` | `border` | Same Material state treatment; disabled mapping matches Primary |
+| Tertiary | `elevatedSurface` in Navy/Dark, `subtleSurface` in Light | `primaryText` | none | `ButlerlySecondaryTextAction` is the transparent, secondary-text presentation-only variant; disabled mapping matches Primary |
+| Destructive | semantic `error` at 9% Light or 20% Navy/Dark alpha-blended over card/elevated surface | `error` | `error` | Same 32px/120px pill geometry; disabled error fill at 8% and tertiary foreground; never style a non-destructive action this way |
+| Compact text/icon action | `cardSurface` for `ButlerlyCompactActionButton`; transparent for `ButlerlyTransparentIconButton` | `primaryText`, or `interactive` when selected and `secondaryText` otherwise | `border` for compact outlined; none for transparent | Compact text keeps shared text-button geometry; transparent icon uses a 44×44 target and tooltip/semantic label. Existing density exceptions are `ButlerlyHeaderAddButton` at 32×32 and desktop-only `ButlerlyDesktopTableIconAction` at 24×24; they are not reusable minimum-target precedents and require keyboard/semantics plus surrounding spacing verification |
+| Filter chip | palette `chipFill`; selected `selection` | `primaryText` plus icon/count/text | palette `chipBorder` | `ButlerlyFilterButton` delegates hover/pressed/focus/disabled to `FilterChip`; selected must remain textual/semantic, not color-only |
+| Segmented choice | palette `segmentFill` container with `segmentBorder`; unselected option transparent | selected option `primaryFill` with the implemented contrasting label; unselected `primaryText` | one outer pill border | `ButlerlyDirectionSelector` is two-option; `ButlerlyCompactSectionSelector` is a horizontally scrolling section selector with selected semantics. Neither is a universal segmented-control API |
+
+### 5.2 Input components
+
+| Family | Implementation/anatomy | Variants and requirements | Status/restrictions |
+| --- | --- | --- | --- |
+| Text, numeric, currency fields | Theme-owned field with label, value, help/error, optional prefix/suffix; feature forms | Empty/filled/focused/error/disabled; localized parsing; error announced | Implemented via theme/features. **Gap:** no canonical specialized numeric/currency wrapper |
+| Date selectors | Visible localized value plus picker affordance | Keyboard/touch; compact sheet vs appropriate desktop surface | `butlerly_transaction_controls.dart`, `butlerly_month_picker.dart`; never expose storage date |
+| Merchant/category/payment-source selectors | Field, current value, searchable/list selection, optional clear/create | Loading/empty/error/selected/disabled; announce selection; wrap names | Shared transaction controls, issuer autocomplete, icons and feature sheets; do not duplicate master-data logic |
+| Search fields | Query, search icon, clear action, results relationship | Debounced/loading/no-results; Escape/clear; label identifies searched content | Feature-owned themed fields. **Gap:** no canonical wrapper |
+| Filter chips | Pill label, optional count/icon | Selected/unselected/focus/disabled; count textual; overflow operable | Shared filters and feature filter sheets; color alone cannot show selection |
+| Checkboxes/switches | Theme-native control plus tappable label/supporting text | Checked/unchecked/indeterminate where supported, focus, disabled | Switches apply an immediate setting; checkboxes select for later action |
+
+### 5.3 Financial components
+
+| Component | Purpose/anatomy | Source | Variants, states, responsive/accessibility | Restrictions |
+| --- | --- | --- | --- | --- |
+| Financial metric card | Label, tabular amount, period/context, optional comparison/status | Home/desktop Home compositions; `butlerly_visualization_primitives.dart` | Income/spending/net/transactions; unavailable/zero/loading; grid collapses | State period/currency; missing is not zero |
+| Transaction row | Merchant/description, date/context, signed amount, category/source, optional actions | `butlerly_components.dart`, `butlerly_desktop_transaction_table.dart`, transaction-item tokens | Card/list/table; selected/review/disabled; semantics include amount/direction | Never infer merchant specificity without evidence |
+| Statement row | Extracted description/date/amount/direction/status, evidence/action | `features/foundation/presentation/review_page.dart` plus shared review components | Pending/confirmed/skipped/duplicate/missing-context; compact card/wide row | Preserve source evidence and explicit state |
+| Payment settlement row | Payment, candidate match/funding source, dates/amounts, action | `features/tools/presentation/payment_settlements_page.dart` | Unmatched/matched/confirmed/error; responsive list/table | Match and funding source visible before save |
+| Comparison indicator | Value/delta, direction icon/word, period label | `butlerly_visualization_primitives.dart` and Analysis/Home | Positive/negative/neutral/unavailable | “Positive” is contextual; never color-only |
+| Review status indicator | Text/icon/chip for lifecycle/reconciliation | Shared status chips in `butlerly_components.dart`; Review | Success/warning/error/info/pending/disabled | Accent and status remain separate |
+| Data table | Labelled columns, tabular values, rows/actions, optional footer | `butlerly_desktop_table_body.dart`, `butlerly_desktop_transaction_table.dart` | Empty/loading/error/selected; compact card alternative | Numbers align end; headers/actions labelled |
+| Charts | Plot/series, axes/labels, legend, tooltip, text alternative | `butlerly_visualization_primitives.dart`; Analysis widgets | Trend/breakdown/activity; loading/empty/unavailable; responsive density | Chart cannot be sole material representation |
+| Pagination controls | Range/page and previous/next actions | Feature-local bounded collections | Disabled boundaries/loading/focus/localized labels | **Gap:** no canonical shared component |
+
+#### 5.3.1 Financial and operational component contracts
+
+- **Transaction rows:** `ButlerlyTransactionListItem` is the canonical list/card row with `standard` and `dashboard` variants. Anatomy is a 48px category/neutral leading container, 8px leading/content and title/amount gaps, title plus signed tabular amount, optional date/category/subcategory/payment source/tags, review/duplicate indicators, selection, and optional navigation action. Horizontal inset is 8px; vertical padding is 12px; minimum row height is 72px. Compact uses 14/14/13/11px title/amount/metadata/badge type; Medium/Wide use 15/15/14/12px. Rows announce title, amount direction/currency, classification, and review/duplicate state. The desktop table is a different dense presentation of the same records, not a new transaction meaning.
+- **Statement Review rows:** the existing feature composition in `review_page.dart` combines source description, sale/posting date where available, amount/currency/direction, review status, matched transaction/evidence, and explicit decision actions inside shared cards, nested cards, statuses, selectors, and button bars. Permitted states are pending, missing context, possible duplicate, confirmed, skipped/deferred, stale, incomplete, and repair-required. Compact keeps evidence and decisions in the same readable flow; Wide may use list/detail. Source evidence and repair meaning may not be hidden for density.
+- **Financial metric cards:** Home and Analysis compose the current metric-card contract; there is no single generic metric-card widget. Anatomy is label, tabular amount/count, explicit period/currency context, optional comparison, and text/icon state. Variants are income, expense/spending, net, transaction count, valid zero, unavailable, loading, and error. Grid/row geometry may reflow, but labels, period, currency, and availability remain equivalent.
+- **Status indicators:** `ButlerlyStatusChip` supports success, warning, error, information, neutral, and review. It uses the named semantic color at 14% fill and 65% border, pill radius, 12px horizontal/8px vertical padding, 44px minimum height, optional 16px icon, 14px semibold label, and an explicit semantics label. Status meaning always remains in text and/or icon.
+- **Filter chips:** `ButlerlyFilterButton` uses the theme chip contract above; domain-specific review, status, direction, currency, category, payment-source, date, and tag filters live in `butlerly_transaction_controls.dart`. Counts and active criteria remain readable in text; narrow layouts use the existing sheet/scroll behavior rather than truncating meaning.
+- **Data tables:** `ButlerlyDesktopTransactionTable` and `ButlerlyDesktopTableBody` use 12px outer/inner horizontal spacing, 16px column spacing, 32px heading/row reference heights, 7px row vertical padding, 12px header-to-rows gap, and 0.5px dividers. Numeric columns align to the logical end and use tabular figures. Narrow Wide workspaces horizontally scroll where required; selected rows, headers, actions, empty/loading/error states, keyboard activation, and semantics remain operable.
+- **Shared selectors:** `ButlerlySelectField` and the merchant, category, subcategory, payment-source, direction, currency, status, date-range, tag, issuer, and month controls expose localized current value, optional clear/create behavior, and sheet/menu selection. States are loading, empty, selected, focused, disabled, and error as applicable. They reuse master-data/application behavior and may not create a second source of financial meaning.
+- **Desktop detail panels:** `DesktopTransactionDetailSplitView` keeps the originating results mounted, separates it with a 1px semantic divider, and sizes the detail pane to 36% clamped to 350–520px. Detail body and results scroll independently; `ButlerlyDesktopPanelFooter` keeps actions fixed with 12px padding. Close returns to the retained list context; replacing the panel must not reset unrelated list state.
+
+### 5.4 Navigation and feedback components
+
+| Component | Source/anatomy | Variants/responsive behavior | Accessibility, localization, restrictions |
+| --- | --- | --- | --- |
+| Bottom navigation | `app/shell/shared/primary_bottom_navigation.dart` (`PrimaryBottomNavigation`): five labelled destinations, icon, selected frame | Compact/medium; 56px nominal and grows | Selected uses color plus frame/semantics; labels visible/localized |
+| Desktop rail | `features/desktop/presentation/desktop_primary_shell.dart`: brand, destinations, collapse | Wide; 188px expanded/72px collapsed | Keyboard reachable; selected announced; legacy `app/shell/wide/wide_primary_shell.dart` is not active pattern |
+| Desktop detail panel | Header/close, independently scrolling body, fixed action footer | `butlerly_desktop_panel_footer.dart` and shared close/header | Focus enters predictably and returns on close |
+| Bottom sheet | Handle/header/body/actions/safe-area container | `butlerly_modal_sheet.dart`; selection/filter/form/confirmation | Title, escape path, keyboard insets, labelled controls required |
+| Dialog | Theme-owned modal title/content/actions | Flutter dialog theme and confirmation helpers | **Gap:** no universal Butlerly wrapper; prefer existing confirmation/sheet patterns |
+| Toast | Brief semantic message, optional action | `butlerly_toast.dart`; success/warning/error/info | Not sole record of critical failure. **Gap:** raw feature snack bars remain |
+| Tooltip | Short localized explanation for compact/icon controls | Flutter tooltip through shared controls | Hover/focus/long press; supplements accessible name |
+| Loading | Progress/skeleton with stable context | `butlerly_components.dart`; `analysis_skeleton.dart` | Initial/inline/action processing; announce meaningful long work |
+| Empty/error/confirmation | Title, explanation, next/retry action | Shared components and recovery pages | Empty is not error; unavailable is not zero; consequences explicit |
+
+## 6. Page composition patterns
+
+These patterns describe production behavior. They do not require pages to become visually identical.
+
+| Pattern / reference | Structure and hierarchy | Responsive/navigation behavior | Shared components/states |
+| --- | --- | --- | --- |
+| Financial dashboard — Home | Greeting/header, period context, metric summary, recent/priority information | Compact vertical flow; wide metric grid/workspace cards | Header, metric cards, rows; skeleton/empty/unavailable/error |
+| Transaction workspace — Transactions | Search/filter/actions, transaction collection, contextual detail/edit | Compact list/sheets; wide table or list-detail | Rows/table, filters, selectors, sheets, feature pagination |
+| Financial visualization — Analysis | Period selector, summary, trend, breakdown, derived-pattern cards | Single flow compact; wider grids without changing evidence | Visualization primitives, breakdown cards, skeleton/data-quality states |
+| Derived information — Insights | Context, derived finding groups, evidence/lifecycle actions | Cards stack compact; wide columns/panels | Status chips, evidence rows, acknowledge/dismiss; derived state explicit |
+| Exception-first review — Statement Review | Reconciliation summary, filters/counts, exceptions, decisions | Compact cards/sheets; wide list-detail | Review statuses/rows/selectors/confirmation; evidence visible |
+| Record management — Master Data | Add action, type/search/filter, list, editor | Compact editor sheet; wide list-detail/constrained editor | Header, fields/selectors, destructive confirmation/states |
+| List/detail — Payment Settlements, Statements | Collection plus selected details/fixed actions | Compact route/sheet; wide retains list context | Table/list, panel footer, statuses/states |
+| Creation task selection — Add | Explanation and prominent capture/create choices | Single-column compact; shared action-card grid wide | Desktop action cards, local-protection banner, action descriptions |
+| Operational task selection — Tools | Grouped operational destinations/status | Stacked compact; shared action-card grid wide | Action cards, section headers, protection/status indicators |
+| Preferences/configuration — More | Grouped settings, appearance/accent, data/privacy/help | Centered reading width; platform selectors/sheets | Settings rows, switches/selectors, banners, recovery states |
+| Editorial reading — Help/Legal | Title, navigable headings, readable prose, links/version | 760px readable width in all modes | Page/header/content surface/section header; wrapping/selectable text |
+
+Budget, Rules, Financial Calendar, Backup/Restore, and Receipt Capture compose these patterns rather than defining new global patterns. Proposed improvements from rendered audits stay in `docs/ui/ui-consistency-audit.md` until approved.
+
+### 6.1 Preserved production composition contracts
+
+- **Compact Home monthly summary:** the heading and comparison-period subtitle align to the 12px page gutter and sit outside the metric tiles. Compact has no enclosing summary card; Medium and Wide retain the outer card. Four metrics use a two-by-two grid. The approved compact tile contract is 4px horizontal/bottom and 8px top padding, 4px icon-to-label spacing, zero label-to-value and value-to-comparison gaps, 18px label and 24px value boxes, and a 4px inter-tile gap. Comparison text may wrap naturally at 1.1 line height rather than being scaled into one line. At the audited source revision, the implementation still uses 12px bottom padding, 8px inter-tile gaps, and a one-line fitted comparison; this is a source-confirmed implementation inconsistency in `docs/ui/ui-consistency-audit.md`, not a new approved design.
+- **Home and transaction spacing:** Home uses exactly 12px page gutters and 12px card-to-card spacing from `ButlerlyGeometryTokens`. Nested record groups use `ButlerlyInsetTransactionCard` for the 8px outer-to-inner gutter and `ButlerlyTransactionInnerCard` for 4px inner padding; pages do not reproduce those values locally.
+- **Responsive transaction rows:** every list/card transaction presentation uses the shared row and the Compact/Medium/Wide typography values in section 3.1. Row geometry, minimum target, direction/category/status meaning, and semantics remain stable across modes. Desktop tables may use their documented dense table contract but do not redefine record semantics.
+- **Analysis composition:** headings remain inside their cards. Category, subcategory, merchant, and recurring-pattern sections use shared Analysis cards, spacing, typography, localization, and responsive behavior. Derived recurring patterns never visually merge with actual totals.
+- **Statement Review:** the extracted reconciliation result precedes the rows; filters show classification counts; sale and posting dates, original/normalized description, currency, amount, direction, and review status remain visible. Shared missing-context sheets may prefill base currency as an editable suggestion that takes effect only on confirmation. Confirmed card payments move through Payment Settlements with match and funding-source selection visible before save.
+- **Existing interaction details:** preserve localized full dates in Add/Edit Transaction, the textual image-view action in Transaction Detail, and right-aligned Review decisions, import-restoration actions, and Create New Payment Source actions.
+
+## 7. Financial visualization
+
+1. Format currencies, numbers, percentages, and dates with the active locale while preserving recorded precision and currency identity.
+2. Income, expense, and net state direction through sign, label, or wording. Color may reinforce but never define meaning.
+3. Percentage changes identify the comparison period and whether the direction is favorable, unfavorable, or merely directional in context.
+4. Comparison periods are independently resolved and explicitly labelled; a baseline is not silently truncated to the primary period.
+5. Missing/unavailable data is localized unavailable—not `0`, `0%`, or an empty chart. A measured zero is labelled as a valid zero/empty period.
+6. Original and normalized currencies remain distinguishable. Do not add values when normalization is unavailable.
+7. Actual records remain visually and verbally distinct from estimates, predictions, recurring projections, and other derived information.
+8. Charts use approved semantic/category palettes. Axes include unit/time; legends name series; tooltips repeat date/category, amount, currency, and status in text.
+9. Date-range controls show the active range. Drill-through carries exact evidence IDs and cannot silently narrow them with a route default.
+10. Tables right-align tabular numbers, identify currencies, and provide meaningful headers/actions.
+11. Breakdown totals and evidence agree or show data-quality/unavailable explanation. Visualization never alters calculation.
+12. Material chart values/states have an accessible text summary or equivalent table/list.
+
+### 7.1 Presentation obligations for approved financial behavior
+
+`PRODUCT.md` and the finance/application contracts own calculation, persistence, canonical-selection, duplicate, and reconciliation behavior. This design specification only states how their resolved results and actions remain comprehensible; it does not redefine them.
+
+- Analysis breakdown drill-through uses the metric's authoritative evidence transaction IDs, including occurrence-only and older records. When IDs exist, route or list date defaults must not narrow the evidence set.
+- A valid empty period is a measured zero/no-spending state. Insufficient currency normalization or another unavailable grouped amount uses the shared localized unavailable treatment, never zero. Unavailable breakdown rows are non-interactive until evidence exists; malformed duplicate decisions remain visible as data-quality limitations.
+- Recurring patterns are detected/derived information. A next occurrence is displayed only when cadence is consistently recognized within the approved calendar-jitter window and amount evidence is stable; otherwise prediction is explicitly unavailable. Recurring predictions remain separate from actual records and totals.
+- Financial Calendar selected-day summaries display the application-resolved canonical calendar expense metric and its currency-normalization availability. Presentation must not rebuild the amount by summing raw drill-through rows with potentially different currencies or directions.
+- Resolving a duplicate or repairing a stale relationship invalidates materialized Analysis and Insights results before their next read, so presentation cannot retain stale totals, breakdowns, or findings.
+
+New semantic meanings, chart palettes, or interpretations of positive/negative outcomes require owner approval.
+
+## 8. Interaction and feedback
+
+- **Create/Edit:** show necessary fields, preserve input across recoverable errors, and use an explicit primary action.
+- **Save/Cancel:** show processing and prevent duplicate submission. Cancel/back does not silently discard material edits where the existing confirmation pattern applies.
+- **Delete/Archive/Restore:** use the real lifecycle verb. Destructive actions name record/consequence and confirm when not readily reversible; archive is not delete.
+- **Back/Close:** Back follows history; Close dismisses an overlay/panel. Icons have localized labels/tooltips and return focus.
+- **Selection/Focus:** selected, focused, hovered, and pressed are distinct. Visible focus uses the semantic focus role.
+- **Disabled:** explain a non-obvious disabled action nearby or in a tooltip; disabled never looks selected.
+
+Use inline validation for field errors, status/banner/card feedback for persistent conditions, toast for brief completed actions, and error/recovery surfaces for failures requiring decisions. Loading appears at the scope processed; do not block a page for a row action.
+
+Statement Review/reconciliation keeps evidence, suggested defaults, matching/funding-source choices, and final consequences visible before confirmation. Possible Duplicates preserves the existing Review cards, buttons, spacing, type, and semantic status treatment for canonical transaction groups and pending statement-row candidates. Statement evidence remains paired with the matched transaction and source text, with explicit Link, Create New, Skip, and Review Later actions.
+
+Stale resolved groups reopen after duplicate-key edits and expose the localized **Clear stale duplicate relationship** repair action instead of ordinary Keep Both/Consolidate controls. Incomplete transaction-only groups expose the existing repair action rather than an unusable decision card. Repair retires only obsolete derived relationship metadata: it preserves transactions, provenance, source evidence, prior repair context, and valid overlapping groups. Stale or incomplete context remains recoverable through local backup/restore. These sentences describe the existing interaction and preservation contract; financial and persistence semantics remain authoritative in `PRODUCT.md` and implementation tests.
+
+Backup, restore, import, export, and evidence-deletion warnings state scope, destination, overwrite/merge behavior, and recoverability using current behavior. Copy must not promise cloud storage or automatic recovery.
+
+Successful create/update may play the existing optional local WAV at volume 0.65 on supported mobile platforms while mixing with other audio. Sound failure never reverses save and critical meaning never depends on sound.
+
+Use shared 120/200/300ms motion for state/spatial continuity. Respect reduced/disabled animation settings where Flutter exposes them. Avoid looping decoration, parallax, or delays to financial work.
+
+## 9. Accessibility and localization
+
+Butlerly supports English, Simplified Chinese, and Spanish.
+
+- Allow translated text to expand/wrap; never encode meaning in English widths or truncate financial context.
+- Use locale-aware currency, number, percentage, and date formatting while preserving currency identity/precision.
+- Maintain 44×44 minimum targets; prefer 48×48 for primary/touch-heavy actions.
+- Meet applicable WCAG contrast for text, controls, status, focus, and disabled distinctions in affected appearance/accent combinations.
+- Provide logical keyboard traversal, visible focus, modal containment, and focus restoration.
+- Give controls, icons, rows, charts, statuses, and values concise screen-reader labels. State amount direction, currency, period, selection, and availability in words.
+- Provide textual chart alternatives and never depend on color, position, sound, or motion alone.
+- Support large text without clipped labels, inaccessible actions, or hidden values; prefer growth/wrapping.
+- Respect reduced/disabled motion and ensure zero-duration behavior remains functional.
+
+Accessibility claims require evidence. Source semantics and widget tests do not prove native assistive-technology behavior. [Issue #439](https://github.com/Jack84283/Butlerly/issues/439) tracks unresolved macOS native VoiceOver naming for Add/Edit `AXTextField` elements even though Flutter widget semantics exist. Do not describe macOS VoiceOver as verified until native testing closes that gap.
+
+## 10. Design implementation contract
+
+1. This document defines the design; centralized Flutter tokens and shared production widgets implement it.
+2. Read `UI_GUIDELINES.md` before user-facing UI work and use its audit/visual verification workflow.
+3. Reuse an existing component/page pattern before creating one. A registry gap requires documentation and approval, not a page-local competitor.
+4. Use semantic roles, named tokens, and the three approved responsive modes—not raw colors, arbitrary geometry, or new breakpoints.
+5. Preserve one coherent experience across appearances, accents, modes, languages, keyboard/touch, text scale, and loading/empty/error/unavailable/offline states.
+6. A token, identity, navigation, shared component contract, or financial visual meaning change requires approved documentation plus code/test updates.
+7. Approved-but-pending work is labelled and tied to an issue. **Proposed — approval required** is never implementation authority.
+8. Update this document, `docs/ui/component-inventory.md`, and `.impeccable/design.json` together when shared facts change. The sidecar is derived context, not authority.
+9. Superseded specifications/evidence leave the active tree; Git history provides auditability.
+
+### 10.1 New-screen implementation gate
+
+These requirements apply to every new function or surface, including Budget-related work:
+
+1. Reuse production widgets first: `ButlerlyPage`, `ButlerlyHeaderAddButton`, `ButlerlySheet`/`showButlerlyBottomSheet`, shared cancel/primary/destructive actions, cards, fields, selectors, loading/empty/error states, and the active adaptive shell. Add a component only when no shared contract fits, and record/approve the gap first.
+2. Use centralized tokens for field gaps, outer/inner card geometry, sheet spacing, radii, type, colors, and responsive modes. Compare against the closest production reference; do not copy isolated pixels into a feature.
+3. Choose a reference pattern by purpose: Master Data for management/Add/editor flows, Add for creation-task destinations, and Analysis for spending visualization. Do not introduce floating Add actions, one-off app bars, or raw modal patterns for those purposes.
+4. Preserve the same feature meaning, hierarchy, actions, validation, localization, keyboard access, and large-text behavior across Compact, Medium, and Wide. Responsive adaptation may change composition, never capability or financial meaning.
+5. Before review, validate affected appearance/accent combinations and mobile/tablet/desktop compositions, compare form spacing with the reference sheet, and run the applicable formatting, analysis, widget, navigation, accessibility, persistence, and rendered checks. Green automated tests alone are not visual approval.
+6. Place features intentionally: Add owns creation workflows; More owns preferences/administration; Analysis owns financial performance and insights. A duplicate navigation entry requires a distinct documented task.
+
+Butlerly is Flutter. CSS, Tailwind, HTML previews, and external UI frameworks are not production implementation systems.
+
+### 10.2 Previous-specification reconciliation
+
+The V2 restructuring retains active earlier requirements at their current authoritative locations:
+
+| Earlier contract | V2 authority |
+| --- | --- |
+| Compact Home summary, exact 12px gutters/card gaps, nested transaction geometry, responsive transaction type | Sections 3.1, 3.2, 5.3.1, and 6.1 |
+| Analysis evidence IDs, zero/unavailable distinction, recurring prediction availability, calendar metric | Sections 7 and 7.1; financial behavior remains in `PRODUCT.md` |
+| Statement Review, reconciliation, stale duplicate repair, record/evidence preservation, Analysis/Insights invalidation | Sections 6.1, 7.1, and 8; product/persistence authority remains in `PRODUCT.md` and tests |
+| New-screen requirements and placement | Section 10.1 |
+
+The old two-appearance palette, 48px shared-button visual geometry, and previous Wide rail dimensions are not restored: approved PRs #406, #327, and #407 respectively replaced them with the current Light/Navy/Dark/System palettes, 32px visual controls inside accessible targets, and the 188px/72px active rail. The Compact Home source mismatch recorded in section 6.1 is approved-but-pending verification/correction work; current implementation evidence does not silently supersede the retained design contract.
+
+UI changes require applicable token traceability, formatting/static analysis, focused tests, and rendered checks across affected appearances, accents, modes, languages, large text, keyboard/focus, and assistive technology. Follow `AGENTS.md`; never claim an untested platform/state is verified.
+
+Documentation-only changes validate front matter/structured files, cross-references, documentation tooling, and `git diff --check`, and confirm that no runtime file, bundled asset, behavior, or app version changed.
+
+The source audit/backlog is `docs/ui/ui-consistency-audit.md`; component traceability is `docs/ui/component-inventory.md`. These support but cannot override this specification.
 
