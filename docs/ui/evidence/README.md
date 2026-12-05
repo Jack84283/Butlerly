@@ -1,10 +1,12 @@
-# Issue #386 evidence notes
+# Issue #386 evidence boundary
 
-This directory documents the visual evidence boundary for the audit.
+This directory records the visual evidence boundary for the documentation-only V2 audit. Source inspection supports token/component traceability but is not rendered visual verification.
 
 Checked-in rendered PNG anchors (not currently wired through `matchesGoldenFile`):
 
 - [Home dark, 390×844](../../../apps/butlerly/test/app/goldens/home_dark_390x844.png)
 - [Analysis empty, 390×844](../../../apps/butlerly/test/features/analysis/goldens/analysis_empty_390x844.png)
 
-The live Flutter inspection used DTD/widget inspection and reached `ButlerlyLaunchSurface` with a `CircularProgressIndicator`; no runtime error was reported. The iPhone simulator did not reach the main shell during the capture window, and its screenshot was black. That output is intentionally not committed or used as visual proof. A follow-up capture harness should seed a deterministic local state, navigate to known routes, wait for a bounded readiness signal, and capture both themes across iPhone, iPad, and desktop.
+These files are historical anchors, not current V2 approval evidence and not comprehensive golden coverage. This documentation PR does not claim a new rendered inspection. Follow-up implementation work should seed deterministic local data, navigate to known routes, and capture only affected states across relevant appearances, accents, Compact/Medium/Wide modes, supported languages, text scales, keyboard/focus paths, and native accessibility targets. Never use personal financial data.
+
+Source-confirmed findings and render-required checks are separated in `../ui-consistency-audit.md`. Do not convert a render-required row into a defect without actual inspection evidence.
