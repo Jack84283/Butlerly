@@ -23,6 +23,10 @@ Use Impeccable to review actual rendered screens or screenshots of affected stat
 - Responsive Compact/Medium/Wide layouts, relevant Light/Navy/Dark appearances and independent accents, System behavior when affected, supported localization and accessibility.
 - Interaction efficiency, error and empty states where affected, and preservation of existing financial behavior and user control.
 
+Use [`docs/ui/visual-verification.md`](docs/ui/visual-verification.md) for the
+production-widget synthetic-data capture matrix, metadata contract, and native
+supplement procedure. Keep captures scoped to affected states.
+
 Fix consequential findings within scope. Do not introduce unrelated redesigns. If rendering is unavailable, report the limitation; source inspection is not rendered visual verification.
 
 ## Validation efficiency
