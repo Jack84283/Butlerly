@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'visual_verification_selection.dart';
+
 const visualVerificationSeedVersion = 'quiet-ledger-v1';
 
 @immutable
@@ -28,17 +30,7 @@ final class VisualVerificationScenario {
   final String route;
   final String applicationState;
 
-  Map<String, Object?> metadata({
-    required String commitSha,
-    required String platform,
-    required String captureTarget,
-  }) => <String, Object?>{
-    'schemaVersion': 1,
-    'scenarioId': id,
-    'commitSha': commitSha,
-    'dataSeed': visualVerificationSeedVersion,
-    'platform': platform,
-    'captureTarget': captureTarget,
+  Map<String, Object?> requestedConfiguration() => <String, Object?>{
     'viewportWidth': viewport.width,
     'viewportHeight': viewport.height,
     'layout': layout,
@@ -168,24 +160,8 @@ const visualVerificationScenarios = <VisualVerificationScenario>[
 List<VisualVerificationScenario> selectVisualVerificationScenarios(
   String selection,
 ) {
-  final normalized = selection.trim();
-  if (normalized.isEmpty || normalized == 'all') {
-    return visualVerificationScenarios;
-  }
-  final requested = normalized
-      .split(',')
-      .map((value) => value.trim())
-      .where((value) => value.isNotEmpty)
-      .toSet();
-  final selected = visualVerificationScenarios
-      .where((scenario) => requested.remove(scenario.id))
+  final selectedIds = selectVisualVerificationScenarioIds(selection).toSet();
+  return visualVerificationScenarios
+      .where((scenario) => selectedIds.contains(scenario.id))
       .toList(growable: false);
-  if (requested.isNotEmpty) {
-    throw ArgumentError.value(
-      selection,
-      'selection',
-      'Unknown visual-verification scenarios: ${requested.join(', ')}',
-    );
-  }
-  return selected;
 }

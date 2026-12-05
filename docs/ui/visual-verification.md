@@ -31,6 +31,16 @@ Platform rendering, Flutter engine changes, and platform fonts can legitimately
 change pixels. Compare captures made on the same platform and recorded
 toolchain before treating a difference as a product regression.
 
+The harness verifies readiness before every screenshot. It queries the
+production application services for the scenario-specific financial state,
+waits for the expected production page/widgets, and rejects loading, progress,
+and error surfaces. The wait is bounded by attempts and reports the scenario,
+expected state, and last observed state on failure. It then reads the effective
+viewport, responsive mode, promoted-tablet state, theme/appearance/accent,
+locale, formatting locale, text scale, accessibility-animation setting,
+normalized insets, and route from the mounted application. Requested values are
+recorded separately from this verified runtime state.
+
 ## Default matrix
 
 The bounded matrix covers all nine independent appearance/accent resolutions,
@@ -57,14 +67,16 @@ matrix.
 
 ## Capture procedure
 
-1. Start from the exact commit under review with a clean working tree. Run the
-   repository setup if dependencies are not already available.
+1. Start from the exact commit under review with a clean working tree, including
+   no staged, unstaged, or untracked files. Run the repository setup if
+   dependencies are not already available. The command rejects a dirty tree for
+   authoritative evidence.
 2. List targets with `flutter devices`. Use a simulator/emulator or test device;
    do not run this against a personal Butlerly data directory.
 3. From the repository root, capture the full matrix on macOS:
 
    ```sh
-   ./tool/capture_visuals.sh macos all
+   ./tool/capture_visuals.sh macos all build/visual-verification
    ```
 
 4. To capture a single scenario on an iOS simulator, pass its device ID and
@@ -76,22 +88,43 @@ matrix.
      compact-390-light-blue-transactions-es
    ```
 
-5. An optional third argument chooses the output directory. Otherwise evidence
-   is written below `build/visual-verification/<12-character SHA>/<device>/`.
-   `build/` is ignored; attach the relevant fresh PNGs and JSON metadata to the
-   PR/issue rather than committing a growing screenshot archive.
+5. An optional third argument chooses an output **root**. Every invocation
+   creates a new absolute run directory below that root named with the current
+   12-character SHA, target, and a unique suffix. A run never reuses or clears
+   earlier evidence. Without the argument, the root is
+   `build/visual-verification/`. `build/` is ignored; attach the relevant fresh
+   PNGs and JSON metadata to the PR/issue rather than committing a growing
+   screenshot archive.
 
-The command runs `flutter drive` with the integration screenshot driver. The
-driver rejects non-PNG results and records, for each capture:
+During local development only, `BUTLERLY_ALLOW_DIRTY=1` permits a dirty-tree
+capture and records `sourceStatus: dirty-development`. Such output is useful for
+debugging but is not PR acceptance evidence. Do not use the override for the
+final capture.
 
-- viewport and resolved layout;
+The command resolves the actual `flutter` and `dart` executables before launch,
+then runs `flutter drive` with the integration screenshot driver. It creates a
+`.capture-incomplete` marker first. Only after the host driver validates the
+entire run and publishes `manifest.json` does the command replace that marker
+with `.capture-complete`. A failed or interrupted run remains isolated and
+incomplete.
+
+The driver rejects an empty, malformed, duplicate, unknown, missing, or
+unexpected scenario selection. It also rejects duplicate capture identifiers,
+invalid/truncated PNG structure or CRCs, missing metadata, unverified
+application state, and PNG dimensions that do not match the verified viewport.
+It records, for each capture:
+
+- requested configuration separately from verified runtime configuration;
+- logical viewport, device/capture pixel ratios, PNG dimensions, resolved
+  layout, and tablet-landscape promotion;
 - Flutter target platform and requested device target;
 - appearance and accent;
 - locale and formatting locale;
 - text scale and disabled-animation state;
 - normalized system-inset state;
 - application route/state and synthetic seed version;
-- full commit SHA and PNG filename.
+- full commit SHA, clean/development source status, Flutter and Dart versions,
+  PNG filename, and completion status.
 
 Flutter's `integration_test` package has no macOS native screenshot plugin, so
 the SDK may print a non-fatal “integration_test plugin was not detected” warning
@@ -99,7 +132,32 @@ after a macOS run. This harness intentionally transports root-render PNGs
 through the driver report instead; require the final `All tests passed` line and
 the PNG/sidecar/manifest files before accepting the run.
 
-## Review checklist
+## Run acceptance and review checklist
+
+Accept a run as authoritative PR evidence only when all of the following hold:
+
+- the repository was clean and every capture reports
+  `sourceStatus: clean-authoritative`;
+- the run directory contains `.capture-complete`, not
+  `.capture-incomplete`, and `manifest.json` reports schema 2 with
+  `captureCompletionStatus: complete`;
+- the manifest full SHA matches the current PR head and records non-empty
+  Flutter and Dart versions plus the intended platform/target;
+- `requestedScenarioIds`, capture metadata identifiers, PNG filenames, and JSON
+  sidecars are the same exact non-empty set, in registry order;
+- every capture reports `applicationCaptureStatus: verified`, ready financial
+  and rendered application state, verified runtime configuration, and complete
+  capture status;
+- every PNG passes structural/CRC validation and its dimensions equal the
+  verified expected PNG dimensions; and
+- a reviewer actually inspects the rendered PNGs. Automated readiness and
+  metadata checks do not establish visual quality.
+
+For repeatability evidence, invoke the same representative scenario twice from
+the same clean commit, target, and toolchain. Preserve both unique run
+directories, compare their manifests and PNGs, and record whether pixels match.
+If hashes differ, inspect the images and explain any platform-rendering
+difference rather than silently choosing one run.
 
 Inspect the affected screens only, expanding the matrix when a shared token or
 component changes.
@@ -111,7 +169,8 @@ component changes.
   and zero/unavailable distinctions.
 - Compare Light, Navy, and Dark plus the affected independent accents.
 - Check English, Simplified Chinese, Spanish, and applicable large text.
-- Record the target and Flutter version in PR validation evidence.
+- Record the target, Flutter and Dart versions, source status, run directory,
+  and repeatability result in PR validation evidence.
 - Treat a source-only concern as unverified until rendered evidence establishes
   it. Treat screenshots as visual evidence, not native assistive-technology
   evidence.

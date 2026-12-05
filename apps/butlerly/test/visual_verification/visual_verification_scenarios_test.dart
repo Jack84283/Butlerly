@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../integration_test/support/visual_verification_scenarios.dart';
+import '../../integration_test/support/visual_verification_selection.dart';
 
 void main() {
   test('matrix covers approved appearances, accents, locales, and widths', () {
@@ -44,6 +45,16 @@ void main() {
     );
   });
 
+  test(
+    'pure host selection registry matches the Flutter scenario registry',
+    () {
+      expect(
+        visualVerificationScenarios.map((scenario) => scenario.id),
+        orderedEquals(visualVerificationScenarioIds),
+      );
+    },
+  );
+
   test('matrix covers all nine independent appearance/accent resolutions', () {
     final resolutions = visualVerificationScenarios
         .map((scenario) => '${scenario.appearance}/${scenario.accent}')
@@ -61,7 +72,28 @@ void main() {
     });
   });
 
-  test('selection is ordered and rejects unknown scenario identifiers', () {
+  test('default and all selections return the complete registry', () {
+    expect(
+      selectVisualVerificationScenarios(''),
+      orderedEquals(visualVerificationScenarios),
+    );
+    expect(
+      selectVisualVerificationScenarios('  '),
+      orderedEquals(visualVerificationScenarios),
+    );
+    expect(
+      selectVisualVerificationScenarios('all'),
+      orderedEquals(visualVerificationScenarios),
+    );
+  });
+
+  test('single and multiple selections retain registry ordering', () {
+    expect(
+      selectVisualVerificationScenarios(
+        'compact-320-light-red-home-en',
+      ).map((scenario) => scenario.id),
+      ['compact-320-light-red-home-en'],
+    );
     final selected = selectVisualVerificationScenarios(
       'wide-1440-dark-red-review-en,compact-320-light-red-home-en',
     );
@@ -69,25 +101,54 @@ void main() {
       'compact-320-light-red-home-en',
       'wide-1440-dark-red-review-en',
     ]);
-    expect(
-      () => selectVisualVerificationScenarios('unknown-scenario'),
-      throwsArgumentError,
-    );
   });
 
-  test('metadata records every reproducibility field', () {
-    final metadata = visualVerificationScenarios.first.metadata(
-      commitSha: 'abc123',
-      platform: 'macOS',
-      captureTarget: 'macos',
-    );
-    expect(metadata, containsPair('commitSha', 'abc123'));
-    expect(metadata, containsPair('dataSeed', visualVerificationSeedVersion));
+  test(
+    'selection rejects unknown, mixed invalid, and duplicate identifiers',
+    () {
+      expect(
+        () => selectVisualVerificationScenarios('unknown-scenario'),
+        throwsArgumentError,
+      );
+      expect(
+        () => selectVisualVerificationScenarios(
+          'compact-320-light-red-home-en,unknown-scenario',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => selectVisualVerificationScenarios(
+          'compact-320-light-red-home-en,compact-320-light-red-home-en',
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test('selection rejects malformed empty identifiers', () {
+    for (final selection in const [
+      ',',
+      ' , ',
+      ',,',
+      'compact-320-light-red-home-en,',
+    ]) {
+      expect(
+        () => selectVisualVerificationScenarios(selection),
+        throwsArgumentError,
+        reason: selection,
+      );
+    }
+  });
+
+  test('requested configuration records every scenario field', () {
+    final metadata = visualVerificationScenarios.first.requestedConfiguration();
     expect(metadata, containsPair('viewportWidth', 320));
     expect(metadata, containsPair('viewportHeight', 700));
+    expect(metadata, containsPair('layout', 'compact'));
     expect(metadata, containsPair('appearance', 'light'));
     expect(metadata, containsPair('accent', 'butlerRed'));
     expect(metadata, containsPair('locale', 'en'));
+    expect(metadata, containsPair('formattingLocale', 'en-US'));
     expect(metadata, containsPair('textScale', 1));
     expect(metadata, containsPair('applicationState', isNotEmpty));
     expect(metadata, containsPair('route', '/'));

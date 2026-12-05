@@ -4,6 +4,24 @@ import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'v1_integration_harness.dart';
 
 const visualVerificationDate = '2026-01-15';
+const visualVerificationPeriodStart = '2026-01-01';
+const visualVerificationCurrentPeriodEnd = visualVerificationDate;
+const visualVerificationPeriodEnd = '2026-01-31';
+const visualVerificationExpectedSpending = '1634.17';
+const visualVerificationExpectedIncome = '4200';
+const visualVerificationExpectedNet = '2565.83';
+const visualVerificationExpectedTransactionCount = '6';
+const visualVerificationExpectedCurrentTransactionCount = '5';
+const visualVerificationUncategorizedTransactionId =
+    'visual.transaction.uncategorized';
+const visualVerificationTransactionIds = <String>{
+  'visual.transaction.payroll',
+  'visual.transaction.rent',
+  'visual.transaction.groceries',
+  'visual.transaction.transit',
+  visualVerificationUncategorizedTransactionId,
+  'visual.transaction.refund',
+};
 
 Future<void> seedVisualVerificationData(V1IntegrationHarness harness) async {
   final categories = <Category>[
