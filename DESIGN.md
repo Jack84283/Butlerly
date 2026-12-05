@@ -113,7 +113,7 @@ These are exact resolved roles from `ButlerlySemanticColors`. “Primary/seconda
 | Error | `#B5444C` | `#E16C72` | `#E16C72` | Failure, destructive, or invalid |
 | Information | `#356F9F` | `#8CC1FF` | `#6DA7D8` | Neutral guidance/information |
 
-Disabled foreground uses tertiary text at 16% alpha in Light and 24% in Navy/Dark; disabled surfaces and borders use their semantic disabled roles. A disabled control must remain distinct without implying selection.
+Disabled control backgrounds use tertiary text at 16% alpha in Light and 24% in Navy/Dark. Disabled foregrounds remain opaque tertiary text; component borders follow the implemented disabled style. A disabled control must remain distinct without implying selection.
 
 Financial roles do not change with the accent: Home income is `#287A52`, spending `#B5444C`, transactions `#4B5563`, and net `#356F9F`. Reconciliation/review uses semantic status and review roles plus explicit text or iconography. Category/chart palettes come from `butlerly_category_colors.dart` and `butlerly_spending_trend_colors.dart`; do not reuse them as status colors.
 
