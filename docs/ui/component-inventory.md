@@ -2,7 +2,7 @@
 
 Status: current supporting inventory for [Issue #386](https://github.com/Jack84283/Butlerly/issues/386)
 
-Audited baseline: `main` at `666c0176` on 2026-12-05.
+Audited review baseline: PR head `ff7326b3` on 2026-12-05. Application sources at that head are unchanged from base `main` at `666c0176`.
 
 `DESIGN.md` is authoritative. This inventory makes its tokens and component families discoverable; it does not create additional requirements. A **gap** means no canonical shared abstraction was found, not that a new widget is automatically approved.
 
@@ -16,10 +16,29 @@ Audited baseline: `main` at `666c0176` on 2026-12-05.
 | Button geometry | `apps/butlerly/lib/design_system/tokens/butlerly_button.dart` | 32px visual height, 120px text minimum, 12px/4px padding, 18px icon, 44px icon target |
 | Button semantic palette | `apps/butlerly/lib/design_system/theme/butlerly_button_palette.dart` | Primary, secondary, tertiary and destructive state mapping |
 | Typography | `apps/butlerly/lib/design_system/tokens/butlerly_typography.dart` | Editorial/native roles, tabular values, compact/wide role resolution |
-| Responsive modes | `apps/butlerly/lib/design_system/theme/butlerly_responsive_design_tokens.dart` | Compact `<801`, Medium `801–1023`, Wide `>=1024`, approved tablet-landscape behavior |
+| Responsive modes | `apps/butlerly/lib/design_system/theme/butlerly_responsive_design_tokens.dart`; `apps/butlerly/lib/app/shell/adaptive_shell.dart` | Compact `<801`, Medium `801–1023`, Wide `>=1024`; promote to Wide only when width > height, shortest side >=500, and width >=801 |
 | Transaction item geometry | `apps/butlerly/lib/design_system/tokens/butlerly_transaction_item.dart` | Shared list/card/table row dimensions |
 | Category identity | `apps/butlerly/lib/design_system/tokens/butlerly_category_colors.dart` | Stable category colors independent from status/accent |
 | Financial trend series | `apps/butlerly/lib/design_system/theme/butlerly_spending_trend_colors.dart` | Analysis trend roles independent from brand accent |
+
+### Exact responsive geometry map
+
+| Semantic role | Exact implemented value | Source |
+| --- | --- | --- |
+| Page content gutter | 12px | `ButlerlySpacing.pagePadding`; `ButlerlySize.contentGutter`; `ButlerlyGeometryTokens.pageGutter` |
+| Card-to-card gap | 12px | `ButlerlySpacing.cardGap`; `ButlerlyGeometryTokens.cardGap` |
+| Standard card padding | 16px | `ButlerlySpacing.cardPadding`; `ButlerlyGeometryTokens.cardPadding`; `ButlerlyCard` default |
+| Nested transaction gutter/padding | 8px outer horizontal / 4px inner | `ButlerlyGeometryTokens.innerCardGutter` / `innerCardPadding`; `butlerly_transaction_inner_card.dart` |
+| Standard stacked form-item gap | 16px | `ButlerlySpacing.modalItem` / `standard`; current forms may declare an evidence-backed dense 12px composition explicitly |
+| Transaction amount/currency gap | 8px inline; 16px when stacked below 280px | `transactions_page.dart` editor composition |
+| Header/action spacing | 16px trailing; 12px between adjacent Add and Help; pinned header/body gaps 3/12px | `ButlerlySpacing.headerActionTrailing`, `small`, `pinnedPage*`; `ButlerlyPage` |
+| Bottom sheet | 16px horizontal/bottom; 24px title-content and content-actions; 8px actions; 32×4px handle with 8px vertical padding; 90% max height | `ButlerlySheetTokens`; `butlerly_modal_sheet.dart` |
+| Detail panel | 36% of workspace, clamped 350–520px; 1px divider; fixed-footer padding 12px | `desktop_transaction_detail_split_view.dart`; `butlerly_desktop_panel_footer.dart` |
+| Page/compact toolbar | 48px / 40px | `ButlerlySize.pageToolbarHeight` / `compactPageToolbarHeight` |
+| Bottom navigation | 56px nominal; safe area/localized labels may increase effective height | `ButlerlySize.navigationBarHeight`; `PrimaryBottomNavigation` |
+| Wide rail | 188px expanded / 72px collapsed; 44px items; promoted sub-1024 Wide defaults collapsed | `ButlerlySize.wideNavigation*`; `DesktopPrimaryShell` |
+
+Responsive typography is centralized in `ButlerlyHomeTypographyTokens` and `ButlerlyTransactionTypographyTokens`: Home brand/greeting/description is 24/20/13 Compact, 32/24/14 Medium, and 32/16/14 Wide; summary label/amount is 14/20 Compact and 16/24 Medium/Wide. Transaction title/amount/metadata/badge is 14/14/13/11 Compact and 15/15/14/12 Medium/Wide, with the exact line heights recorded in `DESIGN.md`. `DesktopPrimaryShell` separately applies the documented +2px/+1px Wide text-theme lift.
 
 ## Shared component registry
 
@@ -45,6 +64,18 @@ All paths below are under `apps/butlerly/lib/design_system/components/` unless o
 
 Text, numeric, currency, search, checkbox, and switch controls currently use centralized Flutter theme plus feature forms. No canonical specialized numeric/currency field, generic search wrapper, or universal segmented-control widget exists. This is recorded as a gap, not an instruction to introduce page-local wrappers.
 
+#### Action-control source contracts
+
+| Variant | Widget/source | Anatomy and token mapping | States, responsive/accessibility, restrictions |
+| --- | --- | --- | --- |
+| Primary | Flutter `FilledButton`; `app/theme/app_theme.dart`; `butlerly_button_palette.dart`; `butlerly_button.dart` | `controlPrimary` fill, `controlPrimaryText`, no border; 32px visual pill, 120px minimum width, 12×4px padding, label-large type | Material hover/pressed/focus layers; disabled tertiary fill at 16% Light/24% Navy-Dark plus opaque tertiary text; loading disables repeat action and preserves footprint/name; no universal loading wrapper |
+| Secondary | Flutter `OutlinedButton`; same theme/token sources; `ButlerlyCancelButton` | `secondaryActionSurface`, `primaryText`, semantic `border`; same text-button geometry | Same interactive/disabled state policy; Cancel uses this role and explicit localized label |
+| Tertiary | Flutter `TextButton`; `ButlerlySecondaryTextAction` | `subtleSurface` Light or `elevatedSurface` Navy/Dark, `primaryText`, no border; transparent/secondary-text subvariant for presentation actions | Same Material states; do not promote a tertiary action to primary through page-local color |
+| Destructive | `ButlerlyDestructiveButton` | error at 9% Light/20% dark alpha-blended over semantic surface; error text/border; shared pill geometry | Explicit destructive wording/confirmation by consequence; disabled error fill 8% and tertiary text |
+| Compact/icon | `ButlerlyCompactActionButton`, `ButlerlyTransparentIconButton`, `ButlerlyHeaderAddButton`, `ButlerlyDesktopTableIconAction` | Compact outlined uses card surface/primary text/border; transparent icon uses selected interactive or secondary text; standard glyph 18px and canonical target 44px. Header Add is 32×32 with a 24px glyph; desktop table action is 24×24 with a 16px glyph | Tooltip and semantic label required; selected exposed semantically. The 32px header and 24px desktop-table controls are implemented density exceptions, not reusable target precedents; verify keyboard/semantics and surrounding spacing before retaining them in an affected PR |
+| Filter chip | `ButlerlyFilterButton`; `AppTheme.chipTheme`; domain filters in `butlerly_transaction_controls.dart` | chip/tertiary fill, semantic border, selection fill, primary text, pill shape, optional 18px icon/count | Selected/unselected/focus/hover/pressed/disabled delegated to `FilterChip`; selection/count stays textual and semantic |
+| Segmented | `ButlerlyDirectionSelector`; `ButlerlyCompactSectionSelector` | Direction: segment fill/border outer pill and primary-fill selected option. Section selector: 44px-high horizontal scroller, 32px minimum visual option, selection fill | Selected semantics required; keyboard/touch operable; overflow indicators for long section labels. These are purpose-specific, not a universal segmented-control API |
+
 ### Identity and financial components
 
 | DESIGN.md family | Flutter widget/source | Variants/consumers | Status |
@@ -62,6 +93,19 @@ Text, numeric, currency, search, checkbox, and switch controls currently use cen
 | Payment settlement rows/actions | `features/tools/presentation/payment_settlements_page.dart` plus shared table/controls | Unmatched, matched, confirmed, error | Feature composition; no separate shared row widget |
 
 There is no canonical generic pagination component. Feature-owned bounded collections must follow the pagination contract in `DESIGN.md` until a shared abstraction is approved.
+
+#### Priority financial and operational contracts
+
+| Component | Exact implementation/source | Anatomy, geometry, typography | Variants, states, responsive/accessibility, restrictions |
+| --- | --- | --- | --- |
+| Transaction row | `butlerly_components.dart` (`ButlerlyTransactionListItem`, `ButlerlyTransactionRowVariant`); `butlerly_transaction_item.dart`; `butlerly_responsive_design_tokens.dart` | 48px leading identity, 8px leading/title-amount gaps, 8px horizontal and 12px vertical row padding, 72px minimum height; Compact 14/14/13/11 type, Medium/Wide 15/15/14/12 | Standard/dashboard; selected, review, duplicate, disabled, navigation, selection; semantics state signed amount/currency/classification/status; desktop table preserves meaning with dense geometry |
+| Statement Review row | `features/foundation/presentation/review_page.dart` plus `ButlerlyReviewCard`, nested cards, status chips, selectors, and button bars | Source description/evidence, sale/posting date, amount/currency/direction, match/status, decision actions | Pending, missing-context, possible duplicate, confirmed, skipped/deferred, stale, incomplete, repair-required; compact card/Wide list-detail; evidence and repair consequences remain visible |
+| Financial metric card | Home summary compositions in `features/foundation/presentation/home_page.dart`; desktop Home; Analysis widgets; visualization primitives | Label, tabular amount/count, period/currency, optional comparison and text/icon state. Compact Home exact geometry is authoritative in `DESIGN.md` | Income/spending/net/count; valid zero, unavailable, loading, error; grid reflows without losing context. **Gap:** no single generic shared metric-card widget |
+| Status indicator | `butlerly_components.dart` (`ButlerlyStatusChip`, `ButlerlyStatus`) | Semantic color at 14% fill/65% border; 12×8px padding; 44px minimum height; pill; optional 16px icon; label-large semibold | Success/warning/error/info/neutral/review; label/semantics carries meaning, never color alone |
+| Filter chips | `ButlerlyFilterButton`; Review and transaction filters in `butlerly_transaction_controls.dart` | Theme chip anatomy plus localized label, optional icon/count/active criteria | Domain variants for review, status, direction, currency, category, payment source, date, tag; narrow compositions scroll or use existing sheet |
+| Data table | `butlerly_desktop_transaction_table.dart`; `butlerly_desktop_table_body.dart`; `ButlerlyTableTokens` | 12px outer/inner horizontal, 16px columns, 32px heading/row references, 7px row vertical, 12px header gap, 0.5px dividers; numbers end-aligned/tabular | Empty/loading/error/selected; horizontal scroll in constrained Wide panes; localized headers, keyboard row activation, semantics. No compact table forced into phone layouts |
+| Shared selectors | `ButlerlySelectField`; merchant/category/subcategory/payment-source/direction/currency/status/date/tag controls in `butlerly_transaction_controls.dart`; issuer and month controls | Localized label/current value, optional clear/create, selection surface/menu/sheet; theme field and button tokens | Loading/empty/selected/focused/disabled/error; announce selection; preserve master-data identity and application validation; do not duplicate domain logic |
+| Desktop detail panel | `features/desktop/presentation/desktop_transaction_detail_split_view.dart`; `butlerly_desktop_panel_footer.dart`; `butlerly_context_help.dart` close control | Results plus 1px divider plus 36% detail pane clamped 350–520px; independent scroll; fixed 12px-padded footer | Open/replace/close; results stay mounted and retain state/scroll; focus enters/restores predictably; Compact uses the existing route/sheet equivalent |
 
 ### Navigation and feedback
 

@@ -139,7 +139,19 @@ Typography authority is `apps/butlerly/lib/design_system/tokens/butlerly_typogra
 | Body small | 12 / 17px | 400 | default | Supporting metadata |
 | Label large | 14 / 20px | 500 | default | Controls/labels |
 
-Operational roles include page hero 32/1.12/700, home greeting 24/1.15/700, page intro 16/1.30/400, brand 20, card title 18, compact card title 16, card subtitle 14, and metric value 24 with tabular figures. Wide mode increases selected hierarchy roles modestly—generally 2px for headlines/titles and 1px for smaller roles—through `ButlerlyResponsiveDesignTokens`; page code must not invent its own desktop scale.
+Operational roles include page hero 32/1.12/700, home greeting 24/1.15/700, page intro 16/1.30/400, brand 20, card title 18, compact card title 16, card subtitle 14, and metric value 24 with tabular figures. `ButlerlyHomeTypographyTokens` resolves Home sizes by mode; `DesktopPrimaryShell` applies the implemented desktop text-theme lift only inside the Wide shell: +2px for `headlineLarge`, `headlineMedium`, and `titleLarge`, and +1px for `headlineSmall`, `titleMedium`, `titleSmall`, body, and label roles. Page code must not invent another desktop scale.
+
+| Responsive role | Compact | Medium | Wide |
+| --- | --- | --- | --- |
+| Home brand / greeting / description | 24 / 20 / 13 | 32 / 24 / 14 | 32 / 16 / 14; greeting is in the desktop toolbar |
+| Home card title / summary label / summary amount | 16 / 14 / 20 | 16 / 16 / 24 | 16 / 16 / 24 |
+| Home trend amount / comparison / chart label | 20 / 13 / 12 | 24 / 14 / 13 | 24 / 14 / 13 |
+| Home category / metadata | 13 / 12 | 14 / 13 | 14 / 13 |
+| Transaction title and amount | 14px at 18/14 line height | 15px at 20/15 | 15px at 20/15 |
+| Transaction metadata | 13px at 17/13 | 14px at 18/14 | 14px at 18/14 |
+| Transaction badge | 11px at 15/11 | 12px at 16/12 | 12px at 16/12 |
+
+The Home values come from `ButlerlyHomeTypographyTokens`; transaction values come from `ButlerlyTransactionTypographyTokens`. Transaction geometry, touch targets, semantic colors, and row anatomy do not change with the type scale.
 
 All financial amounts and aligned numeric columns use tabular figures. Use locale-aware formatting; keep sign, currency symbol/code, grouping, precision, and unavailable state together. Never align with spaces.
 
@@ -149,11 +161,14 @@ The centralized spacing scale is `0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64` logi
 
 | Use | Token/rule |
 | --- | --- |
-| Page gutter | 12px minimum; responsive containers may add centered outer space |
+| Page gutter | `ButlerlySpacing.pagePadding` / `ButlerlySize.contentGutter`: exactly 12px inside the content surface; centering may add outer canvas space |
+| Card-to-card spacing | `ButlerlySpacing.cardGap`: exactly 12px |
 | Standard outer card padding | 16px |
 | Inset transaction-card horizontal gutter | 8px |
 | Transaction inner-card padding | 4px |
-| Card-to-card / field gap | 12–16px |
+| Standard stacked field spacing | `ButlerlySpacing.modalItem` / `standard`: 16px; a documented dense feature composition may use `small` (12px) without redefining the standard |
+| Transaction amount/currency inline gap | `ButlerlySpacing.compact`: 8px; when stacked below 280px, use 16px |
+| Header action trailing spacing | `ButlerlySpacing.headerActionTrailing`: 16px; adjacent Add-to-Help visual gap: 12px |
 | Section gap | 24px |
 | Major structural separation | 32–64px |
 | Button visual size | 32px high; 12px horizontal/4px vertical padding; text buttons at least 120px wide |
@@ -162,6 +177,8 @@ The centralized spacing scale is `0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64` logi
 | Page toolbar | 48px standard; 40px compact where the shared compact-toolbar token is used |
 | Compact navigation | 56px nominal; may grow for safe area or localized labels |
 | Wide rail | 188px expanded, 72px collapsed |
+| Bottom sheet | 16px horizontal/bottom padding; 24px title-to-content and content-to-actions; 8px action gap; 32×4px handle with 8px vertical padding; 90% viewport maximum height |
+| Desktop detail panel | 36% of available workspace width, clamped to 350–520px, separated by a 1px divider; fixed footer padding is 12px |
 
 Interactive targets are at least 44×44 logical pixels. Prefer 48×48 for primary actions, transaction-row actions, and touch-heavy workflows. The 32px button token is visual height, not permission for a 32px target.
 
@@ -193,13 +210,13 @@ Prefer tonal surfaces and borders to shadows. Shadows communicate elevation, not
 - **Medium:** 801–1023 logical pixels.
 - **Wide:** 1024 logical pixels and above.
 
-Do not add a breakpoint without approval. Approved tablet-landscape exceptions may choose a denser existing composition, but may not create a fourth mode.
+Do not add a breakpoint without approval. `effectiveButlerlyLayoutMode` and `ButlerlyResponsiveDesignTokens.of` promote a viewport to the existing Wide mode below 1024px only when all three conditions are true: width is greater than height, shortest side is at least 500 logical pixels, and width is at least 801 logical pixels. This is the approved tablet-landscape exception; it creates no fourth mode. A promoted viewport mounts `DesktopPrimaryShell`, whose rail defaults collapsed while the viewport remains below 1024px.
 
 - The page background fills the window; card/inner-card surfaces sit on it consistently.
 - Reading, settings, and editorial content is normally centered and capped at 760px.
 - Wide task grids may extend to 1280px. Tables, Analysis, Review, and list/detail workspaces may use available width.
 - Compact is normally single-column. Medium may use a wider column or approved two-region layout. Wide may use multi-column/list-detail composition when useful.
-- Independent scrolling is permitted for persistent list/detail panes and fixed action footers; focus order and scroll ownership stay apparent.
+- Independent scrolling is permitted for persistent list/detail panes and fixed action footers; focus order and scroll ownership stay apparent. `DesktopTransactionDetailSplitView` keeps results mounted and independently scrollable while a 350–520px detail pane occupies 36% of the available workspace. `ButlerlyDesktopPanelFooter` remains fixed outside the detail scroll body.
 - Compact/medium use `PrimaryBottomNavigation` for Home, Transactions, Add, Tools, and More. Wide uses `DesktopPrimaryShell` with 188px/72px rail and the same destination model.
 - A mobile sheet becomes a constrained sheet, dialog, or detail panel on wide only where an existing production pattern does so. Fields, validation, actions, and escape paths remain equivalent.
 - Keyboard traversal follows visible order; focus is contained by modals and returned on close. Escape closes dismissible overlays; Enter/Space follows platform conventions.
@@ -222,6 +239,20 @@ This registry records current shared components. File-level traceability is in `
 | Buttons | Primary, secondary, tertiary, destructive text actions; 32px visual pill/44px target | `butlerly_components.dart`; `butlerly_action_group.dart`; `butlerly_button.dart`; `butlerly_button_palette.dart` | Default/hover/focus/pressed/loading/disabled; text buttons min-width 120 | One dominant action per group; destructive is explicit |
 | Compact icon button | 18px glyph, 32px visible circle/pill, 44px padded target | Shared components and shell/panel controls | Default/hover/focus/pressed/disabled; desktop tooltip | Never icon-only without label/tooltip |
 | Segmented control | Mutually exclusive compact choice with pill geometry | `butlerly_compact_section_selector.dart`; feature period selectors | Selected/unselected/hover/focus/disabled; responsive wrapping only where implemented | **Gap:** no universal public abstraction; reuse closest shared selector |
+
+#### 5.1.1 Action-control contract
+
+`AppTheme`, `ButlerlyButtonPalette`, and `ButlerlyButtonTokens` jointly own the following mappings. Text actions use a 32px visual pill, 120px minimum visual width, 12px horizontal/4px vertical padding, label-large typography, and Flutter's padded Material target; the canonical transparent icon action exposes a 44px target around an 18px glyph. Hover, pressed, and keyboard-focus state layers come from the themed Material control and must not be replaced by page-local colors. Focus must remain visible; the current button palette does not define a second custom focus-ring token. A loading action disables repeat submission, preserves its footprint and accessible name, and substitutes progress in place without changing semantic role; **Gap:** no universal loading-button wrapper exists.
+
+| Variant | Fill | Foreground | Border | Selected/interaction and disabled state |
+| --- | --- | --- | --- | --- |
+| Primary | `controlPrimary` / `ButlerlyButtonPalette.primaryFill` | `controlPrimaryText` through `ColorScheme.onPrimary` | none | Material hover/pressed/focus layers over the same semantic fill; disabled background is tertiary text at 16% Light or 24% Navy/Dark, with opaque tertiary foreground |
+| Secondary | `secondaryActionSurface` | `primaryText` | `border` | Same Material state treatment; disabled mapping matches Primary |
+| Tertiary | `elevatedSurface` in Navy/Dark, `subtleSurface` in Light | `primaryText` | none | `ButlerlySecondaryTextAction` is the transparent, secondary-text presentation-only variant; disabled mapping matches Primary |
+| Destructive | semantic `error` at 9% Light or 20% Navy/Dark alpha-blended over card/elevated surface | `error` | `error` | Same 32px/120px pill geometry; disabled error fill at 8% and tertiary foreground; never style a non-destructive action this way |
+| Compact text/icon action | `cardSurface` for `ButlerlyCompactActionButton`; transparent for `ButlerlyTransparentIconButton` | `primaryText`, or `interactive` when selected and `secondaryText` otherwise | `border` for compact outlined; none for transparent | Compact text keeps shared text-button geometry; transparent icon uses a 44×44 target and tooltip/semantic label. Existing density exceptions are `ButlerlyHeaderAddButton` at 32×32 and desktop-only `ButlerlyDesktopTableIconAction` at 24×24; they are not reusable minimum-target precedents and require keyboard/semantics plus surrounding spacing verification |
+| Filter chip | palette `chipFill`; selected `selection` | `primaryText` plus icon/count/text | palette `chipBorder` | `ButlerlyFilterButton` delegates hover/pressed/focus/disabled to `FilterChip`; selected must remain textual/semantic, not color-only |
+| Segmented choice | palette `segmentFill` container with `segmentBorder`; unselected option transparent | selected option `primaryFill` with the implemented contrasting label; unselected `primaryText` | one outer pill border | `ButlerlyDirectionSelector` is two-option; `ButlerlyCompactSectionSelector` is a horizontally scrolling section selector with selected semantics. Neither is a universal segmented-control API |
 
 ### 5.2 Input components
 
@@ -247,6 +278,17 @@ This registry records current shared components. File-level traceability is in `
 | Data table | Labelled columns, tabular values, rows/actions, optional footer | `butlerly_desktop_table_body.dart`, `butlerly_desktop_transaction_table.dart` | Empty/loading/error/selected; compact card alternative | Numbers align end; headers/actions labelled |
 | Charts | Plot/series, axes/labels, legend, tooltip, text alternative | `butlerly_visualization_primitives.dart`; Analysis widgets | Trend/breakdown/activity; loading/empty/unavailable; responsive density | Chart cannot be sole material representation |
 | Pagination controls | Range/page and previous/next actions | Feature-local bounded collections | Disabled boundaries/loading/focus/localized labels | **Gap:** no canonical shared component |
+
+#### 5.3.1 Financial and operational component contracts
+
+- **Transaction rows:** `ButlerlyTransactionListItem` is the canonical list/card row with `standard` and `dashboard` variants. Anatomy is a 48px category/neutral leading container, 8px leading/content and title/amount gaps, title plus signed tabular amount, optional date/category/subcategory/payment source/tags, review/duplicate indicators, selection, and optional navigation action. Horizontal inset is 8px; vertical padding is 12px; minimum row height is 72px. Compact uses 14/14/13/11px title/amount/metadata/badge type; Medium/Wide use 15/15/14/12px. Rows announce title, amount direction/currency, classification, and review/duplicate state. The desktop table is a different dense presentation of the same records, not a new transaction meaning.
+- **Statement Review rows:** the existing feature composition in `review_page.dart` combines source description, sale/posting date where available, amount/currency/direction, review status, matched transaction/evidence, and explicit decision actions inside shared cards, nested cards, statuses, selectors, and button bars. Permitted states are pending, missing context, possible duplicate, confirmed, skipped/deferred, stale, incomplete, and repair-required. Compact keeps evidence and decisions in the same readable flow; Wide may use list/detail. Source evidence and repair meaning may not be hidden for density.
+- **Financial metric cards:** Home and Analysis compose the current metric-card contract; there is no single generic metric-card widget. Anatomy is label, tabular amount/count, explicit period/currency context, optional comparison, and text/icon state. Variants are income, expense/spending, net, transaction count, valid zero, unavailable, loading, and error. Grid/row geometry may reflow, but labels, period, currency, and availability remain equivalent.
+- **Status indicators:** `ButlerlyStatusChip` supports success, warning, error, information, neutral, and review. It uses the named semantic color at 14% fill and 65% border, pill radius, 12px horizontal/8px vertical padding, 44px minimum height, optional 16px icon, 14px semibold label, and an explicit semantics label. Status meaning always remains in text and/or icon.
+- **Filter chips:** `ButlerlyFilterButton` uses the theme chip contract above; domain-specific review, status, direction, currency, category, payment-source, date, and tag filters live in `butlerly_transaction_controls.dart`. Counts and active criteria remain readable in text; narrow layouts use the existing sheet/scroll behavior rather than truncating meaning.
+- **Data tables:** `ButlerlyDesktopTransactionTable` and `ButlerlyDesktopTableBody` use 12px outer/inner horizontal spacing, 16px column spacing, 32px heading/row reference heights, 7px row vertical padding, 12px header-to-rows gap, and 0.5px dividers. Numeric columns align to the logical end and use tabular figures. Narrow Wide workspaces horizontally scroll where required; selected rows, headers, actions, empty/loading/error states, keyboard activation, and semantics remain operable.
+- **Shared selectors:** `ButlerlySelectField` and the merchant, category, subcategory, payment-source, direction, currency, status, date-range, tag, issuer, and month controls expose localized current value, optional clear/create behavior, and sheet/menu selection. States are loading, empty, selected, focused, disabled, and error as applicable. They reuse master-data/application behavior and may not create a second source of financial meaning.
+- **Desktop detail panels:** `DesktopTransactionDetailSplitView` keeps the originating results mounted, separates it with a 1px semantic divider, and sizes the detail pane to 36% clamped to 350–520px. Detail body and results scroll independently; `ButlerlyDesktopPanelFooter` keeps actions fixed with 12px padding. Close returns to the retained list context; replacing the panel must not reset unrelated list state.
 
 ### 5.4 Navigation and feedback components
 
@@ -282,6 +324,15 @@ These patterns describe production behavior. They do not require pages to become
 
 Budget, Rules, Financial Calendar, Backup/Restore, and Receipt Capture compose these patterns rather than defining new global patterns. Proposed improvements from rendered audits stay in `docs/ui/ui-consistency-audit.md` until approved.
 
+### 6.1 Preserved production composition contracts
+
+- **Compact Home monthly summary:** the heading and comparison-period subtitle align to the 12px page gutter and sit outside the metric tiles. Compact has no enclosing summary card; Medium and Wide retain the outer card. Four metrics use a two-by-two grid. The approved compact tile contract is 4px horizontal/bottom and 8px top padding, 4px icon-to-label spacing, zero label-to-value and value-to-comparison gaps, 18px label and 24px value boxes, and a 4px inter-tile gap. Comparison text may wrap naturally at 1.1 line height rather than being scaled into one line. At the audited source revision, the implementation still uses 12px bottom padding, 8px inter-tile gaps, and a one-line fitted comparison; this is a source-confirmed implementation inconsistency in `docs/ui/ui-consistency-audit.md`, not a new approved design.
+- **Home and transaction spacing:** Home uses exactly 12px page gutters and 12px card-to-card spacing from `ButlerlyGeometryTokens`. Nested record groups use `ButlerlyInsetTransactionCard` for the 8px outer-to-inner gutter and `ButlerlyTransactionInnerCard` for 4px inner padding; pages do not reproduce those values locally.
+- **Responsive transaction rows:** every list/card transaction presentation uses the shared row and the Compact/Medium/Wide typography values in section 3.1. Row geometry, minimum target, direction/category/status meaning, and semantics remain stable across modes. Desktop tables may use their documented dense table contract but do not redefine record semantics.
+- **Analysis composition:** headings remain inside their cards. Category, subcategory, merchant, and recurring-pattern sections use shared Analysis cards, spacing, typography, localization, and responsive behavior. Derived recurring patterns never visually merge with actual totals.
+- **Statement Review:** the extracted reconciliation result precedes the rows; filters show classification counts; sale and posting dates, original/normalized description, currency, amount, direction, and review status remain visible. Shared missing-context sheets may prefill base currency as an editable suggestion that takes effect only on confirmation. Confirmed card payments move through Payment Settlements with match and funding-source selection visible before save.
+- **Existing interaction details:** preserve localized full dates in Add/Edit Transaction, the textual image-view action in Transaction Detail, and right-aligned Review decisions, import-restoration actions, and Create New Payment Source actions.
+
 ## 7. Financial visualization
 
 1. Format currencies, numbers, percentages, and dates with the active locale while preserving recorded precision and currency identity.
@@ -297,6 +348,16 @@ Budget, Rules, Financial Calendar, Backup/Restore, and Receipt Capture compose t
 11. Breakdown totals and evidence agree or show data-quality/unavailable explanation. Visualization never alters calculation.
 12. Material chart values/states have an accessible text summary or equivalent table/list.
 
+### 7.1 Presentation obligations for approved financial behavior
+
+`PRODUCT.md` and the finance/application contracts own calculation, persistence, canonical-selection, duplicate, and reconciliation behavior. This design specification only states how their resolved results and actions remain comprehensible; it does not redefine them.
+
+- Analysis breakdown drill-through uses the metric's authoritative evidence transaction IDs, including occurrence-only and older records. When IDs exist, route or list date defaults must not narrow the evidence set.
+- A valid empty period is a measured zero/no-spending state. Insufficient currency normalization or another unavailable grouped amount uses the shared localized unavailable treatment, never zero. Unavailable breakdown rows are non-interactive until evidence exists; malformed duplicate decisions remain visible as data-quality limitations.
+- Recurring patterns are detected/derived information. A next occurrence is displayed only when cadence is consistently recognized within the approved calendar-jitter window and amount evidence is stable; otherwise prediction is explicitly unavailable. Recurring predictions remain separate from actual records and totals.
+- Financial Calendar selected-day summaries display the application-resolved canonical calendar expense metric and its currency-normalization availability. Presentation must not rebuild the amount by summing raw drill-through rows with potentially different currencies or directions.
+- Resolving a duplicate or repairing a stale relationship invalidates materialized Analysis and Insights results before their next read, so presentation cannot retain stale totals, breakdowns, or findings.
+
 New semantic meanings, chart palettes, or interpretations of positive/negative outcomes require owner approval.
 
 ## 8. Interaction and feedback
@@ -310,7 +371,9 @@ New semantic meanings, chart palettes, or interpretations of positive/negative o
 
 Use inline validation for field errors, status/banner/card feedback for persistent conditions, toast for brief completed actions, and error/recovery surfaces for failures requiring decisions. Loading appears at the scope processed; do not block a page for a row action.
 
-Statement Review/reconciliation keeps evidence, suggested defaults, matching/funding-source choices, and final consequences visible before confirmation. Duplicate or stale-relationship repair never implies source records are deleted.
+Statement Review/reconciliation keeps evidence, suggested defaults, matching/funding-source choices, and final consequences visible before confirmation. Possible Duplicates preserves the existing Review cards, buttons, spacing, type, and semantic status treatment for canonical transaction groups and pending statement-row candidates. Statement evidence remains paired with the matched transaction and source text, with explicit Link, Create New, Skip, and Review Later actions.
+
+Stale resolved groups reopen after duplicate-key edits and expose the localized **Clear stale duplicate relationship** repair action instead of ordinary Keep Both/Consolidate controls. Incomplete transaction-only groups expose the existing repair action rather than an unusable decision card. Repair retires only obsolete derived relationship metadata: it preserves transactions, provenance, source evidence, prior repair context, and valid overlapping groups. Stale or incomplete context remains recoverable through local backup/restore. These sentences describe the existing interaction and preservation contract; financial and persistence semantics remain authoritative in `PRODUCT.md` and implementation tests.
 
 Backup, restore, import, export, and evidence-deletion warnings state scope, destination, overwrite/merge behavior, and recoverability using current behavior. Copy must not promise cloud storage or automatic recovery.
 
@@ -345,6 +408,32 @@ Accessibility claims require evidence. Source semantics and widget tests do not 
 7. Approved-but-pending work is labelled and tied to an issue. **Proposed — approval required** is never implementation authority.
 8. Update this document, `docs/ui/component-inventory.md`, and `.impeccable/design.json` together when shared facts change. The sidecar is derived context, not authority.
 9. Superseded specifications/evidence leave the active tree; Git history provides auditability.
+
+### 10.1 New-screen implementation gate
+
+These requirements apply to every new function or surface, including Budget-related work:
+
+1. Reuse production widgets first: `ButlerlyPage`, `ButlerlyHeaderAddButton`, `ButlerlySheet`/`showButlerlyBottomSheet`, shared cancel/primary/destructive actions, cards, fields, selectors, loading/empty/error states, and the active adaptive shell. Add a component only when no shared contract fits, and record/approve the gap first.
+2. Use centralized tokens for field gaps, outer/inner card geometry, sheet spacing, radii, type, colors, and responsive modes. Compare against the closest production reference; do not copy isolated pixels into a feature.
+3. Choose a reference pattern by purpose: Master Data for management/Add/editor flows, Add for creation-task destinations, and Analysis for spending visualization. Do not introduce floating Add actions, one-off app bars, or raw modal patterns for those purposes.
+4. Preserve the same feature meaning, hierarchy, actions, validation, localization, keyboard access, and large-text behavior across Compact, Medium, and Wide. Responsive adaptation may change composition, never capability or financial meaning.
+5. Before review, validate affected appearance/accent combinations and mobile/tablet/desktop compositions, compare form spacing with the reference sheet, and run the applicable formatting, analysis, widget, navigation, accessibility, persistence, and rendered checks. Green automated tests alone are not visual approval.
+6. Place features intentionally: Add owns creation workflows; More owns preferences/administration; Analysis owns financial performance and insights. A duplicate navigation entry requires a distinct documented task.
+
+Butlerly is Flutter. CSS, Tailwind, HTML previews, and external UI frameworks are not production implementation systems.
+
+### 10.2 Previous-specification reconciliation
+
+The V2 restructuring retains active earlier requirements at their current authoritative locations:
+
+| Earlier contract | V2 authority |
+| --- | --- |
+| Compact Home summary, exact 12px gutters/card gaps, nested transaction geometry, responsive transaction type | Sections 3.1, 3.2, 5.3.1, and 6.1 |
+| Analysis evidence IDs, zero/unavailable distinction, recurring prediction availability, calendar metric | Sections 7 and 7.1; financial behavior remains in `PRODUCT.md` |
+| Statement Review, reconciliation, stale duplicate repair, record/evidence preservation, Analysis/Insights invalidation | Sections 6.1, 7.1, and 8; product/persistence authority remains in `PRODUCT.md` and tests |
+| New-screen requirements and placement | Section 10.1 |
+
+The old two-appearance palette, 48px shared-button visual geometry, and previous Wide rail dimensions are not restored: approved PRs #406, #327, and #407 respectively replaced them with the current Light/Navy/Dark/System palettes, 32px visual controls inside accessible targets, and the 188px/72px active rail. The Compact Home source mismatch recorded in section 6.1 is approved-but-pending verification/correction work; current implementation evidence does not silently supersede the retained design contract.
 
 UI changes require applicable token traceability, formatting/static analysis, focused tests, and rendered checks across affected appearances, accents, modes, languages, large text, keyboard/focus, and assistive technology. Follow `AGENTS.md`; never claim an untested platform/state is verified.
 

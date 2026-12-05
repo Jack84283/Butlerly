@@ -2,7 +2,7 @@
 
 Status: documentation-only evidence for [Issue #386](https://github.com/Jack84283/Butlerly/issues/386)
 
-Audited baseline: `main` at `666c0176` on 2026-12-05.
+Audited review baseline: PR head `ff7326b3` on 2026-12-05. Application sources at that head are unchanged from base `main` at `666c0176`.
 
 This report distinguishes **source-confirmed** findings from **rendered inspection required** follow-ups. A source-confirmed item is supported by current code/tests. An inspection item is a verification task, not a claim that the UI is defective. This change does not modify application code.
 
@@ -19,9 +19,9 @@ The audit reconciled documentation to current implementation and approved merged
 - PR #455 refined Statement Review filtering/currency handling.
 - Current semantic tokens replace the older palette values discussed early in issue #386.
 
-No unresolved material conflict was found after applying the user's explicit instruction to verify values against `ButlerlySemanticColors`. V2 does not introduce a new color, typeface, geometry, breakpoint, component, or behavior.
+No unresolved financial, persistence, privacy, or destructive-behavior conflict was found after applying the user's explicit instruction to verify values against `ButlerlySemanticColors`. The approved Compact Home specification and audited widget source do diverge in bottom padding, inter-tile spacing, and comparison wrapping; V2 retains the approved contract and records the implementation mismatch for a separately approved code PR. V2 introduces no new color, typeface, geometry, breakpoint, component, or runtime behavior.
 
-Remaining design-system gaps are narrower: no universal dialog, pagination, specialized numeric/currency field, search-field, or segmented-control abstraction; incomplete adoption of `ButlerlyToast`; some raw feature-owned status/presentation colors; a legacy inactive wide shell; and incomplete rendered/native accessibility evidence.
+Remaining design-system gaps are narrower: the Compact Home mismatch above; no universal dialog, pagination, specialized numeric/currency field, search-field, or segmented-control abstraction; incomplete adoption of `ButlerlyToast`; some raw feature-owned status/presentation colors; a legacy inactive wide shell; and incomplete rendered/native accessibility evidence.
 
 ## Evidence and severity
 
@@ -46,13 +46,81 @@ No source-confirmed P1 defect was identified in this documentation audit. That i
 | DS-07 / P3 | Analysis charts | Stable category identity and free series palettes are explicit | **Source-confirmed:** chart stable-length contract is 32 while literal palette contains 48 entries | Clarify API policy and tests; no palette value change | Token tests and representative >32-series/category behavior |
 | DS-08 / P3 | Tables and long lists | Pagination/range controls follow one anatomy and semantics | **Source-confirmed gap:** no canonical pagination component | Inventory actual paging/bounded-list needs; approve a shared contract only if multiple consumers need it | Keyboard/semantics, boundary/loading, localization, narrow-window checks |
 
+### Actionable evidence at reviewed commit `ff7326b3`
+
+Source links below are pinned to the reviewed commit so a later refactor does not erase the evidence. Line references identify representative call sites; an absence claim also records the repository search boundary used.
+
+#### DS-01 — Raw transient-feedback calls (P2 confirmed adoption gap)
+
+- **Affected paths and representative locations:** `features/tools/presentation/payment_settlements_page.dart` [lines 178–180](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/tools/presentation/payment_settlements_page.dart#L178-L180) and 579–581; `rules_page.dart` [lines 303–305](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/tools/presentation/rules_page.dart#L303-L305), 925–926, and 1032–1033; `features/analysis/presentation/analysis_page.dart` [lines 303–304](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/analysis/presentation/analysis_page.dart#L303-L304), 357–358, and 535–536; `features/insights/presentation/insights_page.dart` [lines 224–225](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/insights/presentation/insights_page.dart#L224-L225) and 263–264; `features/foundation/presentation/master_data_page.dart` [lines 98–100](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/master_data_page.dart#L98-L100) and 410–412; `contextual_pages.dart` 306–307; `statement_capture_page.dart` 1008–1009 and 1975–1976; `transactions_page.dart` 240–241, 1056–1057, 1589–1591, 1766–1809, and 2307–2357; `payment_sources_page.dart` 180–182 and 752–753; `review_page.dart` 285–386; and `features/financial_profile/presentation/financial_profile_page.dart` 153–218 and 1197–1198.
+- **Current behavior:** these call `ScaffoldMessenger.showSnackBar` directly, bypassing the shared duration, semantic color, replacement/ownership, close, and details behavior implemented by [`ButlerlyToast`](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/design_system/components/butlerly_toast.dart#L30-L168).
+- **Applicable rule:** DESIGN.md sections 5.4 and 8 require `ButlerlyToast` for brief semantic completion feedback and persistent contextual recovery for consequential failure.
+- **Proposed correction:** in a focused code PR, classify each call as transient completion, persistent recovery/error, or route-lifetime feedback. Migrate only equivalent transient cases; preserve route-owned/persistent behavior and error details.
+- **Verification:** widget-test message, action, duration/ownership, route pop, screen-reader announcement, and no duplicate queue; render Light/Navy/Dark, large text, and narrow layouts. Financial/persistence behavior must remain unchanged.
+
+#### DS-02 — Numeric and currency fields (P2 confirmed architectural gap)
+
+- **Affected paths and representative locations:** transaction amount/currency fields in [`transactions_page.dart` 1186–1228](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/transactions_page.dart#L1186-L1228); receipt amount/currency/editor fields in [`receipt_capture_page.dart` 1526–1557](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/receipt_capture_page.dart#L1526-L1557); statement missing-context and correction fields in [`statement_capture_page.dart` 793–810](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/statement_capture_page.dart#L793-L810) and 1841–1862; budget currency/amount fields in [`budgets_page.dart` 250–293](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/budgets/presentation/budgets_page.dart#L250-L293); settlement amount/currency/balance fields in [`payment_settlements_page.dart` 1997–2085](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/tools/presentation/payment_settlements_page.dart#L1997-L2085). Payment-source editors also own local balance/currency fields.
+- **Current behavior:** fields share `AppTheme.inputDecorationTheme`, but each feature owns controllers, decimal keyboard choice, validation, parsing, normalization, and layout. The audited `design_system/components` and `tokens` directories contain no specialized numeric/currency field abstraction.
+- **Applicable rule:** DESIGN.md sections 3.2 and 5.2 require semantic field geometry and localized financial meaning while treating the missing abstraction as a gap.
+- **Proposed correction:** first specify a narrow shared presentation contract; only then evaluate extraction. Do not centralize or alter parsing, rounding, currency-code validation, sign, persistence, or financial calculations under a visual refactor.
+- **Verification:** existing production-path validators plus EN/ZH/ES decimal/currency input, paste, invalid/empty/negative values, IME/keyboard, focus traversal, screen-reader label/error, large text, Compact/Wide form spacing, save/reload, and unchanged stored values.
+
+#### DS-03 — Feature-owned status/presentation colors (P2 confirmed classification task)
+
+- **Affected paths and locations:** two duplicate-warning icons use `Colors.amber.shade800` in [`review_page.dart` 1331–1345](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/review_page.dart#L1331-L1345) and [1608–1620](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/review_page.dart#L1608-L1620). Desktop Home action tints are selected by icon at [`desktop_home_page.dart` 1720–1735](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/desktop/presentation/desktop_home_page.dart#L1720-L1735), and insight-group tints are literal values at [2158–2168](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/desktop/presentation/desktop_home_page.dart#L2158-L2168).
+- **Current behavior:** Review warning meaning bypasses `ButlerlySemanticColors.warning`; desktop Home literals may represent presentation-group identity rather than reusable status. Source alone cannot decide whether every desktop tint is a defect.
+- **Applicable rule:** DESIGN.md sections 2.4, 5.3.1, and 7 separate status, category/series identity, accent, and presentation grouping, and prohibit color-only meaning.
+- **Proposed correction:** migrate the confirmed reusable warning meaning to the semantic role. For desktop action/insight tints, obtain owner classification as stable presentation identity, chart/category identity, or semantic status before centralizing; document an approved exception if it is intentionally feature-owned.
+- **Verification:** palette/token tests; rendered nine appearance/accent combinations where relevant; text/icon non-color cue; contrast and screen-reader state; no change to insight grouping or action behavior.
+
+#### DS-04 — Native macOS VoiceOver names (P2 confirmed external/native limitation)
+
+- **Affected source:** Add/Edit fields expose localized Flutter `InputDecoration.labelText`, including amount/currency in [`transactions_page.dart` 1186–1221](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/transactions_page.dart#L1186-L1221), while [issue #439](https://github.com/Jack84283/Butlerly/issues/439) records that the underlying macOS `AXTextField` may omit `AXTitle`, `AXDescription`, and `AXPlaceholderValue` because of Flutter engine issue #197101.
+- **Current behavior:** Flutter widget semantics and localized labels exist; actual native macOS VoiceOver naming remains unverified/unresolved. This is not evidence that labels are absent on iOS/Android, and adding more Dart `Semantics` wrappers without native evidence is not an accepted fix.
+- **Applicable rule:** DESIGN.md section 9 prohibits native accessibility claims without device/Accessibility Inspector evidence.
+- **Proposed correction:** follow issue #439: establish a real macOS baseline, test an official fixed Flutter version when available, or evaluate a minimal native workaround only if required and maintainable.
+- **Verification:** real macOS VoiceOver plus Accessibility Inspector/native AX attributes for EN/ZH/ES, empty/populated fields, keyboard editing/focus, and regression tests on other platforms. This documentation PR performed no native verification.
+
+#### DS-05 — Rendered evidence coverage (P2 confirmed process gap, not a visual defect)
+
+- **Affected evidence paths:** [`docs/ui/evidence/README.md`](https://github.com/Jack84283/Butlerly/blob/ff7326b3/docs/ui/evidence/README.md#L1-L12) identifies only `apps/butlerly/test/app/goldens/home_dark_390x844.png` and `apps/butlerly/test/features/analysis/goldens/analysis_empty_390x844.png`; [`receipt_capture_page_test.dart` 1388](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/test/features/foundation/receipt_capture_page_test.dart#L1388) consumes the Analysis PNG as image input, not a golden assertion.
+- **Current behavior:** a repository search for `matchesGoldenFile` at `ff7326b3` returns no call sites. The two PNGs are narrow historical anchors, not a current appearance/form-factor approval matrix. No rendered defect is asserted.
+- **Applicable rule:** UI_GUIDELINES.md and DESIGN.md section 10 require fresh affected-state evidence and prohibit treating source/widget tests as rendered or native verification.
+- **Proposed correction:** Phase 1 of the roadmap below creates deterministic seeded capture fixtures and a bounded evidence matrix before visual corrections.
+- **Verification:** capture only affected representative states on actual Flutter targets, recording platform/device, head SHA, appearance/accent, viewport, locale, text scale, focus, and data seed. Never use personal financial data.
+
+#### DS-06 — Legacy Wide shell (P3 confirmed cleanup candidate)
+
+- **Affected paths:** active routing imports `DesktopPrimaryShell` in [`adaptive_shell.dart` 1–5](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/app/shell/adaptive_shell.dart#L1-L5) and mounts it at [lines 134–158](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/app/shell/adaptive_shell.dart#L134-L158); the active shell is [`features/desktop/presentation/desktop_primary_shell.dart`](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/desktop/presentation/desktop_primary_shell.dart#L9-L86). The separate [`app/shell/wide/wide_primary_shell.dart`](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/app/shell/wide/wide_primary_shell.dart#L1-L29) still defines `WidePrimaryShell`.
+- **Current behavior:** repository search at `ff7326b3` finds `WidePrimaryShell` only in its defining file and the explanatory comment in `DesktopPrimaryShell`; no production/test caller was found. It is a source-confirmed unused candidate, not a rendered defect.
+- **Applicable rule:** DESIGN.md sections 4 and 5.4 define `DesktopPrimaryShell` as the active Wide contract and prohibit competing shells.
+- **Proposed correction:** after a fresh caller/search/build check in a separate code PR, remove the unused implementation and adjust any stale tests/docs; do not change active shell behavior.
+- **Verification:** analyzer/build, route search, responsive shell tests, Compact/Medium/Wide plus promoted tablet-landscape navigation smoke, rail expand/collapse, localization, keyboard/focus.
+
+#### DS-07 — Chart palette length discrepancy (P3 confirmed contract ambiguity)
+
+- **Affected source:** [`ButlerlyChartColors` declares a stable length of 32 at line 86 while listing 48 colors at lines 88–137](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/design_system/tokens/butlerly_tokens.dart#L84-L137). Stable category hashing/collision resolution uses the first 32, while `distinctSeriesColors` iterates the full literal palette at [lines 143–166](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/design_system/tokens/butlerly_tokens.dart#L143-L166).
+- **Current behavior:** stable category identity and free-series fallback have different effective palette lengths, but their intended public contract is undocumented. No palette value or rendered defect is asserted.
+- **Applicable rule:** DESIGN.md sections 2.4 and 7 require stable category/series identity, textual alternatives, and owner approval for palette/meaning changes.
+- **Proposed correction:** document and test whether 32 is intentionally the stable hashing set while all 48 are available to free series. Change neither values nor algorithm without owner approval and compatibility review.
+- **Verification:** token tests for deterministic IDs/order, collision behavior through and beyond 32 categories, distinct requested/fallback series through 48+, legends/text alternatives, appearance contrast.
+
+#### DS-08 — Pagination availability (P3 confirmed abstraction gap)
+
+- **Affected paths/representative consumers:** Transactions filters the full loaded collection and passes it to `TransactionRecordList` in [`transactions_page.dart` 447–451 and 538–574](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/transactions_page.dart#L447-L574). Payment Settlements uses a custom indexed virtualized sliver in [`payment_settlements_page.dart` 1345–1418](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/tools/presentation/payment_settlements_page.dart#L1345-L1418). `butlerly_desktop_transaction_table.dart` renders table rows but no range/page controller.
+- **Current behavior:** repository search across `lib/design_system/components` and production features found no `PaginatedDataTable`, paginator, page-size/range control, or shared previous/next component. Virtualization and full-collection scrolling solve different problems and are not pagination defects by themselves.
+- **Applicable rule:** DESIGN.md section 5.3 records pagination as a gap; it does not approve a new component.
+- **Proposed correction:** collect real bounded/paged data requirements first. Approve a shared contract only if multiple consumers need page/range navigation; otherwise preserve virtualization or continuous scrolling.
+- **Verification:** first/last/empty/loading/error boundaries, repeat retry, focus/keyboard, screen-reader page/range announcements, EN/ZH/ES labels, narrow split-pane behavior, and unchanged query/persistence semantics.
+
 ## Page-by-page verification backlog
 
 Each row covers a requested surface. “No source defect” means the code audit did not establish a violation; it does not replace rendered inspection.
 
 | Priority | Page | Applicable rule | Implementation evidence | Proposed correction | Verification requirements |
 | --- | --- | --- | --- | --- | --- |
-| P2 | Home | Financial dashboard; fixed financial roles; unavailable ≠ zero | **Rendered inspection required.** Device and desktop compositions use centralized tokens; separate production layouts remain | Compare hierarchy, month context, amount formatting, zero/unavailable and metric parity; correct only confirmed divergence | Compact/Medium/Wide; three appearances and accents where relevant; EN/ZH/ES; large text; empty/loading/error/unavailable |
+| P2 | Home | Financial dashboard; exact Compact summary geometry; fixed financial roles; unavailable ≠ zero | **Source-confirmed contract mismatch plus rendered inspection required:** `home_page.dart` uses 12px compact tile bottom padding, 8px tile gaps, and one-line fitted comparison while the retained approved contract specifies 4px bottom, 4px gaps, and natural wrap. Separate device/desktop compositions otherwise use centralized tokens | In a focused owner-approved code PR, reconcile only the confirmed Compact geometry/type behavior; use rendering to determine no additional defect. Preserve financial data/formatting | Compact 320/390 and Medium/Wide; Light/Navy/Dark; EN/ZH/ES; large text; long comparison; empty/loading/error/unavailable; focused widget regression |
 | P2 | Transactions | Transaction workspace; table/card equivalence; input/toast contracts | **Source-confirmed:** shared rows/tables/controls coexist with feature feedback/forms covered by DS-01/02 | Audit form and feedback adoption without changing transaction behavior | Populated/empty/filter/error; keyboard table path; field validation; localized amount/date and large text |
 | P2 | Add | Creation-task pattern; shared action cards/protection banner | **Rendered inspection required:** PRs #444/#445 consolidated source components | Confirm action priority, wrapping, target size, and parity rather than redesigning cards | Compact/Wide, EN/ZH/ES, large text, keyboard/focus, offline/local-only message |
 | P2 | Tools | Operational-task pattern; shared action cards and explicit status | **Rendered inspection required:** shared desktop action card is present | Verify grouping, destination descriptions, icons, status and Add/Tools parity | Compact/Wide, localization, large text, keyboard/focus, unavailable tools |
@@ -82,6 +150,45 @@ The following old findings must not be reopened without new evidence:
 - Add/Tools desktop action-card duplication was consolidated by PR #444.
 - Local-only protection banners were consolidated by PR #445.
 - Analysis category/subcategory/merchant breakdown duplication was consolidated by PR #446.
+
+## Prioritized migration and regression roadmap
+
+This roadmap replaces the removed `docs/ui/design-system-plan.md` without restoring its obsolete requirements. Every phase requires a separately approved issue and independently reviewable PR; no phase is authorized by this document alone.
+
+### Recommended first implementation PR
+
+After owner approval of V2 (Phase 0), the first code PR should be **Compact Home summary contract alignment**. It is the narrowest source-confirmed implementation/spec mismatch: one production composition plus focused Home widget tests, with no financial, persistence, navigation, or dependency change. Acceptance: exact approved padding/gaps/wrapping at Compact widths; Medium/Wide unchanged; long EN/ZH/ES comparison text remains readable; valid-zero/unavailable meaning unchanged; focused widget tests and fresh Compact captures pass.
+
+### Phases and independently reviewable boundaries
+
+| Phase | Focus and separate PR boundaries | Dependencies | Expected outcome / acceptance |
+| --- | --- | --- | --- |
+| 0 — Design specification approval | Approve DESIGN.md V2, component inventory, evidence backlog, and sidecar; no runtime change | None | Owner and independent review accept current authority, retained requirements, gaps, and evidence limits |
+| 1 — Baseline visual verification | PR/issue A: deterministic synthetic data and capture checklist; B only if approved: internal debug-only component/screen preview route using existing dependencies | Phase 0 | Reproducible current-head captures for representative shared components and Home/Transactions/Analysis/Review across affected modes/states; no claim of defect without evidence |
+| 2 — High-reuse component consistency | Separate PRs: Compact Home alignment; transient feedback classification/adoption; semantic Review warning; numeric/currency field contract before any extraction; selector/status/button gaps only when evidence supports them | Phase 1 evidence for visual changes; field extraction depends on an approved contract | High-reuse inconsistencies are corrected without behavior drift; every PR has focused widget/semantic/rendered evidence and remains reversible |
+| 3 — Financial and operational workspaces | Separate feature PRs for Transactions/table, Statement Review, Payment Settlements, Analysis/Insights, chart-palette contract, and pagination need assessment | Relevant Phase 2 primitives; financial changes require product/domain evidence first | Workspace parity improves without changing canonical selection, calculations, duplicate/reconciliation behavior, evidence, or persistence |
+| 4 — Secondary screens and cleanup | Independently scoped PRs for Add/Tools/More, Receipt Capture, Master Data/Rules/Budget/Calendar, Backup/Restore/Help/Legal, then legacy Wide shell removal if still caller-free | Phase 2 shared primitives; Phase 1 evidence | Confirmed inconsistencies resolved; unused implementation removed only with search/build proof; render-only tasks remain verification until confirmed |
+| 5 — Regression prevention | PR A: stable shared-component golden harness; B: representative responsive/semantic widget matrix; C: CI policy after runtime/cost review | Stable Phase 2–4 components and deterministic fonts/data/platform | Sustainable, reviewable coverage catches geometry, wrapping, semantics, and state regressions without making every page a brittle golden |
+
+### Risk controls and regression strategy
+
+- **Financial/persistence:** UI consolidation must not alter amount parsing, currency normalization, signs, canonical transaction selection, duplicate decisions, reconciliation, transaction/evidence preservation, SQLite, backup/restore, or Analysis/Insights invalidation. Reuse production-path tests for every affected workflow; add regression coverage before moving financial logic.
+- **Widget/interaction:** test variant/state contracts—default, selected, hover where supported, pressed, focus, disabled, loading, empty, error, unavailable, and destructive confirmation. Verify target sizes, focus return, keyboard activation, route/back behavior, retry, and duplicate-submission prevention.
+- **Responsive:** test the exact `<801`, `801–1023`, `>=1024` boundaries plus tablet-landscape promotion conditions; include short/narrow windows, independent list/detail scrolling, fixed panel actions, and text scale. Do not add breakpoints.
+- **Accessibility/localization:** run EN/ZH/ES with long labels, localized currency/date/number formats, keyboard traversal, semantics, non-color statuses, and reduced motion. Native VoiceOver claims require the device/AX process in #439.
+- **Rendered verification:** compare fresh affected-state captures in Light/Navy/Dark and applicable accents at representative Compact/Medium/Wide sizes. Record platform, head, seed, locale, scale, and state; do not retain personal data or call source inspection a render review.
+- **Goldens:** add goldens only for stable, high-reuse components and a small set of representative compositions. Keep semantic/interaction assertions beside pixels; mask or control dates, fonts, animations, and platform variance. Review intentional updates explicitly. Avoid broad full-page goldens whose churn obscures meaningful changes.
+
+### Component preview options
+
+| Approach | Advantages | Limitations / maintenance cost | Recommendation |
+| --- | --- | --- | --- |
+| Internal Flutter debug-only preview route | Uses real production widgets/theme/localizations and current dependencies; easy state/viewport matrix; can seed synthetic data | Must be excluded from release navigation, maintained with constructors, and tested so it cannot leak into production | **Preferred first evaluation** after Phase 0: a small, debug-only registry for stable shared primitives and representative states, approved in its own tooling/UI PR |
+| Widgetbook or equivalent dependency | Purpose-built catalog, knobs, device/theme scenarios, discoverability | New dependency/build surface, version maintenance, duplicate configuration, and potential divergence from production navigation/provider setup | Do not add now. Re-evaluate only if the internal route cannot support the required matrix and owner approves the dependency cost |
+| Existing widget-test fixtures | Already exercise real widgets, semantics, interactions, and exact geometry; low new infrastructure | Less browsable; setup can be verbose; does not itself provide human visual comparison | Continue as the primary behavioral/semantic regression layer and refactor reusable fixture builders where it reduces duplication |
+| Golden tests for stable components | Precise visual regression for tokens, wrapping, state, and responsive composition | Platform/font/rendering sensitivity, intentional-update review burden, storage and CI cost | Add selectively in Phase 5 after components stabilize; pair with semantics/widget assertions and avoid blanket page snapshots |
+
+The recommended stack is: production widget-test fixtures for behavior and semantics, a bounded internal debug preview for human inspection, fresh target screenshots for PR evidence, and selective goldens for stable high-reuse components. Widgetbook is not justified at the current scale without a later evidence-backed proposal.
 
 ## Follow-up issue template
 
