@@ -16,7 +16,7 @@ cat >"$fake_bin/flutter" <<'EOF'
 set -euo pipefail
 
 if [[ "${1:-}" == --version && "${2:-}" == --machine ]]; then
-  printf '{"frameworkVersion":"3.47.1"}\n'
+  printf '{"frameworkVersion":"9.9.9"}\n'
   exit 0
 fi
 
@@ -33,7 +33,7 @@ chmod +x "$fake_bin/flutter"
 
 cat >"$fake_bin/dart" <<'EOF'
 #!/usr/bin/env bash
-printf 'Dart SDK version: 3.13.1 (stable)\n' >&2
+printf 'Dart SDK version: 8.8.8 (stable)\n' >&2
 EOF
 chmod +x "$fake_bin/dart"
 
@@ -128,9 +128,9 @@ run_capture \
 grep -Fqx -- '--dart-define' "$log_root/arguments.txt"
 grep -Fqx -- 'BUTLERLY_VISUAL_SCENARIOS=compact-320-light-red-home-en' \
   "$log_root/arguments.txt"
-grep -Fqx -- 'BUTLERLY_FLUTTER_VERSION=3.47.1' \
+grep -Fqx -- 'BUTLERLY_FLUTTER_VERSION=9.9.9' \
   "$log_root/arguments.txt"
-grep -Fqx -- 'BUTLERLY_DART_VERSION=3.13.1' "$log_root/arguments.txt"
+grep -Fqx -- 'BUTLERLY_DART_VERSION=8.8.8' "$log_root/arguments.txt"
 grep -Fqx -- 'BUTLERLY_SOURCE_STATUS=dirty-development' \
   "$log_root/arguments.txt"
 

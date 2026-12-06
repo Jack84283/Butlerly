@@ -199,8 +199,8 @@ Map<String, Object?> _metadata() => <String, Object?>{
   'capturePlatform': 'macos',
   'targetPlatform': 'macOS',
   'captureTarget': 'macos',
-  'flutterVersion': '3.47.1',
-  'dartVersion': '3.13.1',
+  'flutterVersion': '9.9.9',
+  'dartVersion': '8.8.8',
   'sourceStatus': 'clean-authoritative',
   'requestedConfiguration': <String, Object?>{
     'viewportWidth': 320,
