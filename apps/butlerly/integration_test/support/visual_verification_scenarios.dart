@@ -144,6 +144,18 @@ const visualVerificationScenarios = <VisualVerificationScenario>[
     applicationState: 'home-populated-january-2026',
   ),
   VisualVerificationScenario(
+    id: 'compact-390-navy-green-home-es',
+    viewport: Size(390, 844),
+    layout: 'compact',
+    appearance: 'navy',
+    accent: 'green',
+    locale: 'es',
+    formattingLocale: 'es-ES',
+    textScale: 1,
+    route: '/',
+    applicationState: 'home-populated-january-2026',
+  ),
+  VisualVerificationScenario(
     id: 'wide-1024-dark-green-transactions-es',
     viewport: Size(1024, 768),
     layout: 'wide',

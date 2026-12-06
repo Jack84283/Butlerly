@@ -72,6 +72,33 @@ void main() {
     });
   });
 
+  test('focused Compact Home scenarios cover the Task 2 review matrix', () {
+    final homeScenarios = visualVerificationScenarios
+        .where((scenario) => scenario.applicationState.startsWith('home-'))
+        .toList(growable: false);
+
+    expect(homeScenarios.map((scenario) => scenario.viewport.width).toSet(), {
+      320,
+      390,
+    });
+    expect(homeScenarios.map((scenario) => scenario.appearance).toSet(), {
+      'light',
+      'navy',
+      'dark',
+    });
+    expect(homeScenarios.map((scenario) => scenario.accent).toSet(), {
+      'butlerRed',
+      'skyBlue',
+      'green',
+    });
+    expect(homeScenarios.map((scenario) => scenario.locale).toSet(), {
+      'en',
+      'es',
+      'zh',
+    });
+    expect(homeScenarios.any((scenario) => scenario.textScale == 1.3), isTrue);
+  });
+
   test('default and all selections return the complete registry', () {
     expect(
       selectVisualVerificationScenarios(''),

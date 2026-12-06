@@ -51,7 +51,9 @@ separate metadata objects.
 
 The bounded matrix covers all nine independent appearance/accent resolutions,
 all supported locales, large text, the requested widths, and the approved
-tablet-landscape promotion. It is defined in
+tablet-landscape promotion. A focused Compact Home scenario supplements the
+core matrix for Design V2 Task 2 without introducing another appearance/accent
+resolution. It is defined in
 `apps/butlerly/integration_test/support/visual_verification_scenarios.dart`.
 
 | Scenario | Logical viewport | Layout | Appearance / accent | Locale | Text scale | State |
@@ -64,6 +66,7 @@ tablet-landscape promotion. It is defined in
 | Wide Transactions | 1280×800 | Wide | Navy / Green | Spanish | 1.3 | Populated list |
 | Wide Review | 1440×900 | Wide | Dark / Butler Red | English | 1.0 | Uncategorized review |
 | Compact Home | 390×844 | Compact | Dark / Sky Blue | Simplified Chinese | 1.3 | Populated Home |
+| Compact Home (Task 2) | 390×844 | Compact | Navy / Green | Spanish | 1.0 | Populated Home |
 | Wide Transactions | 1024×768 | Wide | Dark / Green | Spanish | 1.0 | Populated list |
 
 `System` is not a tenth resolved palette: it follows native Light or Dark and

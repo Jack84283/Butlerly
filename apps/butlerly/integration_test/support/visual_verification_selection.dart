@@ -7,6 +7,7 @@ const visualVerificationScenarioIds = <String>[
   'wide-1280-navy-green-transactions-es-large',
   'wide-1440-dark-red-review-en',
   'compact-390-dark-blue-home-zh-large',
+  'compact-390-navy-green-home-es',
   'wide-1024-dark-green-transactions-es',
 ];
 
