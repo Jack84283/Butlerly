@@ -8,6 +8,7 @@ import 'package:butlerly/features/foundation/presentation/home_page.dart';
 import 'package:butlerly/features/foundation/presentation/review_page.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_record_list.dart';
 import 'package:butlerly/features/foundation/presentation/transactions_page.dart';
+import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:butlerly/l10n/finance_formatters.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
@@ -268,15 +269,34 @@ void _observeAnalysisFinancialState(
     return;
   }
   final currency = _serviceString(serviceState, 'currency');
-  for (final (field, key) in const [
-    ('spending', 'spending'),
-    ('income', 'income'),
-    ('net cash flow', 'netCashFlow'),
-  ]) {
-    final expected =
-        '${localizedDecimal(context, _serviceString(serviceState, key))} $currency';
-    verifier.exactText(field, expected, _renderedText(tester, summary));
-  }
+  String expectedAmount(String key) =>
+      '${localizedDecimal(context, _serviceString(serviceState, key))} '
+      '$currency';
+  final summaryTexts = _renderedText(tester, summary);
+  _verifyAdjacentMetric(
+    verifier: verifier,
+    field: 'spending',
+    label: context.l10n.text('totalSpending'),
+    expected: expectedAmount('spending'),
+    values: summaryTexts,
+    valueBeforeLabel: true,
+  );
+  _verifySemanticMetric(
+    tester: tester,
+    summary: summary,
+    verifier: verifier,
+    field: 'income',
+    label: context.l10n.text('income'),
+    expected: expectedAmount('income'),
+  );
+  _verifySemanticMetric(
+    tester: tester,
+    summary: summary,
+    verifier: verifier,
+    field: 'net cash flow',
+    label: context.l10n.text('netCashFlow'),
+    expected: expectedAmount('netCashFlow'),
+  );
 
   final periodHeader = find.byKey(
     const ValueKey('analysis-period-pinned-header'),
@@ -297,13 +317,12 @@ void _observeAnalysisFinancialState(
   );
   final activitySummary = find.byType(AnalysisActivitySummary);
   if (activitySummary.evaluate().isNotEmpty) {
-    verifier.containingText(
-      'transaction count',
-      localizedCount(context, expectedCount.toString()),
+    final observedCount = _localizedMetricCount(
+      context,
       _renderedText(tester, activitySummary),
-      canonicalObserved: (values) => _firstInteger(values)?.toString(),
-      canonicalExpected: expectedCount.toString(),
+      context.l10n.text('transactions'),
     );
+    verifier.same('transaction count', expectedCount, observedCount);
   } else {
     final labels = _semanticLabels(
       tester,
@@ -319,8 +338,8 @@ void _observeAnalysisFinancialState(
         .fold<int>(0, (total, value) => total + value);
     verifier.same(
       'transaction count',
-      expectedCount.toString(),
-      observedCount.toString(),
+      expectedCount,
+      observedCount,
     );
   }
   verifier.record('availability', 'available');
@@ -350,23 +369,40 @@ void _observeTransactionsFinancialState(
     'representativeTransactions',
   );
   final january = find.byKey(const ValueKey('transaction-month-2026-01'));
-  final januaryTexts = _renderedText(tester, january);
   for (final transaction in representatives) {
     final id = _serviceString(transaction, 'id');
     final row = find.byKey(ValueKey('desktop-transaction-row-$id'));
-    final scopeTexts = row.evaluate().isEmpty
-        ? januaryTexts
-        : _renderedText(tester, row);
-    verifier.exactText(
-      'transaction $id identity',
-      _serviceString(transaction, 'renderedIdentity'),
-      scopeTexts,
-    );
-    verifier.oneOfExactText(
+    final identity = _serviceString(transaction, 'renderedIdentity');
+    final compactRow = _compactTransactionScope(january, identity);
+    final scope = row.evaluate().isNotEmpty ? row : compactRow;
+    final scopeCount = scope.evaluate().length;
+    if (scopeCount != 1) {
+      verifier.mismatch(
+        'transaction $id identity',
+        identity,
+        scopeCount == 0
+            ? 'missing transaction row'
+            : 'ambiguous transaction rows ($scopeCount)',
+      );
+      continue;
+    }
+    final scopeTexts = _renderedText(tester, scope);
+    verifier.exactText('transaction $id identity', identity, scopeTexts);
+    final matchedAmount = verifier.oneOfExactText(
       'transaction $id amount',
       _transactionAmountCandidates(context, transaction),
       scopeTexts,
     );
+    if (matchedAmount != null) {
+      verifier.record(
+        'transaction $id currency',
+        _serviceString(transaction, 'currency'),
+      );
+      verifier.record(
+        'transaction $id direction',
+        _serviceString(transaction, 'direction'),
+      );
+    }
   }
   verifier.record('requestedPeriod', '$start – $end');
 }
@@ -442,6 +478,96 @@ List<String> _transactionAmountCandidates(
   ];
 }
 
+void _verifyAdjacentMetric({
+  required _RenderedFinancialVerifier verifier,
+  required String field,
+  required String label,
+  required String expected,
+  required List<String> values,
+  required bool valueBeforeLabel,
+}) {
+  final labelIndexes = <int>[
+    for (var index = 0; index < values.length; index++)
+      if (values[index] == label) index,
+  ];
+  if (labelIndexes.length != 1) {
+    verifier.mismatch(field, expected, values);
+    return;
+  }
+  final valueIndex = labelIndexes.single + (valueBeforeLabel ? -1 : 1);
+  final observed = valueIndex >= 0 && valueIndex < values.length
+      ? values[valueIndex]
+      : null;
+  verifier.same(field, expected, observed);
+}
+
+void _verifySemanticMetric({
+  required WidgetTester tester,
+  required Finder summary,
+  required _RenderedFinancialVerifier verifier,
+  required String field,
+  required String label,
+  required String expected,
+}) {
+  final scopes = find.descendant(
+    of: summary,
+    matching: find.byWidgetPredicate((widget) {
+      if (widget is! Semantics) return false;
+      final semanticsLabel = widget.properties.label;
+      return semanticsLabel != null && semanticsLabel.startsWith('$label, ');
+    }),
+  );
+  final count = scopes.evaluate().length;
+  if (count != 1) {
+    verifier.mismatch(
+      field,
+      expected,
+      count == 0
+          ? 'missing $label metric'
+          : 'ambiguous $label metrics ($count)',
+    );
+    return;
+  }
+  _verifyAdjacentMetric(
+    verifier: verifier,
+    field: field,
+    label: label,
+    expected: expected,
+    values: _renderedText(tester, scopes),
+    valueBeforeLabel: false,
+  );
+}
+
+Finder _compactTransactionScope(Finder month, String identity) =>
+    find.descendant(
+      of: month,
+      matching: find.byWidgetPredicate((widget) {
+        if (widget is! Semantics) return false;
+        final label = widget.properties.label;
+        return label != null &&
+            (label == identity || label.startsWith('$identity, '));
+      }, skipOffstage: false),
+      skipOffstage: false,
+    );
+
+int? _localizedMetricCount(
+  BuildContext context,
+  List<String> values,
+  String metricLabel,
+) {
+  final suffix = ' $metricLabel';
+  final candidates = values
+      .where((value) => value.endsWith(suffix))
+      .map((value) => value.substring(0, value.length - suffix.length).trim())
+      .toList(growable: false);
+  if (candidates.length != 1 || candidates.single.isEmpty) return null;
+  final canonical = parseLocalizedDecimal(
+    candidates.single,
+    locale: Localizations.localeOf(context).toLanguageTag(),
+  );
+  return canonical == null ? null : int.tryParse(canonical);
+}
+
 BuildContext? _contextFor(Finder finder) {
   final elements = finder.evaluate();
   return elements.isEmpty ? null : elements.first;
@@ -478,14 +604,6 @@ List<String> _semanticLabels(
 int? _calendarTransactionCount(String label) {
   final match = RegExp(r'^2026-01-\d{2}, (\d+) ').firstMatch(label);
   return match == null ? null : int.tryParse(match.group(1)!);
-}
-
-int? _firstInteger(List<String> values) {
-  for (final value in values) {
-    final match = RegExp(r'\d+').firstMatch(value);
-    if (match != null) return int.tryParse(match.group(0)!);
-  }
-  return null;
 }
 
 String _serviceString(Map<String, Object?> state, String field) {
@@ -538,7 +656,7 @@ final class _RenderedFinancialVerifier {
     }
   }
 
-  void oneOfExactText(
+  String? oneOfExactText(
     String field,
     List<String> expected,
     List<String> values,
@@ -549,24 +667,15 @@ final class _RenderedFinancialVerifier {
     } else {
       record(field, match);
     }
+    return match;
   }
 
-  void containingText(
-    String field,
-    String expected,
-    List<String> values, {
-    String? Function(List<String>)? canonicalObserved,
-    String? canonicalExpected,
-  }) {
+  void containingText(String field, String expected, List<String> values) {
     final match = values.where((value) => value.contains(expected)).firstOrNull;
     if (match == null) {
-      mismatch(
-        field,
-        canonicalExpected ?? expected,
-        canonicalObserved?.call(values) ?? values,
-      );
+      mismatch(field, expected, values);
     } else {
-      record(field, canonicalObserved?.call(<String>[match]) ?? match);
+      record(field, match);
     }
   }
 
