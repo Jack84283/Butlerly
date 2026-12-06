@@ -52,8 +52,8 @@ separate metadata objects.
 The bounded matrix covers all nine independent appearance/accent resolutions,
 all supported locales, large text, the requested widths, and the approved
 tablet-landscape promotion. A focused Compact Home scenario supplements the
-core matrix for Design V2 Task 2 without introducing another appearance/accent
-resolution. It is defined in
+core matrix for Design V2 Task 2 (PR #481) without introducing another
+appearance/accent resolution. It is defined in
 `apps/butlerly/integration_test/support/visual_verification_scenarios.dart`.
 
 | Scenario | Logical viewport | Layout | Appearance / accent | Locale | Text scale | State |
