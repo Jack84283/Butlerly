@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'visual_verification_selection.dart';
 
-const visualVerificationSeedVersion = 'quiet-ledger-v1';
+const visualVerificationSeedVersion = 'quiet-ledger-v2';
 
 @immutable
 final class VisualVerificationScenario {

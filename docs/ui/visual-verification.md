@@ -16,8 +16,8 @@ It changes only test-owned conditions:
 
 - a temporary database and evidence directory are created and deleted for the
   run;
-- the synthetic seed is versioned as `quiet-ledger-v1` and uses fixed January
-  2026 records with names beginning with `Synthetic`;
+- the synthetic seed is versioned as `quiet-ledger-v2` and uses fixed December
+  2025 and January 2026 records with names beginning with `Synthetic`;
 - Compact Home's existing test clock is fixed at 2026-01-15;
 - the logical viewport and text scale are set by the Flutter test binding;
 - system padding/insets are normalized to zero so the requested logical

@@ -5,7 +5,7 @@ import '../../integration_test/support/visual_verification_selection.dart';
 
 void main() {
   test('matrix covers approved appearances, accents, locales, and widths', () {
-    expect(visualVerificationSeedVersion, 'quiet-ledger-v1');
+    expect(visualVerificationSeedVersion, 'quiet-ledger-v2');
     expect(
       visualVerificationScenarios
           .map((scenario) => scenario.appearance)
