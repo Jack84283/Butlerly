@@ -353,6 +353,79 @@ void _validateRequiredMetadata(Map<String, Object?> metadata, String id) {
   if (applicationState['status'] != 'ready') {
     throw StateError('Capture $id does not contain ready application state.');
   }
+  final serviceState = _requiredMap(metadata, 'verifiedFinancialServiceState');
+  final requestedState = requested['applicationState'];
+  if (serviceState['state'] != requestedState) {
+    throw StateError(
+      'Capture $id financial service state does not match the request.',
+    );
+  }
+  if (applicationState['state'] != requestedState) {
+    throw StateError(
+      'Capture $id rendered application state does not match the request.',
+    );
+  }
+  final renderedFinancialState = _requiredMap(
+    applicationState,
+    'renderedFinancialState',
+  );
+  if (renderedFinancialState['status'] != 'ready' ||
+      renderedFinancialState['state'] != requestedState) {
+    throw StateError(
+      'Capture $id does not contain verified rendered financial state.',
+    );
+  }
+  final requiredRenderedFields = switch (requestedState) {
+    'home-populated-january-2026' => const [
+      'spending',
+      'income',
+      'net cash flow',
+      'transaction count',
+      'financial period',
+      'recent transaction identity',
+    ],
+    'analysis-populated-january-2026' => const [
+      'spending',
+      'income',
+      'net cash flow',
+      'transaction count',
+      'financial period',
+      'availability',
+    ],
+    'transactions-populated' => const [
+      'date range start',
+      'date range end',
+      'requestedPeriod',
+    ],
+    'review-uncategorized' => const [
+      'review transaction amount',
+      'review transaction identity',
+      'selected review scope',
+      'review action',
+    ],
+    _ => const <String>[],
+  };
+  for (final field in requiredRenderedFields) {
+    final value = renderedFinancialState[field];
+    if (value == null || value is String && value.isEmpty) {
+      throw StateError(
+        'Capture $id is missing rendered financial field $field.',
+      );
+    }
+  }
+  if (requestedState == 'transactions-populated' &&
+      (!renderedFinancialState.keys.any(
+            (field) =>
+                field.startsWith('transaction ') && field.endsWith(' identity'),
+          ) ||
+          !renderedFinancialState.keys.any(
+            (field) =>
+                field.startsWith('transaction ') && field.endsWith(' amount'),
+          ))) {
+    throw StateError(
+      'Capture $id is missing representative rendered transactions.',
+    );
+  }
 }
 
 Map<String, Object?> _requiredMap(Map<String, Object?> parent, String field) {

@@ -183,6 +183,47 @@ void main() {
       ),
     );
   });
+
+  test('missing independent financial service state is rejected', () {
+    final metadata = _metadata()..remove('verifiedFinancialServiceState');
+    expect(
+      () => validateVisualEvidence(
+        report: _report(captures: [metadata]),
+        screenshots: {_scenarioId: _png(320, 700)},
+        expectedScenarioIds: const [_scenarioId],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('verifiedFinancialServiceState'),
+        ),
+      ),
+    );
+  });
+
+  test('missing rendered financial value is rejected', () {
+    final metadata = _metadata();
+    final application =
+        metadata['verifiedApplicationState']! as Map<String, Object?>;
+    final rendered =
+        application['renderedFinancialState']! as Map<String, Object?>;
+    rendered.remove('spending');
+    expect(
+      () => validateVisualEvidence(
+        report: _report(captures: [metadata]),
+        screenshots: {_scenarioId: _png(320, 700)},
+        expectedScenarioIds: const [_scenarioId],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('rendered financial field spending'),
+        ),
+      ),
+    );
+  });
 }
 
 Map<Object?, Object?> _report({List<Object?>? captures}) => <Object?, Object?>{
@@ -235,9 +276,28 @@ Map<String, Object?> _metadata() => <String, Object?>{
     'systemInsetsNormalized': true,
     'route': '/',
   },
+  'verifiedFinancialServiceState': <String, Object?>{
+    'state': 'home-populated-january-2026',
+    'periodStart': '2026-01-01',
+    'periodEnd': '2026-01-15',
+    'spending': '1634.17',
+    'income': '4200',
+    'netCashFlow': '2565.83',
+    'eligibleTransactionCount': '5',
+  },
   'verifiedApplicationState': <String, Object?>{
     'status': 'ready',
     'state': 'home-populated-january-2026',
+    'renderedFinancialState': <String, Object?>{
+      'status': 'ready',
+      'state': 'home-populated-january-2026',
+      'spending': r'$1,634.17',
+      'income': r'$4,200.00',
+      'net cash flow': r'$2,565.83',
+      'transaction count': '5',
+      'financial period': 'Jan 1 – Jan 15, 2026',
+      'recent transaction identity': 'Synthetic review purchase',
+    },
   },
   'applicationCaptureStatus': 'verified',
 };

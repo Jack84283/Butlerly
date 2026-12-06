@@ -183,6 +183,7 @@ void main() {
         'sourceStatus': _sourceStatus,
         'requestedConfiguration': scenario.requestedConfiguration(),
         'verifiedRuntimeConfiguration': verifiedRuntime,
+        'verifiedFinancialServiceState': verifiedFinancialState,
         'verifiedApplicationState': verifiedApplicationState,
         'applicationCaptureStatus': 'verified',
       });

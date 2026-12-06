@@ -31,15 +31,21 @@ Platform rendering, Flutter engine changes, and platform fonts can legitimately
 change pixels. Compare captures made on the same platform and recorded
 toolchain before treating a difference as a product regression.
 
-The harness verifies readiness before every screenshot. It queries the
-production application services for the scenario-specific financial state,
-waits for the expected production page/widgets, and rejects loading, progress,
-and error surfaces. The wait is bounded by attempts and reports the scenario,
-expected state, and last observed state on failure. It then reads the effective
-viewport, responsive mode, promoted-tablet state, theme/appearance/accent,
-locale, formatting locale, text scale, accessibility-animation setting,
-normalized insets, and route from the mounted application. Requested values are
-recorded separately from this verified runtime state.
+The harness verifies readiness before every screenshot. It first queries the
+production application services for the scenario-specific financial state.
+Independently, it reads localized financial values, periods, representative
+transactions, review scope, and applicable accessibility semantics from the
+rendered production widgets. A present widget is not sufficient: stale, zero,
+unavailable, or incorrectly formatted output fails readiness when it disagrees
+with the verified synthetic service state. Loading, progress, and error
+surfaces are also rejected. The bounded wait reports the scenario, financial
+field, expected value, and observed output on failure. It then reads the
+effective viewport, responsive mode, promoted-tablet state,
+theme/appearance/accent, locale, formatting locale, text scale,
+accessibility-animation setting, normalized insets, and route from the mounted
+application. Requested configuration, verified runtime configuration,
+financial service state, and rendered application state are recorded as four
+separate metadata objects.
 
 ## Default matrix
 
@@ -124,6 +130,8 @@ It records, for each capture:
 - text scale and disabled-animation state;
 - normalized system-inset state;
 - application route/state and synthetic seed version;
+- independently verified financial service results and the localized financial
+  values and periods actually observed in production widgets;
 - full commit SHA, clean/development source status, Flutter and Dart versions,
   PNG filename, and completion status.
 
