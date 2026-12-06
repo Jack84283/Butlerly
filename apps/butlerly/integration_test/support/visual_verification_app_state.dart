@@ -336,11 +336,7 @@ void _observeAnalysisFinancialState(
         .map(_calendarTransactionCount)
         .whereType<int>()
         .fold<int>(0, (total, value) => total + value);
-    verifier.same(
-      'transaction count',
-      expectedCount,
-      observedCount,
-    );
+    verifier.same('transaction count', expectedCount, observedCount);
   }
   verifier.record('availability', 'available');
 }
