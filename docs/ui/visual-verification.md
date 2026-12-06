@@ -101,12 +101,13 @@ capture and records `sourceStatus: dirty-development`. Such output is useful for
 debugging but is not PR acceptance evidence. Do not use the override for the
 final capture.
 
-The command resolves the actual `flutter` and `dart` executables before launch,
-then runs `flutter drive` with the integration screenshot driver. It creates a
-`.capture-incomplete` marker first. Only after the host driver validates the
-entire run and publishes `manifest.json` does the command replace that marker
-with `.capture-complete`. A failed or interrupted run remains isolated and
-incomplete.
+The command queries the selected `flutter` executable before launch and records
+both its Flutter version and its bundled Dart SDK version from the same SDK
+metadata. It then runs `flutter drive` with the integration screenshot driver.
+It creates a `.capture-incomplete` marker first. Only after the host driver
+validates the entire run and publishes `manifest.json` does the command replace
+that marker with `.capture-complete`. A failed or interrupted run remains
+isolated and incomplete.
 
 The driver rejects an empty, malformed, duplicate, unknown, missing, or
 unexpected scenario selection. It also rejects duplicate capture identifiers,

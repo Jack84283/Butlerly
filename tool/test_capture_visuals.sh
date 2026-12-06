@@ -16,7 +16,7 @@ cat >"$fake_bin/flutter" <<'EOF'
 set -euo pipefail
 
 if [[ "${1:-}" == --version && "${2:-}" == --machine ]]; then
-  printf '{"frameworkVersion":"9.9.9"}\n'
+  printf '{"frameworkVersion":"9.9.9","dartSdkVersion":"8.8.8"}\n'
   exit 0
 fi
 
@@ -33,7 +33,7 @@ chmod +x "$fake_bin/flutter"
 
 cat >"$fake_bin/dart" <<'EOF'
 #!/usr/bin/env bash
-printf 'Dart SDK version: 8.8.8 (stable)\n' >&2
+printf 'Dart SDK version: 1.2.3 (standalone)\n' >&2
 EOF
 chmod +x "$fake_bin/dart"
 

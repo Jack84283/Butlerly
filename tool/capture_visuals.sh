@@ -22,8 +22,9 @@ if [[ -n "$dirty_status" ]]; then
   source_status="dirty-development"
 fi
 
-flutter_version="$(flutter --version --machine | sed -n 's/.*"frameworkVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
-dart_version="$(dart --version 2>&1 | sed -E 's/^Dart SDK version: ([^ ]+).*/\1/' | head -n 1)"
+flutter_metadata="$(flutter --version --machine)"
+flutter_version="$(printf '%s\n' "$flutter_metadata" | sed -n 's/.*"frameworkVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+dart_version="$(printf '%s\n' "$flutter_metadata" | sed -n 's/.*"dartSdkVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
 if [[ -z "$flutter_version" || -z "$dart_version" ]]; then
   printf 'error: unable to resolve Flutter and Dart toolchain versions.\n' >&2
   exit 4
