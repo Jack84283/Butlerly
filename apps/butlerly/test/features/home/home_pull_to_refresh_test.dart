@@ -54,8 +54,9 @@ ThemeData _summaryTestTheme() {
   );
 }
 
-Widget _summaryTestApp(Widget child) => MaterialApp(
+Widget _summaryTestApp(Widget child, {Locale? locale}) => MaterialApp(
   theme: _summaryTestTheme(),
+  locale: locale,
   localizationsDelegates: const [
     AppLocalizations.delegate,
     GlobalMaterialLocalizations.delegate,
@@ -897,7 +898,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Compact summary metrics show one-line comparison, tight gaps', (
+  testWidgets('Compact summary metrics use the approved V2 geometry', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -945,7 +946,7 @@ void main() {
       );
       expect(
         container.padding,
-        const EdgeInsets.fromLTRB(4, 8, 4, ButlerlySpacing.small),
+        const EdgeInsets.fromLTRB(4, 8, 4, ButlerlySpacing.micro),
       );
 
       final content = tester.widget<Column>(
@@ -959,14 +960,73 @@ void main() {
 
       final comparison = find.descendant(of: tile, matching: find.text('N/A'));
       final text = tester.widget<Text>(comparison);
-      expect(text.softWrap, isNot(true));
-      expect(text.maxLines, 1);
+      expect(text.softWrap, isTrue);
+      expect(text.maxLines, isNull);
       expect(text.textAlign, TextAlign.center);
       expect(text.style?.height, 1.1);
+      expect(
+        find.ancestor(of: comparison, matching: find.byType(FittedBox)),
+        findsNothing,
+      );
       expect(tester.getSize(comparison).height, greaterThan(10));
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Compact summary comparisons wrap naturally in every supported locale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.view.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final comparison = AnalysisComparison(
+        currentValue: DecimalValue.parse('1634.17'),
+        baselineValue: DecimalValue.parse('1530'),
+        absoluteChange: DecimalValue.parse('104.17'),
+        percentageChange: DecimalValue.parse('6.8'),
+        availability: AnalysisDataAvailability.sufficient,
+      );
+      final model = AnalysisOverview(
+        spending: _categoryMetric(value: '1634.17'),
+        spendingComparison: comparison,
+        insightUnavailable: false,
+        trend: const [],
+        categories: const [],
+        qualityCount: 0,
+        qualityEvaluated: true,
+        qualityLimited: false,
+      );
+
+      for (final locale in const [Locale('en'), Locale('zh'), Locale('es')]) {
+        await tester.pumpWidget(
+          _summaryTestApp(homeSummaryForTest(model), locale: locale),
+        );
+        await tester.pumpAndSettle();
+
+        final tile = find.byKey(const ValueKey('home-summary-inner-spending'));
+        final comparisonText = find
+            .descendant(of: tile, matching: find.byType(Text))
+            .evaluate()
+            .map((element) => element.widget)
+            .whereType<Text>()
+            .last;
+        final comparisonFinder = find.byWidget(comparisonText);
+        expect(comparisonText.softWrap, isTrue, reason: '$locale');
+        expect(comparisonText.maxLines, isNull, reason: '$locale');
+        expect(comparisonText.style?.height, 1.1, reason: '$locale');
+        expect(
+          tester.getSize(comparisonFinder).height,
+          greaterThan(20),
+          reason: '$locale comparison should occupy multiple readable lines',
+        );
+        expect(tester.takeException(), isNull, reason: '$locale');
+      }
+    },
+  );
 
   testWidgets('Medium summary metrics remain single-line', (tester) async {
     tester.view.physicalSize = const Size(900, 1000);

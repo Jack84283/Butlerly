@@ -12,6 +12,7 @@ class ButlerlyResponsiveDesignTokens {
     required this.mode,
     required this.colors,
     required this.homeTypography,
+    required this.homeSummaryGeometry,
     required this.homeColors,
     required this.transactionTypography,
     required this.transactionGeometry,
@@ -21,6 +22,7 @@ class ButlerlyResponsiveDesignTokens {
   final ButlerlyLayoutMode mode;
   final ButlerlySemanticColors colors;
   final ButlerlyHomeTypographyTokens homeTypography;
+  final ButlerlyHomeSummaryGeometryTokens homeSummaryGeometry;
   final ButlerlyHomeColorTokens homeColors;
   final ButlerlyTransactionTypographyTokens transactionTypography;
   final ButlerlyTransactionGeometryTokens transactionGeometry;
@@ -48,6 +50,7 @@ class ButlerlyResponsiveDesignTokens {
     mode: mode,
     colors: colors,
     homeTypography: ButlerlyHomeTypographyTokens.forMode(mode),
+    homeSummaryGeometry: ButlerlyHomeSummaryGeometryTokens.forMode(mode),
     homeColors: ButlerlyHomeColorTokens.forMode(mode),
     transactionTypography: ButlerlyTransactionTypographyTokens.forMode(mode),
     transactionGeometry: ButlerlyTransactionGeometryTokens.forMode(mode),
@@ -58,6 +61,74 @@ class ButlerlyResponsiveDesignTokens {
 extension ButlerlyResponsiveDesignContext on BuildContext {
   ButlerlyResponsiveDesignTokens get designTokens =>
       ButlerlyResponsiveDesignTokens.of(this);
+}
+
+/// Exact geometry for the Home monthly-summary metrics.
+///
+/// Compact follows the Design V2 two-by-two contract. Medium and Wide retain
+/// the established single-row presentation.
+@immutable
+class ButlerlyHomeSummaryGeometryTokens {
+  const ButlerlyHomeSummaryGeometryTokens({
+    required this.tilePadding,
+    required this.interTileGap,
+    required this.iconLabelGap,
+    required this.labelValueGap,
+    required this.valueComparisonGap,
+    required this.labelHeight,
+    required this.valueHeight,
+    required this.comparisonLineHeight,
+    this.comparisonHeight,
+  });
+
+  final EdgeInsets tilePadding;
+  final double interTileGap;
+  final double iconLabelGap;
+  final double labelValueGap;
+  final double valueComparisonGap;
+  final double labelHeight;
+  final double valueHeight;
+  final double comparisonLineHeight;
+  final double? comparisonHeight;
+
+  static const compact = ButlerlyHomeSummaryGeometryTokens(
+    tilePadding: EdgeInsets.fromLTRB(
+      ButlerlySpacing.micro,
+      ButlerlySpacing.compact,
+      ButlerlySpacing.micro,
+      ButlerlySpacing.micro,
+    ),
+    interTileGap: ButlerlySpacing.micro,
+    iconLabelGap: ButlerlySpacing.micro,
+    labelValueGap: ButlerlySpacing.none,
+    valueComparisonGap: ButlerlySpacing.none,
+    labelHeight: 18,
+    valueHeight: 24,
+    comparisonLineHeight: 1.1,
+  );
+
+  static const standard = ButlerlyHomeSummaryGeometryTokens(
+    tilePadding: EdgeInsets.fromLTRB(
+      ButlerlySpacing.micro,
+      10,
+      ButlerlySpacing.micro,
+      ButlerlySpacing.small,
+    ),
+    interTileGap: ButlerlySpacing.compact,
+    iconLabelGap: ButlerlySpacing.microSmall,
+    labelValueGap: ButlerlySpacing.micro,
+    valueComparisonGap: ButlerlySpacing.micro,
+    labelHeight: 20,
+    valueHeight: 28,
+    comparisonLineHeight: 1,
+    comparisonHeight: 16,
+  );
+
+  static ButlerlyHomeSummaryGeometryTokens forMode(ButlerlyLayoutMode mode) =>
+      switch (mode) {
+        ButlerlyLayoutMode.compact => compact,
+        ButlerlyLayoutMode.medium || ButlerlyLayoutMode.wide => standard,
+      };
 }
 
 /// Semantic Home typography. Compact is one step smaller; Medium retains its
