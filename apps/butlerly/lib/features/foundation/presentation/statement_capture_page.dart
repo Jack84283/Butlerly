@@ -74,51 +74,40 @@ String statementImportReviewRoute(StatementImportSummary summary) {
   return '/review?view=needsReview';
 }
 
-void _showTransientStatementMessage(
+ButlerlyToastHandle? _showTransientStatementMessage(
   BuildContext context,
   String message, {
   required ButlerlyToastStatus status,
   Future<void> Function()? retryAction,
 }) {
   final actionLabel = retryAction == null ? null : context.l10n.text('retry');
-  final onAction = retryAction == null ? null : () => unawaited(retryAction());
   final duration = retryAction == null
       ? ButlerlyToast.transientDuration
       : const Duration(seconds: 4);
+  if (retryAction != null) {
+    return ButlerlyToast.ownedTransient(
+      context,
+      message,
+      status: status,
+      duration: duration,
+      actionLabel: actionLabel,
+      onAction: () {
+        if (!context.mounted) return;
+        unawaited(retryAction());
+      },
+    );
+  }
   switch (status) {
     case ButlerlyToastStatus.success:
-      ButlerlyToast.success(
-        context,
-        message,
-        duration: duration,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
+      ButlerlyToast.success(context, message, duration: duration);
     case ButlerlyToastStatus.information:
-      ButlerlyToast.info(
-        context,
-        message,
-        duration: duration,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
+      ButlerlyToast.info(context, message, duration: duration);
     case ButlerlyToastStatus.warning:
-      ButlerlyToast.warning(
-        context,
-        message,
-        duration: duration,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
+      ButlerlyToast.warning(context, message, duration: duration);
     case ButlerlyToastStatus.error:
-      ButlerlyToast.transientError(
-        context,
-        message,
-        duration: duration,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
+      ButlerlyToast.transientError(context, message, duration: duration);
   }
+  return null;
 }
 
 class CaptureRecoveryActions extends StatelessWidget {
@@ -259,6 +248,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
   PreservedEvidenceSource? _retrySourceOverride;
   List<PendingGenericCapture> _pendingGenericRecoveries = const [];
   List<PendingCaptureJournalIssue> _pendingRecoveryIssues = const [];
+  ButlerlyToastHandle? _ownedActionToast;
   StatementServices get statement =>
       services<FinanceServices>().statementServices!;
 
@@ -278,6 +268,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
 
   @override
   void dispose() {
+    _ownedActionToast?.dismissAfterFrame();
     // A failed capture remains owned by the pending journal after the page is
     // no longer busy. Navigation or process termination must not turn a
     // recoverable source into an unclaimed orphan; successful completion or
@@ -1075,7 +1066,7 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
       final retry =
           retryAction ??
           (retrySource == null ? null : () => _retryPreserved(retrySource));
-      _showTransientStatementMessage(
+      _ownedActionToast = _showTransientStatementMessage(
         context,
         value,
         status: status,
@@ -1713,6 +1704,13 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   var _matchRequest = 0;
   var _matching = false;
   var _matchFailed = false;
+  ButlerlyToastHandle? _ownedActionToast;
+
+  @override
+  void dispose() {
+    _ownedActionToast?.dismissAfterFrame();
+    super.dispose();
+  }
 
   String _matchLabel(BuildContext context, StatementMatchStatus status) =>
       context.l10n.text(switch (status) {
@@ -2044,7 +2042,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     ButlerlyToastStatus status = ButlerlyToastStatus.error,
   }) {
     if (mounted) {
-      _showTransientStatementMessage(
+      _ownedActionToast = _showTransientStatementMessage(
         context,
         text,
         status: status,

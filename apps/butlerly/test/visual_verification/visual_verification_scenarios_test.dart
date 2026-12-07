@@ -112,6 +112,7 @@ void main() {
       'feedback-action',
       'feedback-multiline',
       'feedback-persistent-error',
+      'feedback-persistent-toast-protected',
     });
     expect(
       feedbackScenarios.map((scenario) => scenario.viewport.width).toSet(),

@@ -16,6 +16,7 @@ const visualVerificationScenarioIds = <String>[
   'feedback-wide-1280-dark-green-action-es',
   'feedback-compact-390-dark-blue-multiline-zh-large',
   'feedback-wide-1440-light-red-persistent-en',
+  'feedback-wide-1024-dark-red-persistent-toast-protected-en',
 ];
 
 List<String> selectVisualVerificationScenarioIds(String selection) {

@@ -1802,19 +1802,29 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     }
     if (!messenger.mounted) return;
     final l10n = AppLocalizations.of(messenger.context);
-    if (allCleaned) {
-      ButlerlyToast.successOn(messenger, l10n.text('evidenceCleanupCompleted'));
-      return;
-    }
-    ButlerlyToast.warningOn(
-      messenger,
-      l10n.text('transactionDeletedEvidenceCleanupPending'),
-      duration: const Duration(seconds: 4),
-      actionLabel: l10n.text('retry'),
-      onAction: () => unawaited(
-        _retryEvidenceCleanupAfterTransaction(evidenceIds, messenger),
-      ),
+    final message = l10n.text(
+      allCleaned
+          ? 'evidenceCleanupCompleted'
+          : 'transactionDeletedEvidenceCleanupPending',
     );
+    final retryLabel = allCleaned ? null : l10n.text('retry');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!messenger.mounted) return;
+      if (allCleaned) {
+        ButlerlyToast.successOn(messenger, message);
+        return;
+      }
+      ButlerlyToast.warningOn(
+        messenger,
+        message,
+        duration: const Duration(seconds: 4),
+        actionLabel: retryLabel,
+        onAction: () => unawaited(
+          _retryEvidenceCleanupAfterTransaction(evidenceIds, messenger),
+        ),
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   Future<void> _editTransaction() async {
@@ -2236,6 +2246,7 @@ class _EvidenceSection extends StatefulWidget {
 
 class _EvidenceSectionState extends State<_EvidenceSection> {
   late Future<List<EvidenceItem>> _evidence = _load();
+  ButlerlyToastHandle? _ownedActionToast;
 
   @override
   void initState() {
@@ -2246,6 +2257,7 @@ class _EvidenceSectionState extends State<_EvidenceSection> {
   @override
   void dispose() {
     transactionChanges.removeListener(_refreshFromTransactionChange);
+    _ownedActionToast?.dismissAfterFrame();
     super.dispose();
   }
 
@@ -2287,20 +2299,37 @@ class _EvidenceSectionState extends State<_EvidenceSection> {
       ),
     );
     if (confirmed != true) return;
-    final result = await services<LocalEvidenceStore>()
-        .removeEvidenceFromTransaction(widget.transactionId, evidence.id.value);
+    final store = services<LocalEvidenceStore>();
+    final transactionId = widget.transactionId;
+    final evidenceId = evidence.id.value;
+    final result = await store.removeEvidenceFromTransaction(
+      transactionId,
+      evidenceId,
+    );
     if (!mounted) return;
     if (result is ApplicationSuccess<bool>) {
-      setState(() => _evidence = _load());
+      setState(() {
+        _evidence = _load();
+      });
     } else if (result is ApplicationFailure<bool> &&
         result.failure.detail != null &&
         result.failure.detail!.startsWith(evidenceCleanupRecoveryPrefix)) {
-      ButlerlyToast.warning(
+      _ownedActionToast = ButlerlyToast.ownedTransient(
         context,
         context.l10n.text('transactionDeletedEvidenceCleanupPending'),
+        status: ButlerlyToastStatus.warning,
         duration: const Duration(seconds: 4),
         actionLabel: context.l10n.text('retry'),
-        onAction: () => unawaited(_retryEvidenceRemoval(evidence)),
+        onAction: () {
+          if (!mounted) return;
+          unawaited(
+            _retryEvidenceRemoval(
+              transactionId: transactionId,
+              evidenceId: evidenceId,
+              store: store,
+            ),
+          );
+        },
       );
     } else {
       ButlerlyToast.transientError(
@@ -2310,20 +2339,43 @@ class _EvidenceSectionState extends State<_EvidenceSection> {
     }
   }
 
-  Future<void> _retryEvidenceRemoval(EvidenceItem evidence) async {
-    final result = await services<LocalEvidenceStore>()
-        .removeEvidenceFromTransaction(widget.transactionId, evidence.id.value);
+  Future<void> _retryEvidenceRemoval({
+    required String transactionId,
+    required String evidenceId,
+    required LocalEvidenceStore store,
+  }) async {
+    if (!mounted) return;
+    final result = await store.removeEvidenceFromTransaction(
+      transactionId,
+      evidenceId,
+    );
     if (!mounted) return;
     if (result is ApplicationSuccess<bool>) {
-      setState(() => _evidence = _load());
+      setState(() {
+        _evidence = _load();
+      });
+      ButlerlyToast.success(
+        context,
+        context.l10n.text('evidenceCleanupCompleted'),
+      );
       return;
     }
-    ButlerlyToast.transientError(
+    _ownedActionToast = ButlerlyToast.ownedTransient(
       context,
       context.l10n.text('evidenceRemoveFailed'),
+      status: ButlerlyToastStatus.error,
       duration: const Duration(seconds: 4),
       actionLabel: context.l10n.text('retry'),
-      onAction: () => unawaited(_retryEvidenceRemoval(evidence)),
+      onAction: () {
+        if (!mounted) return;
+        unawaited(
+          _retryEvidenceRemoval(
+            transactionId: transactionId,
+            evidenceId: evidenceId,
+            store: store,
+          ),
+        );
+      },
     );
   }
 

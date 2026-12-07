@@ -42,17 +42,17 @@ owned playback before or after migration.
 | 16 | Review | `review_page.dart` `_resolveStatementDuplicate` | Link/create/defer/skip fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted Review route | Migrate; data-preserved meaning retained |
 | 17 | Review | `review_page.dart` `_repairStatementDuplicateGroup` | Duplicate repair fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted Review route | Migrate; repair UI remains available |
 | 18 | Review | `review_page.dart` `_close` | Review/reconciliation decision fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted Review route | Migrate; issue remains unresolved |
-| 19 | Statement Capture | `statement_capture_page.dart` capture-list `_message` | Capture, processing, recovery, deletion and retry results | raw SnackBar helper → typed shared toast helper | Success / Info / Warning / Error | Confirmation / transient failure / recovery result | 4s; retry stays 4s | Retry where previously present | None | Mounted capture route; busy state cleared first | Migrate and classify; preserved evidence/recovery cards retained |
-| 20 | Statement Review | `statement_capture_page.dart` review `_message` | Assessment, import, source, duplicate, settlement and retry results | raw SnackBar helper → typed shared toast helper | Info / Warning / Error | Transient failure / validation / recovery result | 4s; retry stays 4s | Retry where previously present | None | Mounted review route | Migrate and classify; reconciliation sheets and decision UI retained |
+| 19 | Statement Capture | `statement_capture_page.dart` capture-list `_message` | Capture, processing, recovery, deletion and retry results | raw SnackBar helper → typed shared toast helper | Success / Info / Warning / Error | Confirmation / transient failure / recovery result | 4s; retry stays 4s | Retry where previously present | None | Retry toast is owned by the mounted capture route and dismissed on disposal; busy state cleared first | Migrate and classify; preserved evidence/recovery cards retained |
+| 20 | Statement Review | `statement_capture_page.dart` review `_message` | Assessment, import, source, duplicate, settlement and retry results | raw SnackBar helper → typed shared toast helper | Info / Warning / Error | Transient failure / validation / recovery result | 4s; retry stays 4s | Retry where previously present | None | Retry toast is owned by the mounted review route and its callback checks the route context before work | Migrate and classify; reconciliation sheets and decision UI retained |
 | 21 | Transactions | `transactions_page.dart` `_refresh` | Refresh fails while existing list remains | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted route; generation checked | Migrate |
 | 22 | Transactions | editor save callback | Save/update fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | Success sound remains at save boundary only | Mounted editor route | Migrate; failed operation never plays success sound |
 | 23 | Transactions | `_showMasterDataError` | Inline tag creation fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted editor route | Migrate |
 | 24 | Transaction Detail | `_delete` | Transaction deleted but evidence cleanup remains | raw SnackBar → warning toast | Warning | Recovery message | 4s retained | Retry when pending IDs exist | None | Root messenger intentionally survives detail close | Migrate; route ownership preserved |
 | 25 | Transaction Detail | `_showEvidenceCleanupFailure` | Delete/evidence cleanup fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Detail route still mounted | Migrate |
 | 26 | Transaction Detail | `_retryEvidenceCleanupAfterTransaction` | Cleanup retry succeeds or remains pending | raw SnackBar → success/warning toast | Success / Warning | Recovery result | 4s retained when Retry exists | Retry while pending | None | Uses mounted root messenger after detail route closes | Migrate; legitimate retry results replace stale result |
-| 27 | Transaction Evidence | `_remove` | Evidence removed from transaction but file cleanup remains | raw SnackBar → warning toast | Warning | Recovery message | 4s retained | Retry | None | Mounted evidence route | Migrate |
+| 27 | Transaction Evidence | `_remove` | Evidence removed from transaction but file cleanup remains | raw SnackBar → warning toast | Warning | Recovery message | 4s retained | Retry | None | Owned by the evidence route; immutable transaction/evidence IDs and service are captured, disposal removes only this toast | Migrate |
 | 28 | Transaction Evidence | `_remove` | Evidence removal fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted evidence route | Migrate |
-| 29 | Transaction Evidence | `_retryEvidenceRemoval` | Retry fails | raw SnackBar → transient error toast | Error | Recovery result | 4s retained | Retry | None | Mounted evidence route | Migrate |
+| 29 | Transaction Evidence | `_retryEvidenceRemoval` | Retry fails or succeeds | raw SnackBar → owned transient error or success toast | Error / Success | Recovery result | 4s retained while Retry exists | Retry while pending | None | Mounted evidence route; state is checked before action and after await; success refreshes evidence | Migrate |
 | 30 | Transaction Evidence | `_preview` | Evidence file is missing | raw SnackBar → warning toast | Warning | Availability warning | 4s → 5s | None | None | Mounted evidence route | Migrate; no record deletion |
 | 31 | Insights | `insights_page.dart` `_reload` | Refresh/invalidation fails | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted route; generation checked | Migrate |
 | 32 | Insights | `insights_page.dart` `_changePeriod` | Period load fails and prior period is restored | raw SnackBar → transient error toast | Error | Transient failure | 4s → 5s | None | None | Mounted route; obsolete generations rejected | Migrate |
@@ -68,17 +68,28 @@ owned playback before or after migration.
 variants, plus the pre-existing persistent error/details variant. All variants
 use `ButlerlySemanticColors`, distinct icons, localized live-region severity
 labels, natural multiline text, and replacement rather than stacking. A newer
-result invalidates an older route-owned dismissal token. Optional actions and
-durations preserve retry behavior; swipe/dismissal changes no application
-state. The owned persistent-error handle still prevents a disposed route from
-dismissing a newer route's feedback. Compact and Medium primary shells declare
-their measured floating-navigation inset to the shared component, so transient
-feedback clears the navigation without changing secondary-route or Wide
-placement. Results that legitimately outlive their originating detail route
-target the retained root messenger explicitly; they do not reuse the
-messenger-owning context as an inherited lookup context. The shell registration
-is removed while Compact/Medium secondary routes hide primary navigation and is
-restored when the primary route returns.
+transient result invalidates an older route-owned dismissal token. Optional
+actions and durations preserve retry behavior; swipe/dismissal changes no
+application state. Route-owned action handles dismiss only the notification
+they created and callbacks verify their originating context before accessing
+state. Results that legitimately outlive a detail route capture immutable IDs
+and services, then target the retained root messenger explicitly.
+
+Compact and Medium primary shells register their actual measured
+floating-navigation inset only while their `ModalRoute` is current. A covering
+secondary route removes that clearance even though the primary shell remains
+mounted; pop, breakpoint, safe-area, and text-scale changes restore or update
+the active inset. A notification intentionally surviving the transition is
+re-presented with its remaining duration and the active geometry. Wide and
+secondary routes retain Flutter's existing floating placement.
+
+Transient notifications continue to replace obsolete or duplicate transient
+results. An unresolved persistent actionable error has higher priority:
+unrelated success, information, warning, and transient-error requests are
+suppressed rather than queued, keeping Details and Close accessible. Explicit
+Close or the matching owned handle resolves that persistent notification. A
+stale owner token cannot dismiss newer feedback; dismissal never mutates
+application or financial state.
 
 The component does not play audio. Transaction create/update and Receipt
 Capture keep confirmation sound ownership at their successful operation

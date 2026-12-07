@@ -1,3 +1,4 @@
+import 'package:butlerly/app/shell/shared/bottom_navigation_primary_shell.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
@@ -231,65 +232,217 @@ void main() {
     );
   });
 
+  for (final size in [const Size(390, 800), const Size(834, 900)]) {
+    testWidgets(
+      '${size.width.toInt()}px production primary shell clears navigation',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        late BuildContext toastContext;
+        const navigationKey = ValueKey('production-test-navigation');
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BottomNavigationPrimaryShell(
+              body: Builder(
+                builder: (context) {
+                  toastContext = context;
+                  return const SizedBox.shrink();
+                },
+              ),
+              destinations: const {
+                0: NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  label: 'Home',
+                ),
+                1: NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  label: 'Transactions',
+                ),
+                2: NavigationDestination(
+                  icon: Icon(Icons.add_rounded),
+                  label: 'Add',
+                ),
+                3: NavigationDestination(
+                  icon: Icon(Icons.build_outlined),
+                  label: 'Tools',
+                ),
+                4: NavigationDestination(
+                  icon: Icon(Icons.more_horiz_rounded),
+                  label: 'More',
+                ),
+              },
+              visualBranchIndexes: const [0, 1, 2, 3, 4],
+              currentIndex: 0,
+              onSelected: (_) {},
+              bodySurfaceKey: const ValueKey('production-test-body'),
+              navigationKey: navigationKey,
+            ),
+          ),
+        );
+
+        ButlerlyToast.success(toastContext, 'Saved in primary shell');
+        await tester.pumpAndSettle();
+
+        final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
+        expect(snackbar.margin, isNotNull);
+        expect(
+          tester
+              .getRect(
+                find.byKey(const ValueKey('butlerly-success-toast-content')),
+              )
+              .bottom,
+          lessThanOrEqualTo(tester.getRect(find.byKey(navigationKey)).top),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
-    'retained messenger target shows post-route feedback with current inset',
+    'actual route transitions reflow surviving feedback with active geometry',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 700);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
+      final navigatorKey = GlobalKey<NavigatorState>();
       late ScaffoldMessengerState messenger;
       late StateSetter setHostState;
-      var showNavigation = true;
+      late BuildContext secondaryContext;
+      var navigationInset = 76.0;
       var retryCount = 0;
       await tester.pumpWidget(
         MaterialApp(
+          navigatorKey: navigatorKey,
           home: StatefulBuilder(
             builder: (context, setState) {
               setHostState = setState;
-              final content = Scaffold(
-                body: Builder(
-                  builder: (context) {
-                    messenger = ScaffoldMessenger.of(context);
-                    return const SizedBox.shrink();
-                  },
+              return ButlerlyToastViewport(
+                bottomInset: navigationInset,
+                child: Scaffold(
+                  body: Builder(
+                    builder: (context) {
+                      messenger = ScaffoldMessenger.of(context);
+                      return const SizedBox.shrink();
+                    },
+                  ),
                 ),
               );
-              return showNavigation
-                  ? ButlerlyToastViewport(bottomInset: 76, child: content)
-                  : content;
             },
           ),
         ),
       );
 
-      // The retained messenger's own context is not below its inherited
-      // ScaffoldMessenger scope. This API must not resolve it again.
       ButlerlyToast.warningOn(
         messenger,
         'Cleanup pending',
-        duration: const Duration(seconds: 4),
+        duration: const Duration(seconds: 30),
         actionLabel: 'Retry',
         onAction: () => retryCount++,
       );
       await tester.pumpAndSettle();
-
-      final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
-      expect(snackbar.margin, const EdgeInsets.fromLTRB(15, 5, 15, 86));
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).margin,
+        const EdgeInsets.fromLTRB(15, 5, 15, 86),
+      );
       expect(find.text('Cleanup pending'), findsOneWidget);
+
+      navigatorKey.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (context) {
+            secondaryContext = context;
+            return const Scaffold(body: Text('Secondary route'));
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Secondary route'), findsOneWidget);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).margin, isNull);
+
+      ButlerlyToast.info(secondaryContext, 'Secondary information');
+      await tester.pumpAndSettle();
+      expect(find.text('Secondary information'), findsOneWidget);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).margin, isNull);
+
+      navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Secondary route'), findsNothing);
+      expect(find.text('Secondary information'), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).margin,
+        const EdgeInsets.fromLTRB(15, 5, 15, 86),
+      );
+
+      setHostState(() => navigationInset = 92);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).margin,
+        const EdgeInsets.fromLTRB(15, 5, 15, 102),
+      );
+
+      ButlerlyToast.warningOn(
+        messenger,
+        'Cleanup still pending',
+        actionLabel: 'Retry',
+        onAction: () => retryCount++,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(retryCount, 1);
-
-      setHostState(() => showNavigation = false);
-      await tester.pumpAndSettle();
-      ButlerlyToast.successOn(messenger, 'Cleanup complete');
-      await tester.pumpAndSettle();
-      expect(tester.widget<SnackBar>(find.byType(SnackBar)).margin, isNull);
-      expect(find.text('Cleanup complete'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('persistent actionable error has priority over all transients', (
+    tester,
+  ) async {
+    late BuildContext toastContext;
+    var detailCount = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              toastContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    ButlerlyToast.error(
+      toastContext,
+      'Recovery details remain available',
+      closeLabel: 'Close',
+      detailsLabel: 'Details',
+      onDetails: () => detailCount++,
+    );
+    await tester.pumpAndSettle();
+
+    ButlerlyToast.success(toastContext, 'Unrelated success');
+    ButlerlyToast.info(toastContext, 'Unrelated information');
+    ButlerlyToast.warning(toastContext, 'Unrelated warning');
+    ButlerlyToast.transientError(toastContext, 'Unrelated transient error');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recovery details remain available'), findsOneWidget);
+    expect(find.textContaining('Unrelated'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('butlerly-toast-details')));
+    await tester.pump();
+    expect(detailCount, 1);
+    expect(find.text('Recovery details remain available'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('butlerly-toast-close')));
+    await tester.pumpAndSettle();
+    ButlerlyToast.success(toastContext, 'Success after resolution');
+    await tester.pumpAndSettle();
+    expect(find.text('Success after resolution'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('error toast stays red until Close and Details never closes it', (
     tester,
@@ -381,7 +534,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('owned receipt toast cannot dismiss a newer screen toast', (
+  testWidgets('owned transient cleanup cannot dismiss a newer screen toast', (
     tester,
   ) async {
     late BuildContext toastContext;
@@ -398,19 +551,17 @@ void main() {
       ),
     );
 
-    final receiptError = ButlerlyToast.ownedError(
+    final routeWarning = ButlerlyToast.ownedTransient(
       toastContext,
       'Receipt attachment incomplete',
-      closeLabel: 'Close',
-      detailsLabel: 'Details',
-      onDetails: () {},
+      status: ButlerlyToastStatus.warning,
     );
     await tester.pumpAndSettle();
     expect(find.text('Receipt attachment incomplete'), findsOneWidget);
 
     // Route disposal defers cleanup. Another route can publish a newer
     // notification before that callback runs; the old owner cannot clear it.
-    receiptError.dismissAfterFrame();
+    routeWarning.dismissAfterFrame();
     ButlerlyToast.success(toastContext, 'Newer transaction saved');
     await tester.pump();
     expect(find.text('Newer transaction saved'), findsOneWidget);

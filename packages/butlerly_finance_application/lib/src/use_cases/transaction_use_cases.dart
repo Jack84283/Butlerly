@@ -546,7 +546,9 @@ final class DeleteTransactionPermanently {
         if (cleanupFailureIds.isNotEmpty) {
           throw RepositoryException(
             RepositoryFailureCode.unavailable,
-            '$evidenceCleanupRecoveryPrefix${cleanupFailureIds.join(',')}',
+            operation,
+            detail:
+                '$evidenceCleanupRecoveryPrefix${cleanupFailureIds.join(',')}',
           );
         }
       });

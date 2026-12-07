@@ -251,6 +251,18 @@ const visualVerificationScenarios = <VisualVerificationScenario>[
     route: '/transactions?from=2026-01-01&to=2026-01-31',
     applicationState: 'feedback-persistent-error',
   ),
+  VisualVerificationScenario(
+    id: 'feedback-wide-1024-dark-red-persistent-toast-protected-en',
+    viewport: Size(1024, 768),
+    layout: 'wide',
+    appearance: 'dark',
+    accent: 'butlerRed',
+    locale: 'en',
+    formattingLocale: 'en-US',
+    textScale: 1,
+    route: '/transactions?from=2026-01-01&to=2026-01-31',
+    applicationState: 'feedback-persistent-toast-protected',
+  ),
 ];
 
 List<VisualVerificationScenario> selectVisualVerificationScenarios(

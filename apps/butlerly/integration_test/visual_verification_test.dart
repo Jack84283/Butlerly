@@ -365,6 +365,15 @@ Future<Map<String, Object?>> _showAndVerifyFeedback({
           ),
         ),
       );
+    case 'persistent-toast-protected':
+      ButlerlyToast.error(
+        context,
+        l10n.text('financialProfileSaveFailed'),
+        closeLabel: l10n.text('close'),
+        detailsLabel: l10n.text('masterDataTableDetails'),
+        onDetails: () {},
+      );
+      ButlerlyToast.success(context, l10n.text('financialProfileSaved'));
     default:
       throw StateError(
         'Scenario ${scenario.id} has unknown feedback state $feedbackState.',
@@ -411,6 +420,57 @@ Future<Map<String, Object?>> _showAndVerifyFeedback({
               'top': errorRect.top,
               'right': errorRect.right,
               'bottom': errorRect.bottom,
+            },
+          },
+        );
+      }
+      if (feedbackState == 'persistent-toast-protected') {
+        final snackbar = find.byType(SnackBar);
+        final toast = find.byKey(
+          const ValueKey('butlerly-error-toast-content'),
+        );
+        final details = find.byKey(const ValueKey('butlerly-toast-details'));
+        final close = find.byKey(const ValueKey('butlerly-toast-close'));
+        final unrelatedSuccess = find.text(l10n.text('financialProfileSaved'));
+        final toastReady =
+            snackbar.evaluate().length == 1 &&
+            toast.evaluate().length == 1 &&
+            details.evaluate().length == 1 &&
+            close.evaluate().length == 1 &&
+            unrelatedSuccess.evaluate().isEmpty;
+        final toastRect = toastReady ? tester.getRect(toast) : Rect.zero;
+        final onScreen =
+            toastReady &&
+            toastRect.width > 0 &&
+            toastRect.height > 0 &&
+            toastRect.left >= 0 &&
+            toastRect.top >= 0 &&
+            toastRect.right <= scenario.viewport.width &&
+            toastRect.bottom <= scenario.viewport.height;
+        if (!toastReady || !onScreen) {
+          return VisualReadinessObservation.pending(
+            'persistent toast count: ${snackbar.evaluate().length}; '
+            'content: ${toast.evaluate().length}; '
+            'details: ${details.evaluate().length}; '
+            'close: ${close.evaluate().length}; '
+            'unrelated success: ${unrelatedSuccess.evaluate().length}; '
+            'rect: $toastRect; on screen: $onScreen',
+          );
+        }
+        return VisualReadinessObservation.ready(
+          summary: 'verified protected persistent actionable toast',
+          verifiedState: <String, Object?>{
+            'notificationType': 'persistent-actionable-toast',
+            'component': 'ButlerlyToast',
+            'semanticStatus': 'error',
+            'detailsAction': true,
+            'closeAction': true,
+            'suppressedUnrelatedNotification': 'success',
+            'paintedRect': <String, double>{
+              'left': toastRect.left,
+              'top': toastRect.top,
+              'right': toastRect.right,
+              'bottom': toastRect.bottom,
             },
           },
         );

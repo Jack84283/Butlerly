@@ -176,7 +176,8 @@ final class RemoveEvidenceFromTransaction {
       if (await capability.hasReferences(evidence.id)) return true;
       throw RepositoryException(
         RepositoryFailureCode.unavailable,
-        '$_evidenceCleanupRecoveryPrefix${evidence.id.value}',
+        'remove evidence from transaction',
+        detail: '$_evidenceCleanupRecoveryPrefix${evidence.id.value}',
       );
     }
     return true;

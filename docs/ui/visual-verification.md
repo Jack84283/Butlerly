@@ -85,6 +85,7 @@ notification across the full Cartesian matrix:
 | Warning with Retry | 1280×800 | Wide | Dark / Green | Spanish | 1.0 |
 | Multiline transient error | 390×844 | Compact | Dark / Sky Blue | Simplified Chinese | 1.3 |
 | Persistent actionable error outside toast | 1440×900 | Wide | Light / Butler Red | English | 1.0 |
+| Persistent actionable toast protected from unrelated success | 1024×768 | Wide | Dark / Butler Red | English | 1.0 |
 
 These scenarios mount the production app and routed synthetic Home state for
 Compact/Medium or Transactions state for Wide, then trigger the production
@@ -96,6 +97,18 @@ the painted content bounds with the navigation bounds and fails on overlap.
 The persistent case renders the production
 `ButlerlyErrorState` in the shared sheet composition and verifies that no
 `SnackBar` exists. The synthetic financial seed remains `quiet-ledger-v2`.
+
+PR #482 lifecycle verification preserves the original seven-state matrix and
+adds one lifecycle-focused auxiliary capture proving that an unrelated success
+does not replace a persistent actionable toast or hide its Details and Close
+controls. Actual Navigator push/pop widget coverage verifies that an active
+Compact/Medium primary
+route supplies its measured inset, a covering secondary route removes that
+clearance without disposing the shell, pop restores it, and a surviving
+notification is re-presented with the active geometry. Focused production-path
+tests separately cover route-owned Retry disposal, retained transaction-cleanup
+Retry, and persistent actionable-error priority. These behavioral checks do
+not change the synthetic seed or multiply the screenshot matrix.
 
 `System` is not a tenth resolved palette: it follows native Light or Dark and
 never chooses Navy. When a change affects System resolution, add a focused
@@ -214,7 +227,9 @@ component changes.
 - For feedback evidence, confirm the icon and localized severity label carry
   meaning without color, actions remain readable, multiline text is not
   ellipsized, Compact/Medium notifications clear floating navigation, and the
-  persistent-error capture contains no transient toast.
+  persistent-error capture contains no transient toast. Confirm source/widget
+  evidence separately for secondary-route placement, primary-route restoration,
+  and suppression of unrelated transients while a persistent error is active.
 - Record the target, Flutter and Dart versions, source status, run directory,
   and repeatability result in PR validation evidence.
 - Treat a source-only concern as unverified until rendered evidence establishes

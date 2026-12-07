@@ -37,7 +37,7 @@ No source-confirmed P1 defect was identified in this documentation audit. That i
 
 | ID / priority | Affected page(s) | Applicable V2 rule | Evidence | Proposed correction | Verification required |
 | --- | --- | --- | --- | --- | --- |
-| DS-01 / P2 | Transactions, Analysis, Insights, Statement Review, Master Data, Rules, Settlements and other feature feedback | Use the shared toast for brief semantic feedback; critical failures need persistent context | **Implemented for #467:** 37 direct feature-level calls were classified and migrated; only the shared adapter calls `showSnackBar` | Keep `docs/ui/transient-feedback-inventory.md` synchronized; retain durable validation/error/recovery/confirmation surfaces | Shared and feature widget tests plus bounded rendered Light/Navy/Dark, locale, large-text, action and persistent-error evidence |
+| DS-01 / P2 | Transactions, Analysis, Insights, Statement Review, Master Data, Rules, Settlements and other feature feedback | Use the shared toast for brief semantic feedback; critical failures need persistent context | **Implemented for #467:** 37 direct feature-level calls were classified and migrated; only the shared adapter calls `showSnackBar`. Active-route placement, owned Retry actions, retained cleanup results, and persistent-error priority are covered on PR #482 | Keep `docs/ui/transient-feedback-inventory.md` synchronized; retain durable validation/error/recovery/confirmation surfaces | Shared and feature widget tests, actual Navigator push/pop, production cleanup/retry paths, plus bounded rendered Light/Navy/Dark, locale, large-text, action and persistent-error evidence |
 | DS-02 / P2 | Transaction, receipt, statement, budget, settlement editors | Inputs use one semantic/theme contract and locale-aware numeric/currency behavior | **Source-confirmed:** themed feature forms exist but no canonical specialized numeric/currency wrapper | Specify a shared contract before extraction; do not change parsing or financial meaning during visual consolidation | Locale parsing/validation tests; keyboard, focus, screen-reader, and all-language checks |
 | DS-03 / P2 | Statement Review and desktop Home/Insights | Reusable status and interaction meaning uses semantic roles, not page-owned raw colors | **Source-confirmed:** remaining page-local amber/insight color values exist | Classify as fixed financial/chart identity, semantic status, or documented exception; migrate only reusable semantic meanings | Palette contract tests plus rendered appearance/accent matrix and non-color status check |
 | DS-04 / P2 | Add/Edit Transaction on macOS | Controls need verified native accessible names | **Source-confirmed external/native limitation:** issue #439 remains open | Resolve the native macOS VoiceOver bridge/semantics issue without weakening Flutter labels | Native VoiceOver verification on current head, plus widget semantics regression tests |
@@ -57,7 +57,8 @@ the pre-migration baseline. The current audit classified all 37 direct
 feature-level display sites and migrated them to `ButlerlyToast`; the only
 remaining `showSnackBar` call is the shared Flutter adapter. Warning and
 temporary-error variants, optional action/duration support, multiline text,
-localized live-region severity, and latest-result replacement are covered by
+localized live-region severity, active-route geometry, route-owned actions,
+retained-messenger results, and priority-aware replacement are covered by
 focused tests. Inline validation, persistent error/recovery pages/cards/sheets,
 reconciliation and destructive confirmations were retained. See
 `docs/ui/transient-feedback-inventory.md` for the complete classification and

@@ -33,6 +33,7 @@ class ButlerlyToastViewport extends StatefulWidget {
 class _ButlerlyToastViewportState extends State<ButlerlyToastViewport> {
   final Object _registrationToken = Object();
   ScaffoldMessengerState? _messenger;
+  bool _routeIsCurrent = true;
 
   @override
   void didChangeDependencies() {
@@ -48,6 +49,7 @@ class _ButlerlyToastViewportState extends State<ButlerlyToastViewport> {
 
   void _registerViewport() {
     final nextMessenger = ScaffoldMessenger.maybeOf(context);
+    final nextRouteIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
     if (!identical(_messenger, nextMessenger)) {
       final previousMessenger = _messenger;
       if (previousMessenger != null) {
@@ -58,12 +60,15 @@ class _ButlerlyToastViewportState extends State<ButlerlyToastViewport> {
       }
       _messenger = nextMessenger;
     }
-    if (nextMessenger != null) {
+    _routeIsCurrent = nextRouteIsCurrent;
+    if (nextMessenger != null && nextRouteIsCurrent) {
       ButlerlyToast._registerViewport(
         nextMessenger,
         _registrationToken,
         widget.bottomInset,
       );
+    } else if (nextMessenger != null) {
+      ButlerlyToast._unregisterViewport(nextMessenger, _registrationToken);
     }
   }
 
@@ -78,7 +83,7 @@ class _ButlerlyToastViewportState extends State<ButlerlyToastViewport> {
 
   @override
   Widget build(BuildContext context) => _ButlerlyToastViewportScope(
-    bottomInset: widget.bottomInset,
+    bottomInset: _routeIsCurrent ? widget.bottomInset : 0,
     child: widget.child,
   );
 }
@@ -102,13 +107,17 @@ class _ButlerlyToastViewportScope extends InheritedWidget {
 final class ButlerlyToastHandle {
   ButlerlyToastHandle._(this._messenger, this._token);
 
+  ButlerlyToastHandle._inactive(this._messenger) : _token = null;
+
   final ScaffoldMessengerState _messenger;
-  final Object _token;
+  final Object? _token;
 
   void dismissAfterFrame() {
+    final token = _token;
+    if (token == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_messenger.mounted ||
-          !identical(ButlerlyToast._activeToast[_messenger], _token)) {
+          !identical(ButlerlyToast._activeToast[_messenger]?.token, token)) {
         return;
       }
       ButlerlyToast._activeToast[_messenger] = null;
@@ -133,14 +142,22 @@ final class ButlerlyToastHandle {
 abstract final class ButlerlyToast {
   static const transientDuration = Duration(seconds: 5);
 
+  @visibleForTesting
+  static void Function(ButlerlyToastStatus status, bool persistent)?
+  presentationObserverForTesting;
+
   /// Kept for source compatibility with callers and tests written before the
   /// transient notification contract was generalized.
   static const successDuration = transientDuration;
   static const _manualDismissDuration = Duration(days: 36500);
-  static final Expando<Object> _activeToast = Expando<Object>('active-toast');
+  static final Expando<_ActiveButlerlyToast> _activeToast =
+      Expando<_ActiveButlerlyToast>('active-toast');
   static final Expando<_ButlerlyToastViewportRegistration>
   _viewportByMessenger = Expando<_ButlerlyToastViewportRegistration>(
     'toast-viewport',
+  );
+  static final Expando<bool> _viewportRefreshPending = Expando<bool>(
+    'toast-viewport-refresh-pending',
   );
 
   static void success(
@@ -237,6 +254,26 @@ abstract final class ButlerlyToast {
     onAction: onAction,
   );
 
+  /// Shows a transient notification whose originating route owns its action.
+  ///
+  /// The returned handle lets route disposal remove only this notification;
+  /// it cannot dismiss newer feedback published by another route.
+  static ButlerlyToastHandle ownedTransient(
+    BuildContext context,
+    String message, {
+    required ButlerlyToastStatus status,
+    Duration duration = transientDuration,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) => _show(
+    context,
+    message: message,
+    status: status,
+    duration: duration,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
+
   static void error(
     BuildContext context,
     String message, {
@@ -297,11 +334,83 @@ abstract final class ButlerlyToast {
         ? Colors.white
         : Colors.black;
     final targetMessenger = messenger ?? ScaffoldMessenger.of(context);
-    // Every Butlerly toast invalidates earlier route-owned dismissals.
+    final activeToast = _activeToast[targetMessenger];
+    // An unresolved persistent error keeps its recovery controls until the
+    // user closes it or its owner explicitly resolves it. Transient feedback
+    // is intentionally suppressed instead of queueing stale operation results.
+    if (!persistent && activeToast?.persistent == true) {
+      return ButlerlyToastHandle._inactive(targetMessenger);
+    }
+
+    // A new visible Butlerly toast invalidates earlier route-owned dismissals.
     final token = Object();
-    _activeToast[targetMessenger] = token;
-    // Display the most recent operation status, not a queue of stale toasts.
-    targetMessenger.removeCurrentSnackBar();
+    final toast = _ActiveButlerlyToast(
+      token: token,
+      persistent: persistent,
+      initialDuration: duration,
+      expiresAt: persistent ? null : DateTime.now().add(duration),
+      presentation: _ButlerlyToastPresentation(
+        message: message,
+        status: status,
+        background: background,
+        foreground: foreground,
+        semanticLabel: '${_semanticStatusLabel(context, status)}: $message',
+        actionLabel: actionLabel,
+        onAction: onAction,
+        closeLabel: closeLabel,
+        detailsLabel: detailsLabel,
+        onDetails: onDetails,
+      ),
+    );
+    _activeToast[targetMessenger] = toast;
+    _present(targetMessenger, toast, replaceCurrent: activeToast != null);
+    return ButlerlyToastHandle._(targetMessenger, token);
+  }
+
+  static void _present(
+    ScaffoldMessengerState messenger,
+    _ActiveButlerlyToast toast, {
+    required bool replaceCurrent,
+  }) {
+    final duration = toast.revision == 0
+        ? toast.initialDuration
+        : toast.remainingDuration;
+    if (!toast.persistent && duration <= Duration.zero) {
+      if (identical(_activeToast[messenger], toast)) {
+        _activeToast[messenger] = null;
+      }
+      if (replaceCurrent) messenger.removeCurrentSnackBar();
+      return;
+    }
+
+    toast.margin = _responsiveMargin(messenger);
+    final revision = ++toast.revision;
+    if (replaceCurrent) messenger.removeCurrentSnackBar();
+    presentationObserverForTesting?.call(
+      toast.presentation.status,
+      toast.persistent,
+    );
+    final controller = messenger.showSnackBar(
+      _buildSnackBar(messenger, toast, duration),
+    );
+    unawaited(
+      controller.closed.then((_) {
+        if (identical(_activeToast[messenger], toast) &&
+            toast.revision == revision) {
+          _activeToast[messenger] = null;
+        }
+      }),
+    );
+  }
+
+  static SnackBar _buildSnackBar(
+    ScaffoldMessengerState messenger,
+    _ActiveButlerlyToast toast,
+    Duration duration,
+  ) {
+    final presentation = toast.presentation;
+    final status = presentation.status;
+    final foreground = presentation.foreground;
     final messageRow = Row(
       children: [
         ExcludeSemantics(
@@ -315,12 +424,15 @@ abstract final class ButlerlyToast {
         const SizedBox(width: 8),
         Expanded(
           child: ExcludeSemantics(
-            child: Text(message, style: TextStyle(color: foreground)),
+            child: Text(
+              presentation.message,
+              style: TextStyle(color: foreground),
+            ),
           ),
         ),
       ],
     );
-    final content = persistent
+    final content = toast.persistent
         ? Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -339,18 +451,23 @@ abstract final class ButlerlyToast {
                     // actions' white surface with dark labels/icons.
                     TextButton(
                       key: const ValueKey('butlerly-toast-details'),
-                      onPressed: onDetails,
+                      onPressed: presentation.onDetails,
                       style: TextButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: const Color(0xFF202020),
                         side: BorderSide.none,
                       ),
-                      child: Text(detailsLabel!),
+                      child: Text(presentation.detailsLabel!),
                     ),
                     IconButton(
                       key: const ValueKey('butlerly-toast-close'),
-                      onPressed: targetMessenger.hideCurrentSnackBar,
-                      tooltip: closeLabel,
+                      onPressed: () {
+                        if (identical(_activeToast[messenger], toast)) {
+                          _activeToast[messenger] = null;
+                        }
+                        messenger.hideCurrentSnackBar();
+                      },
+                      tooltip: presentation.closeLabel,
                       icon: const Icon(Icons.close_rounded),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.white,
@@ -364,37 +481,30 @@ abstract final class ButlerlyToast {
             ],
           )
         : messageRow;
-    final controller = targetMessenger.showSnackBar(
-      SnackBar(
-        key: ValueKey('butlerly-${status.name}-toast'),
-        backgroundColor: background,
-        behavior: SnackBarBehavior.floating,
-        margin: _responsiveMargin(context, targetMessenger),
-        duration: persistent ? _manualDismissDuration : duration,
-        action: !persistent && actionLabel != null && onAction != null
-            ? SnackBarAction(
-                label: actionLabel,
-                textColor: foreground,
-                onPressed: onAction,
-              )
-            : null,
-        content: Semantics(
-          key: ValueKey('butlerly-${status.name}-toast-content'),
-          container: true,
-          liveRegion: true,
-          label: '${_semanticStatusLabel(context, status)}: $message',
-          child: content,
-        ),
+    return SnackBar(
+      key: ValueKey('butlerly-${status.name}-toast'),
+      backgroundColor: presentation.background,
+      behavior: SnackBarBehavior.floating,
+      margin: toast.margin,
+      duration: toast.persistent ? _manualDismissDuration : duration,
+      action:
+          !toast.persistent &&
+              presentation.actionLabel != null &&
+              presentation.onAction != null
+          ? SnackBarAction(
+              label: presentation.actionLabel!,
+              textColor: foreground,
+              onPressed: presentation.onAction!,
+            )
+          : null,
+      content: Semantics(
+        key: ValueKey('butlerly-${status.name}-toast-content'),
+        container: true,
+        liveRegion: true,
+        label: presentation.semanticLabel,
+        child: content,
       ),
     );
-    unawaited(
-      controller.closed.then((_) {
-        if (identical(_activeToast[targetMessenger], token)) {
-          _activeToast[targetMessenger] = null;
-        }
-      }),
-    );
-    return ButlerlyToastHandle._(targetMessenger, token);
   }
 
   static String _semanticStatusLabel(
@@ -407,15 +517,8 @@ abstract final class ButlerlyToast {
     ButlerlyToastStatus.error => 'notificationError',
   });
 
-  static EdgeInsets? _responsiveMargin(
-    BuildContext context,
-    ScaffoldMessengerState messenger,
-  ) {
-    final inheritedInset = ButlerlyToastViewport.bottomInsetOf(context);
-    final registeredInset = _viewportByMessenger[messenger]?.bottomInset ?? 0;
-    final bottomInset = inheritedInset > registeredInset
-        ? inheritedInset
-        : registeredInset;
+  static EdgeInsets? _responsiveMargin(ScaffoldMessengerState messenger) {
+    final bottomInset = _viewportByMessenger[messenger]?.bottomInset ?? 0;
     if (bottomInset <= 0) return null;
 
     // Preserve Flutter's floating Snackbar defaults while reserving the exact
@@ -428,10 +531,16 @@ abstract final class ButlerlyToast {
     Object token,
     double bottomInset,
   ) {
+    final current = _viewportByMessenger[messenger];
+    if (identical(current?.token, token) &&
+        current?.bottomInset == bottomInset) {
+      return;
+    }
     _viewportByMessenger[messenger] = _ButlerlyToastViewportRegistration(
       token,
       bottomInset,
     );
+    _refreshActiveToastForViewport(messenger);
   }
 
   static void _unregisterViewport(
@@ -440,11 +549,74 @@ abstract final class ButlerlyToast {
   ) {
     if (identical(_viewportByMessenger[messenger]?.token, token)) {
       _viewportByMessenger[messenger] = null;
+      _refreshActiveToastForViewport(messenger);
     }
+  }
+
+  static void _refreshActiveToastForViewport(ScaffoldMessengerState messenger) {
+    if (_viewportRefreshPending[messenger] == true) return;
+    _viewportRefreshPending[messenger] = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _viewportRefreshPending[messenger] = false;
+      if (!messenger.mounted) return;
+      final toast = _activeToast[messenger];
+      if (toast == null) return;
+      final nextMargin = _responsiveMargin(messenger);
+      if (nextMargin == toast.margin) return;
+      _present(messenger, toast, replaceCurrent: true);
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 }
 
 enum ButlerlyToastStatus { success, information, warning, error }
+
+final class _ActiveButlerlyToast {
+  _ActiveButlerlyToast({
+    required this.token,
+    required this.persistent,
+    required this.initialDuration,
+    required this.expiresAt,
+    required this.presentation,
+  });
+
+  final Object token;
+  final bool persistent;
+  final Duration initialDuration;
+  final DateTime? expiresAt;
+  final _ButlerlyToastPresentation presentation;
+  EdgeInsets? margin;
+  int revision = 0;
+
+  Duration get remainingDuration =>
+      expiresAt?.difference(DateTime.now()) ?? Duration.zero;
+}
+
+final class _ButlerlyToastPresentation {
+  const _ButlerlyToastPresentation({
+    required this.message,
+    required this.status,
+    required this.background,
+    required this.foreground,
+    required this.semanticLabel,
+    required this.actionLabel,
+    required this.onAction,
+    required this.closeLabel,
+    required this.detailsLabel,
+    required this.onDetails,
+  });
+
+  final String message;
+  final ButlerlyToastStatus status;
+  final Color background;
+  final Color foreground;
+  final String semanticLabel;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final String? closeLabel;
+  final String? detailsLabel;
+  final VoidCallback? onDetails;
+}
 
 final class _ButlerlyToastViewportRegistration {
   const _ButlerlyToastViewportRegistration(this.token, this.bottomInset);
