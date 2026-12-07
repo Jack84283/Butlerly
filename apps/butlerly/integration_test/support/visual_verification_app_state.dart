@@ -25,16 +25,24 @@ import 'visual_verification_scenarios.dart';
 Future<Map<String, Object?>> verifyExpectedFinancialState({
   required V1IntegrationHarness harness,
   required VisualVerificationScenario scenario,
-}) => switch (scenario.applicationState) {
-  'home-populated-january-2026' => _verifyHomeState(harness, scenario),
-  'transactions-populated' => _verifyTransactionsState(harness, scenario),
-  'analysis-populated-january-2026' => _verifyAnalysisState(harness, scenario),
-  'review-uncategorized' => _verifyReviewState(harness, scenario),
-  _ => throw StateError(
-    'Scenario ${scenario.id} has unsupported application state '
-    '${scenario.applicationState}.',
-  ),
-};
+}) {
+  if (scenario.applicationState.startsWith('feedback-')) {
+    return _verifyHomeState(harness, scenario);
+  }
+  return switch (scenario.applicationState) {
+    'home-populated-january-2026' => _verifyHomeState(harness, scenario),
+    'transactions-populated' => _verifyTransactionsState(harness, scenario),
+    'analysis-populated-january-2026' => _verifyAnalysisState(
+      harness,
+      scenario,
+    ),
+    'review-uncategorized' => _verifyReviewState(harness, scenario),
+    _ => throw StateError(
+      'Scenario ${scenario.id} has unsupported application state '
+      '${scenario.applicationState}.',
+    ),
+  };
+}
 
 VisualReadinessObservation observeRenderedScenario({
   required WidgetTester tester,
@@ -127,6 +135,16 @@ VisualReadinessObservation observeRenderedScenario({
                   ),
             'reviewActionSurface',
           ),
+    final state when state.startsWith('feedback-') =>
+      required(find.byType(HomePage), 'homePage') &&
+          required(
+            find.byKey(const ValueKey('home-summary-card')),
+            'summaryCard',
+          ) &&
+          required(
+            find.text('Synthetic review purchase'),
+            'syntheticRecentTransaction',
+          ),
     _ => false,
   };
 
@@ -178,6 +196,8 @@ VisualReadinessObservation observeRenderedFinancialState({
       _observeAnalysisFinancialState(tester, verifiedFinancialState, verifier);
     case 'review-uncategorized':
       _observeReviewFinancialState(tester, verifiedFinancialState, verifier);
+    case final state when state.startsWith('feedback-'):
+      _observeHomeFinancialState(tester, verifiedFinancialState, verifier);
     default:
       verifier.mismatch(
         'application state',

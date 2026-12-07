@@ -1,7 +1,9 @@
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
+import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -35,6 +37,145 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('Encrypted backup saved'), findsNothing);
+  });
+
+  testWidgets(
+    'information, warning, and transient error use semantic styling',
+    (tester) async {
+      late BuildContext toastContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                toastContext = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+
+      final cases =
+          <({VoidCallback show, Color color, IconData icon, String key})>[
+            (
+              show: () =>
+                  ButlerlyToast.info(toastContext, 'Information message'),
+              color: ButlerlySemanticColors.light.info,
+              icon: Icons.info_outline_rounded,
+              key: 'butlerly-information-toast',
+            ),
+            (
+              show: () =>
+                  ButlerlyToast.warning(toastContext, 'Warning message'),
+              color: ButlerlySemanticColors.light.warning,
+              icon: Icons.warning_amber_rounded,
+              key: 'butlerly-warning-toast',
+            ),
+            (
+              show: () =>
+                  ButlerlyToast.transientError(toastContext, 'Error message'),
+              color: ButlerlySemanticColors.light.error,
+              icon: Icons.error_outline_rounded,
+              key: 'butlerly-error-toast',
+            ),
+          ];
+
+      for (final value in cases) {
+        value.show();
+        await tester.pumpAndSettle();
+        final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
+        expect(snackbar.backgroundColor, value.color);
+        expect(snackbar.duration, ButlerlyToast.transientDuration);
+        expect(find.byIcon(value.icon), findsOneWidget);
+        expect(find.byKey(ValueKey(value.key)), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets('action remains usable and a newer result replaces a stale one', (
+    tester,
+  ) async {
+    late BuildContext toastContext;
+    var retryCount = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              toastContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    ButlerlyToast.warning(
+      toastContext,
+      'Evidence cleanup is pending',
+      duration: const Duration(seconds: 4),
+      actionLabel: 'Retry',
+      onAction: () => retryCount++,
+    );
+    await tester.pumpAndSettle();
+    final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snackbar.duration, const Duration(seconds: 4));
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(retryCount, 1);
+
+    ButlerlyToast.info(toastContext, 'Older result');
+    await tester.pumpAndSettle();
+    ButlerlyToast.success(toastContext, 'Current result');
+    await tester.pumpAndSettle();
+    expect(find.text('Older result'), findsNothing);
+    expect(find.text('Current result'), findsOneWidget);
+  });
+
+  testWidgets('localized multiline toast is readable at compact large text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    late BuildContext toastContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              toastContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    const message =
+        'No se pudo completar la operación. Tus datos existentes se conservaron.';
+    ButlerlyToast.warning(toastContext, message);
+    await tester.pumpAndSettle();
+
+    expect(find.text(message), findsOneWidget);
+    expect(find.bySemanticsLabel('Advertencia: $message'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('error toast stays red until Close and Details never closes it', (
@@ -84,6 +225,47 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('butlerly-toast-close')));
     await tester.pumpAndSettle();
     expect(find.text('Backup could not be verified'), findsNothing);
+  });
+
+  testWidgets('persistent error actions wrap at compact large text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    late BuildContext toastContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              toastContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    ButlerlyToast.error(
+      toastContext,
+      'The encrypted backup could not be verified. Your data was preserved.',
+      closeLabel: 'Close',
+      detailsLabel: 'View details',
+      onDetails: () {},
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('View details'), findsOneWidget);
+    expect(find.byKey(const ValueKey('butlerly-toast-close')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('owned receipt toast cannot dismiss a newer screen toast', (

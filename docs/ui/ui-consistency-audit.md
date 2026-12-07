@@ -21,7 +21,7 @@ The audit reconciled documentation to current implementation and approved merged
 
 No unresolved financial, persistence, privacy, or destructive-behavior conflict was found after applying the user's explicit instruction to verify values against `ButlerlySemanticColors`. PR #481 resolves the approved Compact Home bottom-padding, inter-tile-spacing, and comparison-wrapping mismatch without changing financial meaning or Medium/Wide composition. V2 introduces no new color, typeface, geometry, breakpoint, component, or runtime behavior beyond that approved correction.
 
-Remaining design-system gaps are narrower: no universal dialog, pagination, specialized numeric/currency field, search-field, or segmented-control abstraction; incomplete adoption of `ButlerlyToast`; some raw feature-owned status/presentation colors; a legacy inactive wide shell; and incomplete rendered/native accessibility evidence.
+Remaining design-system gaps are narrower: no universal dialog, pagination, specialized numeric/currency field, search-field, or segmented-control abstraction; some raw feature-owned status/presentation colors; a legacy inactive wide shell; and incomplete rendered/native accessibility evidence. Issue #467 completes the source-confirmed DS-01 shared-toast adoption work without changing persistent recovery surfaces.
 
 ## Evidence and severity
 
@@ -37,7 +37,7 @@ No source-confirmed P1 defect was identified in this documentation audit. That i
 
 | ID / priority | Affected page(s) | Applicable V2 rule | Evidence | Proposed correction | Verification required |
 | --- | --- | --- | --- | --- | --- |
-| DS-01 / P2 | Transactions, Analysis, Insights, Statement Review, Master Data, Rules, Settlements and other feature feedback | Use the shared toast for brief semantic feedback; critical failures need persistent context | **Source-confirmed:** raw `SnackBar`/`ScaffoldMessenger` use remains alongside `butlerly_toast.dart` | Audit each occurrence; migrate only equivalent transient feedback, retaining persistent/recovery UI where required | Widget tests for action/message/semantics; rendered Light/Navy/Dark and large-text checks |
+| DS-01 / P2 | Transactions, Analysis, Insights, Statement Review, Master Data, Rules, Settlements and other feature feedback | Use the shared toast for brief semantic feedback; critical failures need persistent context | **Implemented for #467:** 37 direct feature-level calls were classified and migrated; only the shared adapter calls `showSnackBar` | Keep `docs/ui/transient-feedback-inventory.md` synchronized; retain durable validation/error/recovery/confirmation surfaces | Shared and feature widget tests plus bounded rendered Light/Navy/Dark, locale, large-text, action and persistent-error evidence |
 | DS-02 / P2 | Transaction, receipt, statement, budget, settlement editors | Inputs use one semantic/theme contract and locale-aware numeric/currency behavior | **Source-confirmed:** themed feature forms exist but no canonical specialized numeric/currency wrapper | Specify a shared contract before extraction; do not change parsing or financial meaning during visual consolidation | Locale parsing/validation tests; keyboard, focus, screen-reader, and all-language checks |
 | DS-03 / P2 | Statement Review and desktop Home/Insights | Reusable status and interaction meaning uses semantic roles, not page-owned raw colors | **Source-confirmed:** remaining page-local amber/insight color values exist | Classify as fixed financial/chart identity, semantic status, or documented exception; migrate only reusable semantic meanings | Palette contract tests plus rendered appearance/accent matrix and non-color status check |
 | DS-04 / P2 | Add/Edit Transaction on macOS | Controls need verified native accessible names | **Source-confirmed external/native limitation:** issue #439 remains open | Resolve the native macOS VoiceOver bridge/semantics issue without weakening Flutter labels | Native VoiceOver verification on current head, plus widget semantics regression tests |
@@ -51,6 +51,17 @@ No source-confirmed P1 defect was identified in this documentation audit. That i
 Source links below are pinned to the reviewed commit so a later refactor does not erase the evidence. Line references identify representative call sites; an absence claim also records the repository search boundary used.
 
 #### DS-01 — Raw transient-feedback calls (P2 confirmed adoption gap)
+
+**Implementation update for Issue #467:** the pinned evidence below describes
+the pre-migration baseline. The current audit classified all 37 direct
+feature-level display sites and migrated them to `ButlerlyToast`; the only
+remaining `showSnackBar` call is the shared Flutter adapter. Warning and
+temporary-error variants, optional action/duration support, multiline text,
+localized live-region severity, and latest-result replacement are covered by
+focused tests. Inline validation, persistent error/recovery pages/cards/sheets,
+reconciliation and destructive confirmations were retained. See
+`docs/ui/transient-feedback-inventory.md` for the complete classification and
+retained-boundary record.
 
 - **Affected paths and representative locations:** `features/tools/presentation/payment_settlements_page.dart` [lines 178–180](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/tools/presentation/payment_settlements_page.dart#L178-L180) and 579–581; `rules_page.dart` [lines 303–305](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/tools/presentation/rules_page.dart#L303-L305), 925–926, and 1032–1033; `features/analysis/presentation/analysis_page.dart` [lines 303–304](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/analysis/presentation/analysis_page.dart#L303-L304), 357–358, and 535–536; `features/insights/presentation/insights_page.dart` [lines 224–225](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/insights/presentation/insights_page.dart#L224-L225) and 263–264; `features/foundation/presentation/master_data_page.dart` [lines 98–100](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/master_data_page.dart#L98-L100) and 410–412; `contextual_pages.dart` 306–307; `statement_capture_page.dart` 1008–1009 and 1975–1976; `transactions_page.dart` 240–241, 1056–1057, 1589–1591, 1766–1809, and 2307–2357; `payment_sources_page.dart` 180–182 and 752–753; `review_page.dart` 285–386; and `features/financial_profile/presentation/financial_profile_page.dart` 153–218 and 1197–1198.
 - **Current behavior:** these call `ScaffoldMessenger.showSnackBar` directly, bypassing the shared duration, semantic color, replacement/ownership, close, and details behavior implemented by [`ButlerlyToast`](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/design_system/components/butlerly_toast.dart#L30-L168).

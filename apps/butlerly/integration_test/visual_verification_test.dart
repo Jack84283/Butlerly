@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 
@@ -6,12 +7,16 @@ import 'package:butlerly/app/locale/locale_provider.dart';
 import 'package:butlerly/app/router/app_router.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
+import 'package:butlerly/design_system/components/butlerly_components.dart';
+import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_page.dart';
 import 'package:butlerly/features/foundation/presentation/home_page.dart';
 import 'package:butlerly/features/foundation/presentation/review_page.dart';
 import 'package:butlerly/features/foundation/presentation/transactions_page.dart';
+import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/foundation.dart';
@@ -150,7 +155,7 @@ void main() {
         harness: harness,
         scenario: scenario,
       );
-      final verifiedApplicationState = await waitForVisualReadiness(
+      final verifiedPageState = await waitForVisualReadiness(
         scenarioId: scenario.id,
         expectedState: scenario.applicationState,
         probe: () => observeRenderedScenario(
@@ -160,6 +165,18 @@ void main() {
         ),
         pump: tester.pump,
       );
+      final feedbackState = _feedbackState(scenario);
+      final verifiedFeedbackState = feedbackState == null
+          ? null
+          : await _showAndVerifyFeedback(
+              tester: tester,
+              scenario: scenario,
+              feedbackState: feedbackState,
+            );
+      final verifiedApplicationState = <String, Object?>{
+        ...verifiedPageState,
+        'renderedFeedbackState': ?verifiedFeedbackState,
+      };
       final runtime = _readRuntimeConfiguration(tester, scenario);
       final verifiedRuntime = verifyVisualRuntimeConfiguration(
         scenario: scenario,
@@ -227,6 +244,7 @@ VisualRuntimeSnapshot _readRuntimeConfiguration(
     'transactions-populated' => find.byType(TransactionsPage),
     'analysis-populated-january-2026' => find.byType(AnalysisPage),
     'review-uncategorized' => find.byType(ReviewPage),
+    final state when state.startsWith('feedback-') => find.byType(HomePage),
     _ => throw StateError(
       'Scenario ${scenario.id} has no runtime configuration root.',
     ),
@@ -272,6 +290,125 @@ VisualRuntimeSnapshot _readRuntimeConfiguration(
         media.viewPadding == EdgeInsets.zero &&
         media.viewInsets == EdgeInsets.zero,
     route: appRouter.routeInformationProvider.value.uri.toString(),
+  );
+}
+
+String? _feedbackState(VisualVerificationScenario scenario) {
+  final state = scenario.applicationState;
+  return state.startsWith('feedback-')
+      ? state.substring('feedback-'.length)
+      : null;
+}
+
+Future<Map<String, Object?>> _showAndVerifyFeedback({
+  required WidgetTester tester,
+  required VisualVerificationScenario scenario,
+  required String feedbackState,
+}) async {
+  final page = find.byType(HomePage);
+  if (page.evaluate().length != 1) {
+    throw StateError(
+      'Scenario ${scenario.id} cannot render feedback without one Home page.',
+    );
+  }
+  final context = tester.element(page);
+  final l10n = context.l10n;
+  switch (feedbackState) {
+    case 'success':
+      ButlerlyToast.success(context, l10n.text('financialProfileSaved'));
+    case 'information':
+      ButlerlyToast.info(context, l10n.text('statementAlreadyImported'));
+    case 'warning':
+      ButlerlyToast.warning(context, l10n.text('statementRecoveryWarning'));
+    case 'error':
+      ButlerlyToast.transientError(
+        context,
+        l10n.text('financialProfileSaveFailed'),
+      );
+    case 'action':
+      ButlerlyToast.warning(
+        context,
+        l10n.text('transactionDeletedEvidenceCleanupPending'),
+        duration: const Duration(seconds: 4),
+        actionLabel: l10n.text('retry'),
+        onAction: () {},
+      );
+    case 'multiline':
+      ButlerlyToast.transientError(
+        context,
+        l10n.text('statementDuplicateCheckUnavailable'),
+      );
+    case 'persistent-error':
+      unawaited(
+        showButlerlyBottomSheet<void>(
+          context: context,
+          builder: (sheetContext) => ButlerlySheet(
+            title: Text(l10n.text('statementRecoveryWarning')),
+            content: ButlerlyErrorState(
+              title: l10n.text('statementProcessingFailed'),
+              message: null,
+              preserved: l10n.text('dataPreserved'),
+              actionLabel: l10n.text('retry'),
+              onAction: () {},
+            ),
+          ),
+        ),
+      );
+    default:
+      throw StateError(
+        'Scenario ${scenario.id} has unknown feedback state $feedbackState.',
+      );
+  }
+
+  return waitForVisualReadiness(
+    scenarioId: scenario.id,
+    expectedState: feedbackState,
+    probe: () {
+      if (feedbackState == 'persistent-error') {
+        final errorStates = find.byType(ButlerlyErrorState).evaluate().length;
+        final toastCount = find.byType(SnackBar).evaluate().length;
+        if (errorStates != 1 || toastCount != 0) {
+          return VisualReadinessObservation.pending(
+            'persistent error states: $errorStates; transient toasts: '
+            '$toastCount',
+          );
+        }
+        return VisualReadinessObservation.ready(
+          summary: 'verified persistent actionable error',
+          verifiedState: const <String, Object?>{
+            'notificationType': 'persistent-actionable-error',
+            'component': 'ButlerlyErrorState',
+            'toastCount': 0,
+          },
+        );
+      }
+      final status = switch (feedbackState) {
+        'information' => 'information',
+        'action' || 'warning' => 'warning',
+        'multiline' || 'error' => 'error',
+        _ => 'success',
+      };
+      final toast = find.byKey(ValueKey('butlerly-$status-toast'));
+      final actionReady =
+          feedbackState != 'action' ||
+          find.text(l10n.text('retry')).evaluate().length == 1;
+      if (toast.evaluate().length != 1 || !actionReady) {
+        return VisualReadinessObservation.pending(
+          'toast $status count: ${toast.evaluate().length}; '
+          'action ready: $actionReady',
+        );
+      }
+      return VisualReadinessObservation.ready(
+        summary: 'verified $feedbackState notification',
+        verifiedState: <String, Object?>{
+          'notificationType': feedbackState,
+          'component': 'ButlerlyToast',
+          'semanticStatus': status,
+          'action': feedbackState == 'action' ? 'retry' : 'none',
+        },
+      );
+    },
+    pump: tester.pump,
   );
 }
 

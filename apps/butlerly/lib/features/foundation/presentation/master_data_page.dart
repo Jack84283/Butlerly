@@ -4,6 +4,7 @@ import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_compact_section_selector.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
@@ -95,9 +96,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
   bool _accepted<T>(ApplicationResult<T> result) {
     if (result is ApplicationSuccess<T>) return true;
     if (!mounted) return false;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.text('dataPreserved'))));
+    ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
     return false;
   }
 
@@ -407,9 +406,7 @@ class _MasterDataList extends StatelessWidget {
 
   void _showFailure(BuildContext context) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.text('dataPreserved'))));
+    ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
   }
 
   @override

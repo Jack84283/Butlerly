@@ -6,6 +6,7 @@ import 'package:butlerly/core/import/local_csv_importer.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
@@ -303,9 +304,7 @@ class _ImportExportPageState extends State<ImportExportPage> {
         languageCode: languageCode,
       );
       if (!mounted || !saved) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('csvTemplateSaved'))),
-      );
+      ButlerlyToast.success(context, context.l10n.text('csvTemplateSaved'));
     } catch (_) {
       if (!mounted) return;
       await _showImportMessage(

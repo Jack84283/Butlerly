@@ -12,6 +12,7 @@ import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.
 import 'package:butlerly/design_system/components/butlerly_desktop_table_body.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
@@ -71,6 +72,53 @@ String statementImportReviewRoute(StatementImportSummary summary) {
     return '/review?view=duplicates';
   }
   return '/review?view=needsReview';
+}
+
+void _showTransientStatementMessage(
+  BuildContext context,
+  String message, {
+  required ButlerlyToastStatus status,
+  Future<void> Function()? retryAction,
+}) {
+  final actionLabel = retryAction == null ? null : context.l10n.text('retry');
+  final onAction = retryAction == null ? null : () => unawaited(retryAction());
+  final duration = retryAction == null
+      ? ButlerlyToast.transientDuration
+      : const Duration(seconds: 4);
+  switch (status) {
+    case ButlerlyToastStatus.success:
+      ButlerlyToast.success(
+        context,
+        message,
+        duration: duration,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
+    case ButlerlyToastStatus.information:
+      ButlerlyToast.info(
+        context,
+        message,
+        duration: duration,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
+    case ButlerlyToastStatus.warning:
+      ButlerlyToast.warning(
+        context,
+        message,
+        duration: duration,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
+    case ButlerlyToastStatus.error:
+      ButlerlyToast.transientError(
+        context,
+        message,
+        duration: duration,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
+  }
 }
 
 class CaptureRecoveryActions extends StatelessWidget {
@@ -324,10 +372,16 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
       final discarded = await services<LocalEvidenceStore>()
           .discardPendingGenericCapture(pending.source);
       if (discarded && mounted) {
-        _message(context.l10n.text('statementRecoveryDiscarded'));
+        _message(
+          context.l10n.text('statementRecoveryDiscarded'),
+          status: ButlerlyToastStatus.success,
+        );
         await _loadPendingGenericRecovery();
       } else if (mounted) {
-        _message(context.l10n.text('statementRecoveryWarning'));
+        _message(
+          context.l10n.text('statementRecoveryWarning'),
+          status: ButlerlyToastStatus.warning,
+        );
         await _loadPendingGenericRecovery();
       }
     } catch (_) {
@@ -345,14 +399,17 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
             captureKind: 'statement',
           );
       if (!mounted) return;
+      final messageKey = switch (resolution) {
+        PendingCaptureJournalResolution.repaired => 'captureRecoveryRepaired',
+        PendingCaptureJournalResolution.dismissed => 'captureRecoveryDismissed',
+        PendingCaptureJournalResolution.unavailable =>
+          'captureRecoveryRepairUnavailable',
+      };
       _message(
-        context.l10n.text(switch (resolution) {
-          PendingCaptureJournalResolution.repaired => 'captureRecoveryRepaired',
-          PendingCaptureJournalResolution.dismissed =>
-            'captureRecoveryDismissed',
-          PendingCaptureJournalResolution.unavailable =>
-            'captureRecoveryRepairUnavailable',
-        }),
+        context.l10n.text(messageKey),
+        status: resolution == PendingCaptureJournalResolution.unavailable
+            ? ButlerlyToastStatus.warning
+            : ButlerlyToastStatus.success,
       );
       await _loadPendingGenericRecovery();
     } catch (_) {
@@ -517,7 +574,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
           if (await store.completePendingStatementCapture(id)) {
             _pendingStatementId = null;
           }
-          _message(l10n.text('statementAlreadyImported'));
+          _message(
+            l10n.text('statementAlreadyImported'),
+            status: ButlerlyToastStatus.information,
+          );
           return false;
         }
       }
@@ -559,7 +619,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
             if (await store.completePendingStatementCapture(id)) {
               _pendingStatementId = null;
             }
-            _message(l10n.text('statementAlreadyImported'));
+            _message(
+              l10n.text('statementAlreadyImported'),
+              status: ButlerlyToastStatus.information,
+            );
             return false;
           }
         }
@@ -952,7 +1015,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
     final eligibility = await statement.canDeleteStatement(item.id);
     if (!mounted) return;
     if (eligibility is! ApplicationSuccess<bool> || !eligibility.value) {
-      _message(context.l10n.text('statementDeletionProtected'));
+      _message(
+        context.l10n.text('statementDeletionProtected'),
+        status: ButlerlyToastStatus.warning,
+      );
       return;
     }
     final confirmed = await showButlerlyBottomSheet<bool>(
@@ -986,7 +1052,10 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
     if (success) {
       if (_selectedStatementId == item.id) _closeStatementPanel();
       await _reload();
-      _message(l10n.text('statementDeleted'));
+      _message(
+        l10n.text('statementDeleted'),
+        status: ButlerlyToastStatus.success,
+      );
     } else {
       _message(
         l10n.text('statementDeleteFailed'),
@@ -999,22 +1068,18 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
     String value, {
     PreservedEvidenceSource? retrySource,
     Future<void> Function()? retryAction,
+    ButlerlyToastStatus status = ButlerlyToastStatus.error,
   }) {
     if (mounted) {
       setState(() => _busy = false);
       final retry =
           retryAction ??
           (retrySource == null ? null : () => _retryPreserved(retrySource));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(value),
-          action: retry == null
-              ? null
-              : SnackBarAction(
-                  label: context.l10n.text('retry'),
-                  onPressed: () => unawaited(retry()),
-                ),
-        ),
+      _showTransientStatementMessage(
+        context,
+        value,
+        status: status,
+        retryAction: retry,
       );
     }
   }
@@ -1888,7 +1953,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     }
     final digits = lastFour.text.trim();
     if (digits.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(digits)) {
-      _message(l10n.text('fourDigitsOrEmpty'));
+      _message(
+        l10n.text('fourDigitsOrEmpty'),
+        status: ButlerlyToastStatus.warning,
+      );
       name.dispose();
       lastFour.dispose();
       return;
@@ -1970,18 +2038,17 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
     }
   }
 
-  void _message(String text, {Future<void> Function()? retryAction}) {
+  void _message(
+    String text, {
+    Future<void> Function()? retryAction,
+    ButlerlyToastStatus status = ButlerlyToastStatus.error,
+  }) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(text),
-          action: retryAction == null
-              ? null
-              : SnackBarAction(
-                  label: context.l10n.text('retry'),
-                  onPressed: () => unawaited(retryAction()),
-                ),
-        ),
+      _showTransientStatementMessage(
+        context,
+        text,
+        status: status,
+        retryAction: retryAction,
       );
     }
   }
@@ -1989,7 +2056,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   Future<void> _importBatch() async {
     final sourceId = _sourceId;
     if (sourceId == null) {
-      _message(context.l10n.text('choosePaymentSourceToContinue'));
+      _message(
+        context.l10n.text('choosePaymentSourceToContinue'),
+        status: ButlerlyToastStatus.warning,
+      );
       return;
     }
     final authoritativeRows = await _authoritativeRowsForAction();
@@ -3165,7 +3235,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               onChanged: (value) async {
                 if (value == _sourceId) return;
                 if (_sourceLocked) {
-                  _message(context.l10n.text('statementConfirmedSourceLocked'));
+                  _message(
+                    context.l10n.text('statementConfirmedSourceLocked'),
+                    status: ButlerlyToastStatus.information,
+                  );
                   return;
                 }
                 if (value == null) {
