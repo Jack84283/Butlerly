@@ -4,6 +4,32 @@ import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+/// Declares application chrome that a floating Butlerly toast must clear.
+///
+/// Compact and Medium primary navigation is intentionally drawn over the page
+/// body instead of using [Scaffold.bottomNavigationBar]. The region keeps that
+/// app-owned geometry explicit without coupling the design-system component to
+/// the navigation implementation.
+class ButlerlyToastViewport extends InheritedWidget {
+  const ButlerlyToastViewport({
+    required this.bottomInset,
+    required super.child,
+    super.key,
+  });
+
+  final double bottomInset;
+
+  static double bottomInsetOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ButlerlyToastViewport>()
+          ?.bottomInset ??
+      0;
+
+  @override
+  bool updateShouldNotify(ButlerlyToastViewport oldWidget) =>
+      bottomInset != oldWidget.bottomInset;
+}
+
 /// An owned toast can only dismiss the same notification it created.
 ///
 /// Disposing a route must never dismiss a newer toast posted by another route.
@@ -238,6 +264,7 @@ abstract final class ButlerlyToast {
         key: ValueKey('butlerly-${status.name}-toast'),
         backgroundColor: background,
         behavior: SnackBarBehavior.floating,
+        margin: _responsiveMargin(context),
         duration: persistent ? _manualDismissDuration : duration,
         action: !persistent && actionLabel != null && onAction != null
             ? SnackBarAction(
@@ -247,6 +274,7 @@ abstract final class ButlerlyToast {
               )
             : null,
         content: Semantics(
+          key: ValueKey('butlerly-${status.name}-toast-content'),
           container: true,
           liveRegion: true,
           label: '${_semanticStatusLabel(context, status)}: $message',
@@ -273,6 +301,15 @@ abstract final class ButlerlyToast {
     ButlerlyToastStatus.warning => 'notificationWarning',
     ButlerlyToastStatus.error => 'notificationError',
   });
+
+  static EdgeInsets? _responsiveMargin(BuildContext context) {
+    final bottomInset = ButlerlyToastViewport.bottomInsetOf(context);
+    if (bottomInset <= 0) return null;
+
+    // Preserve Flutter's floating Snackbar defaults while reserving the exact
+    // app-chrome region declared by ButlerlyToastViewport.
+    return EdgeInsets.fromLTRB(15, 5, 15, 10 + bottomInset);
+  }
 }
 
 enum ButlerlyToastStatus { success, information, warning, error }

@@ -4,6 +4,53 @@ import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+double primaryNavigationHeightForContext({
+  required BuildContext context,
+  required double availableWidth,
+  required Map<int, NavigationDestination> destinations,
+  required List<int> visualBranchIndexes,
+}) {
+  final labelStyle = ButlerlyTypography.navigationLabel(
+    Theme.of(context).textTheme.labelSmall!,
+    color: context.colors.secondaryText,
+    selected: true,
+  );
+  // Measure labels against the actual pill content width. At narrow widths,
+  // the inset, border and destination margins can force another text line.
+  final pillAvailableWidth = availableWidth - 2 * ButlerlySpacing.standard;
+  final pillWidth = pillAvailableWidth > 390 ? 390.0 : pillAvailableWidth;
+  final itemWidth =
+      (pillWidth - 2 * ButlerlySize.dividerWidth) / visualBranchIndexes.length -
+      2 * ButlerlySpacing.micro;
+  final measuredHeight = compactNavigationHeightForLabels(
+    textScaler: MediaQuery.textScalerOf(context),
+    itemWidth: itemWidth,
+    standardLabels: [
+      for (final branchIndex in visualBranchIndexes)
+        if (branchIndex != 2)
+          compactNavigationLabel(
+            context,
+            destinations[branchIndex]!,
+            branchIndex,
+          ),
+    ],
+    addLabel: null,
+    labelStyle: labelStyle,
+    textDirection: Directionality.of(context),
+  );
+  // The shared measurement contract includes the legacy one-pixel edge
+  // allowance. Once large text forces the navigation above its baseline
+  // height, account for both sides of the new two-pixel border so the label
+  // slot remains fully laid out inside the bordered content.
+  if (measuredHeight <= ButlerlySize.navigationBarHeight) {
+    return measuredHeight;
+  }
+  return measuredHeight +
+      2 *
+          (ButlerlySize.primaryNavigationBorderWidth -
+              ButlerlySize.dividerWidth);
+}
+
 double compactNavigationHeightForLabels({
   required TextScaler textScaler,
   required double itemWidth,
@@ -165,46 +212,12 @@ class PrimaryBottomNavigation extends StatelessWidget {
   }
 
   double _navigationHeight(BuildContext context, double availableWidth) {
-    final labelStyle = ButlerlyTypography.navigationLabel(
-      Theme.of(context).textTheme.labelSmall!,
-      color: context.colors.secondaryText,
-      selected: true,
+    return primaryNavigationHeightForContext(
+      context: context,
+      availableWidth: availableWidth,
+      destinations: destinations,
+      visualBranchIndexes: visualBranchIndexes,
     );
-    // Measure labels against the actual pill content width. At narrow widths,
-    // the inset, border and destination margins can force another text line.
-    final pillAvailableWidth = availableWidth - 2 * ButlerlySpacing.standard;
-    final pillWidth = pillAvailableWidth > 390 ? 390.0 : pillAvailableWidth;
-    final itemWidth =
-        (pillWidth - 2 * ButlerlySize.dividerWidth) /
-            visualBranchIndexes.length -
-        2 * ButlerlySpacing.micro;
-    final measuredHeight = compactNavigationHeightForLabels(
-      textScaler: MediaQuery.textScalerOf(context),
-      itemWidth: itemWidth,
-      standardLabels: [
-        for (final branchIndex in visualBranchIndexes)
-          if (branchIndex != 2)
-            compactNavigationLabel(
-              context,
-              destinations[branchIndex]!,
-              branchIndex,
-            ),
-      ],
-      addLabel: null,
-      labelStyle: labelStyle,
-      textDirection: Directionality.of(context),
-    );
-    // The shared measurement contract includes the legacy one-pixel edge
-    // allowance. Once large text forces the navigation above its baseline
-    // height, account for both sides of the new two-pixel border so the
-    // label slot remains fully laid out inside the bordered content.
-    if (measuredHeight <= ButlerlySize.navigationBarHeight) {
-      return measuredHeight;
-    }
-    return measuredHeight +
-        2 *
-            (ButlerlySize.primaryNavigationBorderWidth -
-                ButlerlySize.dividerWidth);
   }
 
   @override

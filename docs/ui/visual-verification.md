@@ -46,9 +46,10 @@ accessibility-animation setting, normalized insets, and route from the mounted
 application. Requested configuration, verified runtime configuration,
 financial service state, and rendered application state are recorded as four
 separate metadata objects. Feedback scenarios additionally verify the expected
-production notification component, semantic type, action state, and the
-absence of a transient toast for the persistent actionable-error case before
-capture.
+production notification component, semantic type, action state, painted
+content bounds, and Compact/Medium primary-navigation clearance. The persistent
+actionable-error case verifies painted error-state bounds and the absence of a
+transient toast before capture.
 
 ## Default matrix
 
@@ -88,6 +89,10 @@ notification across the full Cartesian matrix:
 These scenarios mount the production app and routed synthetic Home state for
 Compact/Medium or Transactions state for Wide, then trigger the production
 `ButlerlyToast` component deterministically after page and financial readiness.
+Readiness waits for the notification's keyed content to be painted on-screen;
+a merely mounted Snackbar or an entrance frame cannot satisfy capture. Where
+the floating Compact/Medium navigation is present, the harness also compares
+the painted content bounds with the navigation bounds and fails on overlap.
 The persistent case renders the production
 `ButlerlyErrorState` in the shared sheet composition and verifies that no
 `SnackBar` exists. The synthetic financial seed remains `quiet-ledger-v2`.
@@ -156,8 +161,8 @@ It records, for each capture:
 - text scale and disabled-animation state;
 - normalized system-inset state;
 - application route/state and synthetic seed version;
-- expected and rendered feedback type, semantic status and action state for
-  feedback scenarios;
+- expected and rendered feedback type, semantic status, action state, painted
+  bounds, and applicable navigation-clearance result for feedback scenarios;
 - independently verified financial service results and the localized financial
   values and periods actually observed in production widgets;
 - full commit SHA, clean/development source status, Flutter and Dart versions,
@@ -208,7 +213,8 @@ component changes.
 - Check English, Simplified Chinese, Spanish, and applicable large text.
 - For feedback evidence, confirm the icon and localized severity label carry
   meaning without color, actions remain readable, multiline text is not
-  ellipsized, and the persistent-error capture contains no transient toast.
+  ellipsized, Compact/Medium notifications clear floating navigation, and the
+  persistent-error capture contains no transient toast.
 - Record the target, Flutter and Dart versions, source status, run directory,
   and repeatability result in PR validation evidence.
 - Treat a source-only concern as unverified until rendered evidence establishes

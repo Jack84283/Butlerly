@@ -1,4 +1,5 @@
 import 'package:butlerly/app/shell/shared/primary_bottom_navigation.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:flutter/material.dart';
@@ -27,33 +28,52 @@ class BottomNavigationPrimaryShell extends StatelessWidget {
   final Key navigationKey;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Stack(
-      fit: StackFit.expand,
-      children: [
-        SafeArea(
-          bottom: false,
-          child: ColoredBox(
-            key: bodySurfaceKey,
-            color:
-                ButlerlyLayout.modeForWidth(MediaQuery.sizeOf(context).width) ==
-                    ButlerlyLayoutMode.medium
-                ? context.colors.background
-                : context.colors.subtleSurface,
-            child: body,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final media = MediaQuery.of(context);
+      final navigationHeight = primaryNavigationHeightForContext(
+        context: context,
+        availableWidth: constraints.maxWidth,
+        destinations: destinations,
+        visualBranchIndexes: visualBranchIndexes,
+      );
+      final toastBottomInset =
+          navigationHeight +
+          ButlerlySpacing.compact +
+          media.padding.bottom +
+          ButlerlySpacing.primaryNavigationBottomLift;
+      return ButlerlyToastViewport(
+        bottomInset: toastBottomInset,
+        child: Scaffold(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              SafeArea(
+                bottom: false,
+                child: ColoredBox(
+                  key: bodySurfaceKey,
+                  color:
+                      ButlerlyLayout.modeForWidth(media.size.width) ==
+                          ButlerlyLayoutMode.medium
+                      ? context.colors.background
+                      : context.colors.subtleSurface,
+                  child: body,
+                ),
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: PrimaryBottomNavigation(
+                  navigationKey: navigationKey,
+                  destinations: destinations,
+                  visualBranchIndexes: visualBranchIndexes,
+                  currentIndex: currentIndex,
+                  onSelected: onSelected,
+                ),
+              ),
+            ],
           ),
         ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: PrimaryBottomNavigation(
-            navigationKey: navigationKey,
-            destinations: destinations,
-            visualBranchIndexes: visualBranchIndexes,
-            currentIndex: currentIndex,
-            onSelected: onSelected,
-          ),
-        ),
-      ],
-    ),
+      );
+    },
   );
 }

@@ -6,6 +6,7 @@ import 'package:butlerly/app/butlerly_app.dart';
 import 'package:butlerly/app/locale/locale_provider.dart';
 import 'package:butlerly/app/router/app_router.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
+import 'package:butlerly/app/shell/shared/primary_bottom_navigation.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
@@ -308,6 +309,10 @@ Future<Map<String, Object?>> _showAndVerifyFeedback({
   required VisualVerificationScenario scenario,
   required String feedbackState,
 }) async {
+  // Preference/theme resolution can replace the routed messenger once after
+  // structural readiness. Settle that application-owned rebuild, then resolve
+  // a fresh routed context for the deterministic feedback trigger.
+  await tester.pump(const Duration(milliseconds: 500));
   final page = scenario.layout == 'wide'
       ? find.byType(TransactionsPage)
       : find.byType(HomePage);
@@ -365,26 +370,48 @@ Future<Map<String, Object?>> _showAndVerifyFeedback({
         'Scenario ${scenario.id} has unknown feedback state $feedbackState.',
       );
   }
+  // A Snackbar enters on a later frame. Do not treat a mounted-but-unpainted
+  // notification as visual evidence.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
 
   return waitForVisualReadiness(
     scenarioId: scenario.id,
     expectedState: feedbackState,
     probe: () {
       if (feedbackState == 'persistent-error') {
-        final errorStates = find.byType(ButlerlyErrorState).evaluate().length;
+        final errorState = find.byType(ButlerlyErrorState);
+        final errorStates = errorState.evaluate().length;
         final toastCount = find.byType(SnackBar).evaluate().length;
-        if (errorStates != 1 || toastCount != 0) {
+        final errorRect = errorStates == 1
+            ? tester.getRect(errorState)
+            : Rect.zero;
+        final onScreen =
+            errorStates == 1 &&
+            errorRect.width > 0 &&
+            errorRect.height > 0 &&
+            errorRect.left >= 0 &&
+            errorRect.top >= 0 &&
+            errorRect.right <= scenario.viewport.width &&
+            errorRect.bottom <= scenario.viewport.height;
+        if (errorStates != 1 || toastCount != 0 || !onScreen) {
           return VisualReadinessObservation.pending(
             'persistent error states: $errorStates; transient toasts: '
-            '$toastCount',
+            '$toastCount; rect: $errorRect; on screen: $onScreen',
           );
         }
         return VisualReadinessObservation.ready(
           summary: 'verified persistent actionable error',
-          verifiedState: const <String, Object?>{
+          verifiedState: <String, Object?>{
             'notificationType': 'persistent-actionable-error',
             'component': 'ButlerlyErrorState',
             'toastCount': 0,
+            'paintedRect': <String, double>{
+              'left': errorRect.left,
+              'top': errorRect.top,
+              'right': errorRect.right,
+              'bottom': errorRect.bottom,
+            },
           },
         );
       }
@@ -394,14 +421,33 @@ Future<Map<String, Object?>> _showAndVerifyFeedback({
         'multiline' || 'error' => 'error',
         _ => 'success',
       };
-      final toast = find.byKey(ValueKey('butlerly-$status-toast'));
+      final snackbar = find.byType(SnackBar);
+      final toast = find.byKey(ValueKey('butlerly-$status-toast-content'));
       final actionReady =
           feedbackState != 'action' ||
           find.text(l10n.text('retry')).evaluate().length == 1;
-      if (toast.evaluate().length != 1 || !actionReady) {
+      final toastReady =
+          snackbar.evaluate().length == 1 && toast.evaluate().length == 1;
+      final toastRect = toastReady ? tester.getRect(toast) : Rect.zero;
+      final viewport = scenario.viewport;
+      final onScreen =
+          toastReady &&
+          toastRect.width > 0 &&
+          toastRect.height > 0 &&
+          toastRect.left >= 0 &&
+          toastRect.top >= 0 &&
+          toastRect.right <= viewport.width &&
+          toastRect.bottom <= viewport.height;
+      final navigation = find.byType(PrimaryBottomNavigation);
+      final navigationClear = !onScreen || navigation.evaluate().isEmpty
+          ? true
+          : toastRect.bottom <= tester.getRect(navigation).top;
+      if (!toastReady || !actionReady || !onScreen || !navigationClear) {
         return VisualReadinessObservation.pending(
-          'toast $status count: ${toast.evaluate().length}; '
-          'action ready: $actionReady',
+          'toast $status count: ${snackbar.evaluate().length}; '
+          'painted content count: ${toast.evaluate().length}; '
+          'action ready: $actionReady; rect: $toastRect; '
+          'on screen: $onScreen; navigation clear: $navigationClear',
         );
       }
       return VisualReadinessObservation.ready(
@@ -411,10 +457,18 @@ Future<Map<String, Object?>> _showAndVerifyFeedback({
           'component': 'ButlerlyToast',
           'semanticStatus': status,
           'action': feedbackState == 'action' ? 'retry' : 'none',
+          'paintedRect': <String, double>{
+            'left': toastRect.left,
+            'top': toastRect.top,
+            'right': toastRect.right,
+            'bottom': toastRect.bottom,
+          },
+          'navigationClear': navigationClear,
         },
       );
     },
     pump: tester.pump,
+    timeout: const Duration(seconds: 3),
   );
 }
 

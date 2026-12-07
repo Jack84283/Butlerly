@@ -30,6 +30,7 @@ void main() {
     final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(snackbar.backgroundColor, ButlerlySemanticColors.light.success);
     expect(snackbar.duration, const Duration(seconds: 5));
+    expect(snackbar.margin, isNull);
     expect(find.text('Encrypted backup saved'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 4));
@@ -176,6 +177,58 @@ void main() {
     expect(find.text(message), findsOneWidget);
     expect(find.bySemanticsLabel('Advertencia: $message'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compact toast clears declared floating navigation', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    late BuildContext toastContext;
+    const navigationHeight = 76.0;
+    const navigationKey = ValueKey('test-floating-navigation');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ButlerlyToastViewport(
+          bottomInset: navigationHeight,
+          child: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                Builder(
+                  builder: (context) {
+                    toastContext = context;
+                    return const SizedBox.shrink();
+                  },
+                ),
+                const Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SizedBox(
+                    key: navigationKey,
+                    width: double.infinity,
+                    height: navigationHeight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    ButlerlyToast.success(toastContext, 'Saved');
+    await tester.pumpAndSettle();
+
+    final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snackbar.margin, const EdgeInsets.fromLTRB(15, 5, 15, 86));
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('butlerly-success-toast-content')))
+          .bottom,
+      lessThanOrEqualTo(tester.getRect(find.byKey(navigationKey)).top),
+    );
   });
 
   testWidgets('error toast stays red until Close and Details never closes it', (

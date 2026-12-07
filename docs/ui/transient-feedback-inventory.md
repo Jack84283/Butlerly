@@ -71,7 +71,10 @@ labels, natural multiline text, and replacement rather than stacking. A newer
 result invalidates an older route-owned dismissal token. Optional actions and
 durations preserve retry behavior; swipe/dismissal changes no application
 state. The owned persistent-error handle still prevents a disposed route from
-dismissing a newer route's feedback.
+dismissing a newer route's feedback. Compact and Medium primary shells declare
+their measured floating-navigation inset to the shared component, so transient
+feedback clears the navigation without changing secondary-route or Wide
+placement.
 
 The component does not play audio. Transaction create/update and Receipt
 Capture keep confirmation sound ownership at their successful operation
