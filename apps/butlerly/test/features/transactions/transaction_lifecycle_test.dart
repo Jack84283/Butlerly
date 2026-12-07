@@ -1738,9 +1738,9 @@ void main() {
           ),
         ]
         ..removeIfUnreferencedResults.addAll([false, true]);
-      final evidenceDirectory = Directory(
-        '/private/tmp',
-      ).createTempSync('butlerly-delete-cleanup-');
+      final evidenceDirectory = Directory.systemTemp.createTempSync(
+        'butlerly-delete-cleanup-',
+      );
       addTearDown(() => evidenceDirectory.deleteSync(recursive: true));
       services.registerSingleton<LocalEvidenceStore>(
         LocalEvidenceStore(
