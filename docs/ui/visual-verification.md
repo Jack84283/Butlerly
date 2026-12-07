@@ -16,8 +16,8 @@ It changes only test-owned conditions:
 
 - a temporary database and evidence directory are created and deleted for the
   run;
-- the synthetic seed is versioned as `quiet-ledger-v1` and uses fixed January
-  2026 records with names beginning with `Synthetic`;
+- the synthetic seed is versioned as `quiet-ledger-v2` and uses fixed December
+  2025 and January 2026 records with names beginning with `Synthetic`;
 - Compact Home's existing test clock is fixed at 2026-01-15;
 - the logical viewport and text scale are set by the Flutter test binding;
 - system padding/insets are normalized to zero so the requested logical
@@ -51,7 +51,9 @@ separate metadata objects.
 
 The bounded matrix covers all nine independent appearance/accent resolutions,
 all supported locales, large text, the requested widths, and the approved
-tablet-landscape promotion. It is defined in
+tablet-landscape promotion. A focused Compact Home scenario supplements the
+core matrix for Design V2 Task 2 (PR #481) without introducing another
+appearance/accent resolution. It is defined in
 `apps/butlerly/integration_test/support/visual_verification_scenarios.dart`.
 
 | Scenario | Logical viewport | Layout | Appearance / accent | Locale | Text scale | State |
@@ -64,6 +66,7 @@ tablet-landscape promotion. It is defined in
 | Wide Transactions | 1280×800 | Wide | Navy / Green | Spanish | 1.3 | Populated list |
 | Wide Review | 1440×900 | Wide | Dark / Butler Red | English | 1.0 | Uncategorized review |
 | Compact Home | 390×844 | Compact | Dark / Sky Blue | Simplified Chinese | 1.3 | Populated Home |
+| Compact Home (Task 2) | 390×844 | Compact | Navy / Green | Spanish | 1.0 | Populated Home |
 | Wide Transactions | 1024×768 | Wide | Dark / Green | Spanish | 1.0 | Populated list |
 
 `System` is not a tenth resolved palette: it follows native Light or Dark and

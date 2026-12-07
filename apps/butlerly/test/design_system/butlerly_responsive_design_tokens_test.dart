@@ -41,6 +41,38 @@ void main() {
     }
   });
 
+  test('Home summary geometry preserves Compact V2 and desktop contracts', () {
+    final compact = ButlerlyHomeSummaryGeometryTokens.forMode(
+      ButlerlyLayoutMode.compact,
+    );
+    final medium = ButlerlyHomeSummaryGeometryTokens.forMode(
+      ButlerlyLayoutMode.medium,
+    );
+    final wide = ButlerlyHomeSummaryGeometryTokens.forMode(
+      ButlerlyLayoutMode.wide,
+    );
+
+    expect(compact.tilePadding, const EdgeInsets.fromLTRB(4, 8, 4, 4));
+    expect(compact.interTileGap, 4);
+    expect(compact.iconLabelGap, 4);
+    expect(compact.labelValueGap, 0);
+    expect(compact.valueComparisonGap, 0);
+    expect(compact.labelHeight, 18);
+    expect(compact.valueHeight, 24);
+    expect(compact.comparisonLineHeight, 1.1);
+    expect(compact.comparisonHeight, isNull);
+
+    expect(medium.tilePadding, const EdgeInsets.fromLTRB(4, 10, 4, 12));
+    expect(medium.interTileGap, 8);
+    expect(medium.iconLabelGap, 6);
+    expect(medium.labelValueGap, 4);
+    expect(medium.valueComparisonGap, 4);
+    expect(medium.labelHeight, 20);
+    expect(medium.valueHeight, 28);
+    expect(medium.comparisonHeight, 16);
+    expect(wide, same(medium));
+  });
+
   test(
     'Transaction row scale varies by mode without shrinking touch targets',
     () {

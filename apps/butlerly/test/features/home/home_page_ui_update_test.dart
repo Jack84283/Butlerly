@@ -405,15 +405,15 @@ void main() {
     ]..sort();
     expect(
       tester.getTopLeft(income).dy - firstRowBottom.last,
-      closeTo(ButlerlySpacing.compact, 0.01),
+      closeTo(ButlerlySpacing.micro, 0.01),
     );
     expect(
       tester.getTopLeft(transactions).dx - tester.getTopRight(spending).dx,
-      closeTo(ButlerlySpacing.compact, 0.01),
+      closeTo(ButlerlySpacing.micro, 0.01),
     );
     expect(
       tester.getTopLeft(net).dx - tester.getTopRight(income).dx,
-      closeTo(ButlerlySpacing.compact, 0.01),
+      closeTo(ButlerlySpacing.micro, 0.01),
     );
     expect(tester.takeException(), isNull);
   });
@@ -458,6 +458,10 @@ void main() {
       expect(section, findsOneWidget);
       expect(tester.widget<Semantics>(section).container, isTrue);
       expect(
+        tester.getTopLeft(section).dx,
+        closeTo(ButlerlySpacing.pagePadding, 0.01),
+      );
+      expect(
         find.descendant(of: section, matching: find.byType(ButlerlyCard)),
         findsNothing,
       );
@@ -491,7 +495,12 @@ void main() {
           matching: find.text('N/A'),
         );
         expect(comparison, findsOneWidget);
-        expect(tester.widget<Text>(comparison).maxLines, 1);
+        expect(tester.widget<Text>(comparison).maxLines, isNull);
+        expect(tester.widget<Text>(comparison).softWrap, isTrue);
+        expect(
+          find.ancestor(of: comparison, matching: find.byType(FittedBox)),
+          findsNothing,
+        );
         expect(
           find.descendant(
             of: metric,
@@ -519,43 +528,54 @@ void main() {
   testWidgets('Medium and Wide monthly summary retain the outer card', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(900, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    for (final theme in [AppTheme.light, AppTheme.dark]) {
-      await tester.pumpWidget(_testApp(router, theme: theme));
-      await tester.pumpAndSettle();
+    for (final size in const [
+      Size(900, 1000),
+      Size(834, 600),
+      Size(1024, 900),
+    ]) {
+      tester.view.physicalSize = size;
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(_testApp(router, theme: theme));
+        await tester.pumpAndSettle();
 
-      final summary = tester.widget<ButlerlyCard>(
-        find.byKey(const ValueKey('home-summary-card')),
-      );
-      expect(summary.color, isNull);
-      expect(
-        theme.cardTheme.color,
-        theme.extension<ButlerlySemanticColors>()!.cardSurface,
-      );
-      final spending = find.byKey(
-        const ValueKey('home-summary-inner-spending'),
-      );
-      final transactions = find.byKey(
-        const ValueKey('home-summary-inner-transactions'),
-      );
-      final income = find.byKey(const ValueKey('home-summary-inner-income'));
-      final net = find.byKey(const ValueKey('home-summary-inner-net-position'));
-      expect(
-        tester.getTopLeft(transactions).dx - tester.getTopRight(spending).dx,
-        closeTo(ButlerlySpacing.compact, 0.01),
-      );
-      expect(
-        tester.getTopLeft(income).dx - tester.getTopRight(transactions).dx,
-        closeTo(ButlerlySpacing.compact, 0.01),
-      );
-      expect(
-        tester.getTopLeft(net).dx - tester.getTopRight(income).dx,
-        closeTo(ButlerlySpacing.compact, 0.01),
-      );
+        final summary = tester.widget<ButlerlyCard>(
+          find.byKey(const ValueKey('home-summary-card')),
+        );
+        expect(summary.color, isNull, reason: '$size');
+        expect(
+          theme.cardTheme.color,
+          theme.extension<ButlerlySemanticColors>()!.cardSurface,
+        );
+        final spending = find.byKey(
+          const ValueKey('home-summary-inner-spending'),
+        );
+        final transactions = find.byKey(
+          const ValueKey('home-summary-inner-transactions'),
+        );
+        final income = find.byKey(const ValueKey('home-summary-inner-income'));
+        final net = find.byKey(
+          const ValueKey('home-summary-inner-net-position'),
+        );
+        expect(
+          tester.getTopLeft(transactions).dx - tester.getTopRight(spending).dx,
+          closeTo(ButlerlySpacing.compact, 0.01),
+          reason: '$size',
+        );
+        expect(
+          tester.getTopLeft(income).dx - tester.getTopRight(transactions).dx,
+          closeTo(ButlerlySpacing.compact, 0.01),
+          reason: '$size',
+        );
+        expect(
+          tester.getTopLeft(net).dx - tester.getTopRight(income).dx,
+          closeTo(ButlerlySpacing.compact, 0.01),
+          reason: '$size',
+        );
+      }
     }
   });
 

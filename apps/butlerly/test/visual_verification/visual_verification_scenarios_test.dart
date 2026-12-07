@@ -5,7 +5,7 @@ import '../../integration_test/support/visual_verification_selection.dart';
 
 void main() {
   test('matrix covers approved appearances, accents, locales, and widths', () {
-    expect(visualVerificationSeedVersion, 'quiet-ledger-v1');
+    expect(visualVerificationSeedVersion, 'quiet-ledger-v2');
     expect(
       visualVerificationScenarios
           .map((scenario) => scenario.appearance)
@@ -70,6 +70,33 @@ void main() {
       'dark/skyBlue',
       'dark/green',
     });
+  });
+
+  test('focused Compact Home scenarios cover the Task 2 review matrix', () {
+    final homeScenarios = visualVerificationScenarios
+        .where((scenario) => scenario.applicationState.startsWith('home-'))
+        .toList(growable: false);
+
+    expect(homeScenarios.map((scenario) => scenario.viewport.width).toSet(), {
+      320,
+      390,
+    });
+    expect(homeScenarios.map((scenario) => scenario.appearance).toSet(), {
+      'light',
+      'navy',
+      'dark',
+    });
+    expect(homeScenarios.map((scenario) => scenario.accent).toSet(), {
+      'butlerRed',
+      'skyBlue',
+      'green',
+    });
+    expect(homeScenarios.map((scenario) => scenario.locale).toSet(), {
+      'en',
+      'es',
+      'zh',
+    });
+    expect(homeScenarios.any((scenario) => scenario.textScale == 1.3), isTrue);
   });
 
   test('default and all selections return the complete registry', () {

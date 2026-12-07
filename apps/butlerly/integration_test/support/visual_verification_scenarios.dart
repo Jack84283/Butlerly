@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'visual_verification_selection.dart';
 
-const visualVerificationSeedVersion = 'quiet-ledger-v1';
+const visualVerificationSeedVersion = 'quiet-ledger-v2';
 
 @immutable
 final class VisualVerificationScenario {
@@ -140,6 +140,18 @@ const visualVerificationScenarios = <VisualVerificationScenario>[
     locale: 'zh',
     formattingLocale: 'zh-CN',
     textScale: 1.3,
+    route: '/',
+    applicationState: 'home-populated-january-2026',
+  ),
+  VisualVerificationScenario(
+    id: 'compact-390-navy-green-home-es',
+    viewport: Size(390, 844),
+    layout: 'compact',
+    appearance: 'navy',
+    accent: 'green',
+    locale: 'es',
+    formattingLocale: 'es-ES',
+    textScale: 1,
     route: '/',
     applicationState: 'home-populated-january-2026',
   ),

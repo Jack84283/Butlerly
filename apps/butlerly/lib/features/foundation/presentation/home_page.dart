@@ -992,6 +992,7 @@ class _HomeSummaryCard extends StatelessWidget {
         const SizedBox(height: ButlerlySpacing.small),
         LayoutBuilder(
           builder: (context, constraints) {
+            final summaryGeometry = context.designTokens.homeSummaryGeometry;
             final metrics = [
               (
                 key: const ValueKey('home-summary-metric-spending'),
@@ -1069,7 +1070,7 @@ class _HomeSummaryCard extends StatelessWidget {
               children: [
                 for (var index = start; index < end; index++) ...[
                   if (index > start)
-                    const SizedBox(width: ButlerlySpacing.compact),
+                    SizedBox(width: summaryGeometry.interTileGap),
                   Expanded(child: cards[index]),
                 ],
               ],
@@ -1078,7 +1079,7 @@ class _HomeSummaryCard extends StatelessWidget {
                 ? Column(
                     children: [
                       metricRow(0, 2),
-                      const SizedBox(height: ButlerlySpacing.compact),
+                      SizedBox(height: summaryGeometry.interTileGap),
                       metricRow(2, 4),
                     ],
                   )
@@ -1156,31 +1157,20 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
       currency: currency,
     );
     final compact = context.designTokens.mode == ButlerlyLayoutMode.compact;
+    final geometry = context.designTokens.homeSummaryGeometry;
     final foreground = context.colors.primaryText;
     final mutedForeground = context.colors.secondaryText;
     final comparisonStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
       color: percentValue == null ? mutedForeground : foreground,
       fontWeight: FontWeight.w600,
-      height: compact ? 1.1 : null,
+      height: compact ? geometry.comparisonLineHeight : null,
     );
     return Container(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,
         borderRadius: BorderRadius.circular(16),
       ),
-      padding: compact
-          ? const EdgeInsets.fromLTRB(
-              ButlerlySpacing.micro,
-              ButlerlySpacing.compact,
-              ButlerlySpacing.micro,
-              ButlerlySpacing.small,
-            )
-          : const EdgeInsets.fromLTRB(
-              ButlerlySpacing.micro,
-              10,
-              ButlerlySpacing.micro,
-              ButlerlySpacing.small,
-            ),
+      padding: geometry.tilePadding,
       child: Column(
         key: titleKey,
         mainAxisSize: MainAxisSize.min,
@@ -1191,14 +1181,10 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
             backgroundColor: color.withValues(alpha: .18),
             child: Icon(icon, color: foreground, size: 18),
           ),
-          SizedBox(
-            height: compact
-                ? ButlerlySpacing.micro
-                : ButlerlySpacing.microSmall,
-          ),
+          SizedBox(height: geometry.iconLabelGap),
           SizedBox(
             width: double.infinity,
-            height: compact ? 18 : 20,
+            height: geometry.labelHeight,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
@@ -1212,12 +1198,10 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(
-            height: compact ? ButlerlySpacing.none : ButlerlySpacing.micro,
-          ),
+          SizedBox(height: geometry.labelValueGap),
           SizedBox(
             width: double.infinity,
-            height: compact ? 24 : 28,
+            height: geometry.valueHeight,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
@@ -1232,22 +1216,31 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(
-            height: compact ? ButlerlySpacing.none : ButlerlySpacing.micro,
-          ),
-          SizedBox(
-            width: double.infinity,
-            height: compact ? 18 : 16,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+          SizedBox(height: geometry.valueComparisonGap),
+          if (compact)
+            SizedBox(
+              width: double.infinity,
               child: Text(
                 comparisonText,
-                maxLines: 1,
+                softWrap: true,
                 textAlign: TextAlign.center,
                 style: comparisonStyle,
               ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              height: geometry.comparisonHeight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  comparisonText,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: comparisonStyle,
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );

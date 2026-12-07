@@ -236,7 +236,7 @@ Map<String, Object?> _metadata() => <String, Object?>{
   'schemaVersion': 2,
   'scenarioId': _scenarioId,
   'commitSha': 'abc123',
-  'dataSeedVersion': 'quiet-ledger-v1',
+  'dataSeedVersion': 'quiet-ledger-v2',
   'capturePlatform': 'macos',
   'targetPlatform': 'macOS',
   'captureTarget': 'macos',
