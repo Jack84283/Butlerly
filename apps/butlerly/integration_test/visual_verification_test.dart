@@ -244,7 +244,10 @@ VisualRuntimeSnapshot _readRuntimeConfiguration(
     'transactions-populated' => find.byType(TransactionsPage),
     'analysis-populated-january-2026' => find.byType(AnalysisPage),
     'review-uncategorized' => find.byType(ReviewPage),
-    final state when state.startsWith('feedback-') => find.byType(HomePage),
+    final state when state.startsWith('feedback-') =>
+      scenario.layout == 'wide'
+          ? find.byType(TransactionsPage)
+          : find.byType(HomePage),
     _ => throw StateError(
       'Scenario ${scenario.id} has no runtime configuration root.',
     ),
@@ -305,10 +308,13 @@ Future<Map<String, Object?>> _showAndVerifyFeedback({
   required VisualVerificationScenario scenario,
   required String feedbackState,
 }) async {
-  final page = find.byType(HomePage);
+  final page = scenario.layout == 'wide'
+      ? find.byType(TransactionsPage)
+      : find.byType(HomePage);
   if (page.evaluate().length != 1) {
     throw StateError(
-      'Scenario ${scenario.id} cannot render feedback without one Home page.',
+      'Scenario ${scenario.id} cannot render feedback without one routed '
+      'application page.',
     );
   }
   final context = tester.element(page);

@@ -212,7 +212,7 @@ const visualVerificationScenarios = <VisualVerificationScenario>[
     locale: 'en',
     formattingLocale: 'en-US',
     textScale: 1,
-    route: '/',
+    route: '/transactions?from=2026-01-01&to=2026-01-31',
     applicationState: 'feedback-error',
   ),
   VisualVerificationScenario(
@@ -224,7 +224,7 @@ const visualVerificationScenarios = <VisualVerificationScenario>[
     locale: 'es',
     formattingLocale: 'es-ES',
     textScale: 1,
-    route: '/',
+    route: '/transactions?from=2026-01-01&to=2026-01-31',
     applicationState: 'feedback-action',
   ),
   VisualVerificationScenario(
@@ -248,7 +248,7 @@ const visualVerificationScenarios = <VisualVerificationScenario>[
     locale: 'en',
     formattingLocale: 'en-US',
     textScale: 1,
-    route: '/',
+    route: '/transactions?from=2026-01-01&to=2026-01-31',
     applicationState: 'feedback-persistent-error',
   ),
 ];

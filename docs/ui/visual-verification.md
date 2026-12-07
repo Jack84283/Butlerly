@@ -85,9 +85,10 @@ notification across the full Cartesian matrix:
 | Multiline transient error | 390×844 | Compact | Dark / Sky Blue | Simplified Chinese | 1.3 |
 | Persistent actionable error outside toast | 1440×900 | Wide | Light / Butler Red | English | 1.0 |
 
-These scenarios mount the production app and routed synthetic Home state, then
-trigger the production `ButlerlyToast` component deterministically after page
-and financial readiness. The persistent case renders the production
+These scenarios mount the production app and routed synthetic Home state for
+Compact/Medium or Transactions state for Wide, then trigger the production
+`ButlerlyToast` component deterministically after page and financial readiness.
+The persistent case renders the production
 `ButlerlyErrorState` in the shared sheet composition and verifies that no
 `SnackBar` exists. The synthetic financial seed remains `quiet-ledger-v2`.
 

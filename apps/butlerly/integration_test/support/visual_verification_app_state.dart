@@ -27,7 +27,9 @@ Future<Map<String, Object?>> verifyExpectedFinancialState({
   required VisualVerificationScenario scenario,
 }) {
   if (scenario.applicationState.startsWith('feedback-')) {
-    return _verifyHomeState(harness, scenario);
+    return scenario.layout == 'wide'
+        ? _verifyTransactionsState(harness, scenario)
+        : _verifyHomeState(harness, scenario);
   }
   return switch (scenario.applicationState) {
     'home-populated-january-2026' => _verifyHomeState(harness, scenario),
@@ -136,15 +138,27 @@ VisualReadinessObservation observeRenderedScenario({
             'reviewActionSurface',
           ),
     final state when state.startsWith('feedback-') =>
-      required(find.byType(HomePage), 'homePage') &&
-          required(
-            find.byKey(const ValueKey('home-summary-card')),
-            'summaryCard',
-          ) &&
-          required(
-            find.text('Synthetic review purchase'),
-            'syntheticRecentTransaction',
-          ),
+      scenario.layout == 'wide'
+          ? required(find.byType(TransactionsPage), 'transactionsPage') &&
+                required(
+                  find.byKey(
+                    const ValueKey('transactions-active-filter-summary'),
+                  ),
+                  'dateRangeSummary',
+                ) &&
+                required(
+                  find.text('Synthetic review purchase'),
+                  'syntheticTransaction',
+                )
+          : required(find.byType(HomePage), 'homePage') &&
+                required(
+                  find.byKey(const ValueKey('home-summary-card')),
+                  'summaryCard',
+                ) &&
+                required(
+                  find.text('Synthetic review purchase'),
+                  'syntheticRecentTransaction',
+                ),
     _ => false,
   };
 
@@ -197,7 +211,15 @@ VisualReadinessObservation observeRenderedFinancialState({
     case 'review-uncategorized':
       _observeReviewFinancialState(tester, verifiedFinancialState, verifier);
     case final state when state.startsWith('feedback-'):
-      _observeHomeFinancialState(tester, verifiedFinancialState, verifier);
+      if (scenario.layout == 'wide') {
+        _observeTransactionsFinancialState(
+          tester,
+          verifiedFinancialState,
+          verifier,
+        );
+      } else {
+        _observeHomeFinancialState(tester, verifiedFinancialState, verifier);
+      }
     default:
       verifier.mismatch(
         'application state',
