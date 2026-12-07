@@ -21,7 +21,7 @@ The audit reconciled documentation to current implementation and approved merged
 
 No unresolved financial, persistence, privacy, or destructive-behavior conflict was found after applying the user's explicit instruction to verify values against `ButlerlySemanticColors`. PR #481 resolves the approved Compact Home bottom-padding, inter-tile-spacing, and comparison-wrapping mismatch without changing financial meaning or Medium/Wide composition. V2 introduces no new color, typeface, geometry, breakpoint, component, or runtime behavior beyond that approved correction.
 
-Remaining design-system gaps are narrower: no universal dialog, pagination, specialized numeric/currency field, search-field, or segmented-control abstraction; some raw feature-owned status/presentation colors; a legacy inactive wide shell; and incomplete rendered/native accessibility evidence. Issue #467 completes the source-confirmed DS-01 shared-toast adoption work without changing persistent recovery surfaces.
+Remaining design-system gaps are narrower: no universal dialog, pagination, specialized numeric/currency field, search-field, or segmented-control abstraction; some raw feature-owned status/presentation colors; a legacy inactive wide shell; and incomplete rendered/native accessibility evidence. Issue #467 / PR #482 completes the source-confirmed DS-01 shared-toast adoption work without changing persistent recovery surfaces.
 
 ## Evidence and severity
 
@@ -52,7 +52,7 @@ Source links below are pinned to the reviewed commit so a later refactor does no
 
 #### DS-01 — Raw transient-feedback calls (P2 confirmed adoption gap)
 
-**Implementation update for Issue #467:** the pinned evidence below describes
+**Implementation update for Issue #467 / PR #482:** the pinned evidence below describes
 the pre-migration baseline. The current audit classified all 37 direct
 feature-level display sites and migrated them to `ButlerlyToast`; the only
 remaining `showSnackBar` call is the shared Flutter adapter. Warning and

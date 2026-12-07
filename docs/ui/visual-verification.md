@@ -72,7 +72,7 @@ appearance/accent resolution. It is defined in
 | Compact Home (Task 2) | 390×844 | Compact | Navy / Green | Spanish | 1.0 | Populated Home |
 | Wide Transactions | 1024×768 | Wide | Dark / Green | Spanish | 1.0 | Populated list |
 
-Issue #467 adds a bounded feedback subset rather than multiplying every
+Issue #467 / PR #482 adds a bounded feedback subset rather than multiplying every
 notification across the full Cartesian matrix:
 
 | Feedback state | Logical viewport | Layout | Appearance / accent | Locale | Text scale |

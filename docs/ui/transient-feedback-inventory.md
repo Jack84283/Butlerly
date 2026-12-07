@@ -1,6 +1,6 @@
 # Butlerly transient-feedback inventory
 
-Status: current implementation inventory for [Issue #467](https://github.com/Jack84283/Butlerly/issues/467)
+Status: current implementation inventory for [Issue #467](https://github.com/Jack84283/Butlerly/issues/467) and [PR #482](https://github.com/Jack84283/Butlerly/pull/482)
 
 This inventory records the Design V2 DS-01 source audit. It is implementation
 evidence, not a second notification specification. `DESIGN.md` remains the
