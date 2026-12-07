@@ -231,6 +231,66 @@ void main() {
     );
   });
 
+  testWidgets(
+    'retained messenger target shows post-route feedback with current inset',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 700);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      late ScaffoldMessengerState messenger;
+      late StateSetter setHostState;
+      var showNavigation = true;
+      var retryCount = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              setHostState = setState;
+              final content = Scaffold(
+                body: Builder(
+                  builder: (context) {
+                    messenger = ScaffoldMessenger.of(context);
+                    return const SizedBox.shrink();
+                  },
+                ),
+              );
+              return showNavigation
+                  ? ButlerlyToastViewport(bottomInset: 76, child: content)
+                  : content;
+            },
+          ),
+        ),
+      );
+
+      // The retained messenger's own context is not below its inherited
+      // ScaffoldMessenger scope. This API must not resolve it again.
+      ButlerlyToast.warningOn(
+        messenger,
+        'Cleanup pending',
+        duration: const Duration(seconds: 4),
+        actionLabel: 'Retry',
+        onAction: () => retryCount++,
+      );
+      await tester.pumpAndSettle();
+
+      final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackbar.margin, const EdgeInsets.fromLTRB(15, 5, 15, 86));
+      expect(find.text('Cleanup pending'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(retryCount, 1);
+
+      setHostState(() => showNavigation = false);
+      await tester.pumpAndSettle();
+      ButlerlyToast.successOn(messenger, 'Cleanup complete');
+      await tester.pumpAndSettle();
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).margin, isNull);
+      expect(find.text('Cleanup complete'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('error toast stays red until Close and Details never closes it', (
     tester,
   ) async {

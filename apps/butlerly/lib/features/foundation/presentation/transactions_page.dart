@@ -1759,18 +1759,25 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           .where((value) => value.isNotEmpty)
           .toList(growable: false);
       final messenger = ScaffoldMessenger.of(context);
-      ButlerlyToast.warning(
-        context,
-        context.l10n.text('transactionDeletedEvidenceCleanupPending'),
-        duration: const Duration(seconds: 4),
-        actionLabel: pendingIds.isEmpty ? null : context.l10n.text('retry'),
-        onAction: pendingIds.isEmpty
-            ? null
-            : () => unawaited(
-                _retryEvidenceCleanupAfterTransaction(pendingIds, messenger),
-              ),
+      final message = context.l10n.text(
+        'transactionDeletedEvidenceCleanupPending',
       );
+      final retryLabel = pendingIds.isEmpty ? null : context.l10n.text('retry');
       _close(changed: true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!messenger.mounted) return;
+        ButlerlyToast.warningOn(
+          messenger,
+          message,
+          duration: const Duration(seconds: 4),
+          actionLabel: retryLabel,
+          onAction: pendingIds.isEmpty
+              ? null
+              : () => unawaited(
+                  _retryEvidenceCleanupAfterTransaction(pendingIds, messenger),
+                ),
+        );
+      });
     } else {
       _showEvidenceCleanupFailure(context);
     }
@@ -1796,14 +1803,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     if (!messenger.mounted) return;
     final l10n = AppLocalizations.of(messenger.context);
     if (allCleaned) {
-      ButlerlyToast.success(
-        messenger.context,
-        l10n.text('evidenceCleanupCompleted'),
-      );
+      ButlerlyToast.successOn(messenger, l10n.text('evidenceCleanupCompleted'));
       return;
     }
-    ButlerlyToast.warning(
-      messenger.context,
+    ButlerlyToast.warningOn(
+      messenger,
       l10n.text('transactionDeletedEvidenceCleanupPending'),
       duration: const Duration(seconds: 4),
       actionLabel: l10n.text('retry'),

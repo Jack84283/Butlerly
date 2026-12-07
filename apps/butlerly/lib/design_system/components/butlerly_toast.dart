@@ -10,23 +10,89 @@ import 'package:flutter/material.dart';
 /// body instead of using [Scaffold.bottomNavigationBar]. The region keeps that
 /// app-owned geometry explicit without coupling the design-system component to
 /// the navigation implementation.
-class ButlerlyToastViewport extends InheritedWidget {
+class ButlerlyToastViewport extends StatefulWidget {
   const ButlerlyToastViewport({
     required this.bottomInset,
-    required super.child,
+    required this.child,
     super.key,
   });
 
   final double bottomInset;
+  final Widget child;
 
   static double bottomInsetOf(BuildContext context) =>
       context
-          .dependOnInheritedWidgetOfExactType<ButlerlyToastViewport>()
+          .dependOnInheritedWidgetOfExactType<_ButlerlyToastViewportScope>()
           ?.bottomInset ??
       0;
 
   @override
-  bool updateShouldNotify(ButlerlyToastViewport oldWidget) =>
+  State<ButlerlyToastViewport> createState() => _ButlerlyToastViewportState();
+}
+
+class _ButlerlyToastViewportState extends State<ButlerlyToastViewport> {
+  final Object _registrationToken = Object();
+  ScaffoldMessengerState? _messenger;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _registerViewport();
+  }
+
+  @override
+  void didUpdateWidget(ButlerlyToastViewport oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _registerViewport();
+  }
+
+  void _registerViewport() {
+    final nextMessenger = ScaffoldMessenger.maybeOf(context);
+    if (!identical(_messenger, nextMessenger)) {
+      final previousMessenger = _messenger;
+      if (previousMessenger != null) {
+        ButlerlyToast._unregisterViewport(
+          previousMessenger,
+          _registrationToken,
+        );
+      }
+      _messenger = nextMessenger;
+    }
+    if (nextMessenger != null) {
+      ButlerlyToast._registerViewport(
+        nextMessenger,
+        _registrationToken,
+        widget.bottomInset,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    final messenger = _messenger;
+    if (messenger != null) {
+      ButlerlyToast._unregisterViewport(messenger, _registrationToken);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _ButlerlyToastViewportScope(
+    bottomInset: widget.bottomInset,
+    child: widget.child,
+  );
+}
+
+class _ButlerlyToastViewportScope extends InheritedWidget {
+  const _ButlerlyToastViewportScope({
+    required this.bottomInset,
+    required super.child,
+  });
+
+  final double bottomInset;
+
+  @override
+  bool updateShouldNotify(_ButlerlyToastViewportScope oldWidget) =>
       bottomInset != oldWidget.bottomInset;
 }
 
@@ -72,6 +138,10 @@ abstract final class ButlerlyToast {
   static const successDuration = transientDuration;
   static const _manualDismissDuration = Duration(days: 36500);
   static final Expando<Object> _activeToast = Expando<Object>('active-toast');
+  static final Expando<_ButlerlyToastViewportRegistration>
+  _viewportByMessenger = Expando<_ButlerlyToastViewportRegistration>(
+    'toast-viewport',
+  );
 
   static void success(
     BuildContext context,
@@ -81,6 +151,23 @@ abstract final class ButlerlyToast {
     VoidCallback? onAction,
   }) => _show(
     context,
+    message: message,
+    status: ButlerlyToastStatus.success,
+    duration: duration,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
+
+  /// Shows success feedback on a messenger retained across route disposal.
+  static void successOn(
+    ScaffoldMessengerState messenger,
+    String message, {
+    Duration duration = transientDuration,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) => _show(
+    messenger.context,
+    messenger: messenger,
     message: message,
     status: ButlerlyToastStatus.success,
     duration: duration,
@@ -111,6 +198,23 @@ abstract final class ButlerlyToast {
     VoidCallback? onAction,
   }) => _show(
     context,
+    message: message,
+    status: ButlerlyToastStatus.warning,
+    duration: duration,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
+
+  /// Shows warning feedback on a messenger retained across route disposal.
+  static void warningOn(
+    ScaffoldMessengerState messenger,
+    String message, {
+    Duration duration = transientDuration,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) => _show(
+    messenger.context,
+    messenger: messenger,
     message: message,
     status: ButlerlyToastStatus.warning,
     duration: duration,
@@ -170,6 +274,7 @@ abstract final class ButlerlyToast {
 
   static ButlerlyToastHandle _show(
     BuildContext context, {
+    ScaffoldMessengerState? messenger,
     required String message,
     required ButlerlyToastStatus status,
     bool persistent = false,
@@ -191,12 +296,12 @@ abstract final class ButlerlyToast {
         ThemeData.estimateBrightnessForColor(background) == Brightness.dark
         ? Colors.white
         : Colors.black;
-    final messenger = ScaffoldMessenger.of(context);
+    final targetMessenger = messenger ?? ScaffoldMessenger.of(context);
     // Every Butlerly toast invalidates earlier route-owned dismissals.
     final token = Object();
-    _activeToast[messenger] = token;
+    _activeToast[targetMessenger] = token;
     // Display the most recent operation status, not a queue of stale toasts.
-    messenger.removeCurrentSnackBar();
+    targetMessenger.removeCurrentSnackBar();
     final messageRow = Row(
       children: [
         ExcludeSemantics(
@@ -244,7 +349,7 @@ abstract final class ButlerlyToast {
                     ),
                     IconButton(
                       key: const ValueKey('butlerly-toast-close'),
-                      onPressed: messenger.hideCurrentSnackBar,
+                      onPressed: targetMessenger.hideCurrentSnackBar,
                       tooltip: closeLabel,
                       icon: const Icon(Icons.close_rounded),
                       style: IconButton.styleFrom(
@@ -259,12 +364,12 @@ abstract final class ButlerlyToast {
             ],
           )
         : messageRow;
-    final controller = messenger.showSnackBar(
+    final controller = targetMessenger.showSnackBar(
       SnackBar(
         key: ValueKey('butlerly-${status.name}-toast'),
         backgroundColor: background,
         behavior: SnackBarBehavior.floating,
-        margin: _responsiveMargin(context),
+        margin: _responsiveMargin(context, targetMessenger),
         duration: persistent ? _manualDismissDuration : duration,
         action: !persistent && actionLabel != null && onAction != null
             ? SnackBarAction(
@@ -284,12 +389,12 @@ abstract final class ButlerlyToast {
     );
     unawaited(
       controller.closed.then((_) {
-        if (identical(_activeToast[messenger], token)) {
-          _activeToast[messenger] = null;
+        if (identical(_activeToast[targetMessenger], token)) {
+          _activeToast[targetMessenger] = null;
         }
       }),
     );
-    return ButlerlyToastHandle._(messenger, token);
+    return ButlerlyToastHandle._(targetMessenger, token);
   }
 
   static String _semanticStatusLabel(
@@ -302,14 +407,48 @@ abstract final class ButlerlyToast {
     ButlerlyToastStatus.error => 'notificationError',
   });
 
-  static EdgeInsets? _responsiveMargin(BuildContext context) {
-    final bottomInset = ButlerlyToastViewport.bottomInsetOf(context);
+  static EdgeInsets? _responsiveMargin(
+    BuildContext context,
+    ScaffoldMessengerState messenger,
+  ) {
+    final inheritedInset = ButlerlyToastViewport.bottomInsetOf(context);
+    final registeredInset = _viewportByMessenger[messenger]?.bottomInset ?? 0;
+    final bottomInset = inheritedInset > registeredInset
+        ? inheritedInset
+        : registeredInset;
     if (bottomInset <= 0) return null;
 
     // Preserve Flutter's floating Snackbar defaults while reserving the exact
     // app-chrome region declared by ButlerlyToastViewport.
     return EdgeInsets.fromLTRB(15, 5, 15, 10 + bottomInset);
   }
+
+  static void _registerViewport(
+    ScaffoldMessengerState messenger,
+    Object token,
+    double bottomInset,
+  ) {
+    _viewportByMessenger[messenger] = _ButlerlyToastViewportRegistration(
+      token,
+      bottomInset,
+    );
+  }
+
+  static void _unregisterViewport(
+    ScaffoldMessengerState messenger,
+    Object token,
+  ) {
+    if (identical(_viewportByMessenger[messenger]?.token, token)) {
+      _viewportByMessenger[messenger] = null;
+    }
+  }
 }
 
 enum ButlerlyToastStatus { success, information, warning, error }
+
+final class _ButlerlyToastViewportRegistration {
+  const _ButlerlyToastViewportRegistration(this.token, this.bottomInset);
+
+  final Object token;
+  final double bottomInset;
+}

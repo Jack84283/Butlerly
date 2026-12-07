@@ -74,7 +74,11 @@ state. The owned persistent-error handle still prevents a disposed route from
 dismissing a newer route's feedback. Compact and Medium primary shells declare
 their measured floating-navigation inset to the shared component, so transient
 feedback clears the navigation without changing secondary-route or Wide
-placement.
+placement. Results that legitimately outlive their originating detail route
+target the retained root messenger explicitly; they do not reuse the
+messenger-owning context as an inherited lookup context. The shell registration
+is removed while Compact/Medium secondary routes hide primary navigation and is
+restored when the primary route returns.
 
 The component does not play audio. Transaction create/update and Receipt
 Capture keep confirmation sound ownership at their successful operation
