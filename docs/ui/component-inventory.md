@@ -62,7 +62,7 @@ All paths below are under `apps/butlerly/lib/design_system/components/` unless o
 | Month picker | `butlerly_month_picker.dart` | Home and Analysis period selection | Canonical; callers supply resolved financial boundary |
 | Modal sheet/selection/date/confirmation helpers | `butlerly_modal_sheet.dart` | Forms, selectors, filters, confirmations | Canonical overlay family |
 
-Text, numeric, currency, search, checkbox, and switch controls currently use centralized Flutter theme plus feature forms. No canonical specialized numeric/currency field, generic search wrapper, or universal segmented-control widget exists. This is recorded as a gap, not an instruction to introduce page-local wrappers.
+Text, numeric, currency, search, checkbox, and switch controls use centralized Flutter theme plus feature forms. `butlerly_financial_input.dart` defines `ButlerlyAmountField` and `ButlerlyCurrencyField` (Transactions, Receipt Capture, Payment Settlements) and `ButlerlyMoneyField` (Transaction Editor responsive pair). The wrappers delegate controllers, validators, labels, state and persistence to callers; they do not parse or format editable values. The pair scales its width threshold and currency width for large text. Implementation is tracked by #485 / PR #486; runtime and rendered acceptance remain pending. Generic search and universal segmented-control abstractions remain gaps, not instructions to introduce competing wrappers.
 
 #### Action-control source contracts
 
