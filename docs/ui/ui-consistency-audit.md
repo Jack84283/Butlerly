@@ -86,6 +86,32 @@ retained-boundary record.
 - **Proposed correction:** migrate the confirmed reusable warning meaning to the semantic role. For desktop action/insight tints, obtain owner classification as stable presentation identity, chart/category identity, or semantic status before centralizing; document an approved exception if it is intentionally feature-owned.
 - **Verification:** palette/token tests; rendered nine appearance/accent combinations where relevant; text/icon non-color cue; contrast and screen-reader state; no change to insight grouping or action behavior.
 
+**Issue #468 implementation classification (PR #483, partial):**
+
+| Source / role | Classification | Disposition |
+| --- | --- | --- |
+| Statement Review duplicate group warning icons (transaction and statement variants) | Semantic status | Use existing `context.colors.warning`; retain warning icon and localized group title. |
+| Desktop Home review/copy, upload, payment and fallback action tints | Proposed presentation grouping, not operation-result status | Preserve literal values and icon mapping pending owner approval. |
+| Desktop Home unusual, large purchase, category, subcategory, tag, merchant, payment source and other insight tints | Proposed presentation grouping, not financial status or chart series | Preserve existing mapping and values pending owner approval. |
+| Desktop Home summary income, spending, net and transaction-count roles | Existing financial/presentation roles | Preserve existing `homeColors` tokens and meanings. |
+| Desktop Home chart category and spending trend colors | Existing chart/category identity | Preserve `ButlerlyChartColors` and `ButlerlySpendingTrendColors`. |
+| Desktop Home transparent surfaces and white foreground/overlay treatment | Presentation styling | Preserve; not status colors. |
+| Shared brand, selected accents, focus, controls and selection | Brand / interactive | Preserve current palette resolution; do not substitute status colors. |
+| Shared success, warning, error and info | Semantic status | Preserve approved appearance values independently of accents. |
+
+This classification covers the source-confirmed DS-03 hotspots and existing
+shared roles, not a claim of a complete repository-wide literal inventory.
+Desktop Home classification is proposed, not approved; no centralization or
+palette change is authorized until the owner approves it.
+
+Regression coverage exercises the two production duplicate card paths across
+all nine appearance/accent combinations and pins the existing status palette.
+Rendered verification is still required: use synthetic duplicate transaction
+and statement-row groups, inspect both warning icons and localized titles
+across Light/Navy/Dark × Butler Red/Sky Blue/Green, and include a large-text
+Compact case and a Wide case. Record actual clean-head evidence per
+`docs/ui/visual-verification.md`; widget tests are not screenshot evidence.
+
 #### DS-04 — Native macOS VoiceOver names (P2 confirmed external/native limitation)
 
 - **Affected source:** Add/Edit fields expose localized Flutter `InputDecoration.labelText`, including amount/currency in [`transactions_page.dart` 1186–1221](https://github.com/Jack84283/Butlerly/blob/ff7326b3/apps/butlerly/lib/features/foundation/presentation/transactions_page.dart#L1186-L1221), while [issue #439](https://github.com/Jack84283/Butlerly/issues/439) records that the underlying macOS `AXTextField` may omit `AXTitle`, `AXDescription`, and `AXPlaceholderValue` because of Flutter engine issue #197101.

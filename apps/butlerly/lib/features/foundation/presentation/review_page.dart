@@ -1325,7 +1325,7 @@ class _StatementDuplicateGroupCardState
                         children: [
                           Icon(
                             Icons.warning_amber_rounded,
-                            color: Colors.amber.shade800,
+                            color: context.colors.warning,
                           ),
                           const SizedBox(width: ButlerlySpacing.small),
                           Expanded(
@@ -1599,7 +1599,7 @@ class _DuplicateGroupCardState extends State<_DuplicateGroupCard> {
                 children: [
                   Icon(
                     Icons.warning_amber_rounded,
-                    color: Colors.amber.shade800,
+                    color: context.colors.warning,
                   ),
                   const SizedBox(width: ButlerlySpacing.small),
                   Expanded(
