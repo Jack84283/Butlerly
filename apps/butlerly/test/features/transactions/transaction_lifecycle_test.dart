@@ -3124,6 +3124,10 @@ void main() {
       ]) {
         for (final accent in ButlerlyColorTheme.values) {
           final theme = themeBuilder(accent);
+          // Mount each resolved palette independently, without interpolating
+          // between the default Material theme and the production theme.
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
@@ -3149,6 +3153,8 @@ void main() {
           expect(find.text('Possible duplicate group'), findsOneWidget);
         }
       }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(body: ReviewPage(showPossibleDuplicates: true)),
@@ -3257,6 +3263,10 @@ void main() {
       ]) {
         for (final accent in ButlerlyColorTheme.values) {
           final theme = themeBuilder(accent);
+          // Mount each resolved palette independently, without interpolating
+          // between the default Material theme and the production theme.
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
@@ -3282,6 +3292,8 @@ void main() {
           expect(find.text('Possible duplicate group'), findsOneWidget);
         }
       }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       await tester.pumpWidget(
         MaterialApp(
           supportedLocales: AppLocalizations.supportedLocales,
