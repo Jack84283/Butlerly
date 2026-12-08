@@ -86,7 +86,12 @@ class ButlerlyMoneyField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      if (constraints.maxWidth < 280) {
+      // Preserve normal geometry; reserve more room for scaled labels and
+      // editable values instead of squeezing them into fixed-width fields.
+      final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      final scale = textScale > 1 ? textScale : 1.0;
+      final currencyWidth = 112.0 * scale;
+      if (constraints.maxWidth < 280 * scale) {
         return Column(
           children: [
             amountField,
@@ -100,7 +105,7 @@ class ButlerlyMoneyField extends StatelessWidget {
         children: [
           Expanded(child: amountField),
           const SizedBox(width: ButlerlySpacing.compact),
-          SizedBox(width: 112, child: currencyField),
+          SizedBox(width: currencyWidth, child: currencyField),
         ],
       );
     },
