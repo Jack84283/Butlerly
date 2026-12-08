@@ -299,7 +299,7 @@ This registry records current shared components. File-level traceability is in `
 | Desktop detail panel | Header/close, independently scrolling body, fixed action footer | `butlerly_desktop_panel_footer.dart` and shared close/header | Focus enters predictably and returns on close |
 | Bottom sheet | Handle/header/body/actions/safe-area container | `butlerly_modal_sheet.dart`; selection/filter/form/confirmation | Title, escape path, keyboard insets, labelled controls required |
 | Dialog | Theme-owned modal title/content/actions | Flutter dialog theme and confirmation helpers | **Gap:** no universal Butlerly wrapper; prefer existing confirmation/sheet patterns |
-| Toast | Brief semantic message, optional action | `butlerly_toast.dart`; success/warning/error/info | Not sole record of critical failure. **Gap:** raw feature snack bars remain |
+| Toast | Brief semantic message, optional action | `butlerly_toast.dart`; success/warning/transient error/information; persistent error/details only where already approved; active Compact/Medium primary routes clear the measured floating navigation and surviving notifications reflow when route geometry changes | Not sole record of critical failure. Feature code uses the shared component; durable validation, error, recovery, and confirmation surfaces remain outside transient feedback |
 | Tooltip | Short localized explanation for compact/icon controls | Flutter tooltip through shared controls | Hover/focus/long press; supplements accessible name |
 | Loading | Progress/skeleton with stable context | `butlerly_components.dart`; `analysis_skeleton.dart` | Initial/inline/action processing; announce meaningful long work |
 | Empty/error/confirmation | Title, explanation, next/retry action | Shared components and recovery pages | Empty is not error; unavailable is not zero; consequences explicit |
@@ -369,7 +369,7 @@ New semantic meanings, chart palettes, or interpretations of positive/negative o
 - **Selection/Focus:** selected, focused, hovered, and pressed are distinct. Visible focus uses the semantic focus role.
 - **Disabled:** explain a non-obvious disabled action nearby or in a tooltip; disabled never looks selected.
 
-Use inline validation for field errors, status/banner/card feedback for persistent conditions, toast for brief completed actions, and error/recovery surfaces for failures requiring decisions. Loading appears at the scope processed; do not block a page for a row action.
+Use inline validation for field errors, status/banner/card feedback for persistent conditions, toast for brief completed actions and temporary failures, and error/recovery surfaces for failures requiring decisions. Success, information, warning, and transient-error toasts use semantic color plus distinct icon and localized live-region meaning; they wrap naturally, replace stale transient feedback instead of stacking, may retain an operation-owned action, and clear only the currently visible Compact/Medium primary navigation. Route-owned actions are dismissed when their route is disposed, while explicitly retained operation results use the mounted root messenger and captured immutable identifiers. An unresolved persistent actionable error keeps Details and Close available and suppresses unrelated transient toasts until explicit dismissal or owner resolution. Loading appears at the scope processed; do not block a page for a row action.
 
 Statement Review/reconciliation keeps evidence, suggested defaults, matching/funding-source choices, and final consequences visible before confirmation. Possible Duplicates preserves the existing Review cards, buttons, spacing, type, and semantic status treatment for canonical transaction groups and pending statement-row candidates. Statement evidence remains paired with the matched transaction and source text, with explicit Link, Create New, Skip, and Review Later actions.
 
@@ -377,7 +377,7 @@ Stale resolved groups reopen after duplicate-key edits and expose the localized 
 
 Backup, restore, import, export, and evidence-deletion warnings state scope, destination, overwrite/merge behavior, and recoverability using current behavior. Copy must not promise cloud storage or automatic recovery.
 
-Successful create/update may play the existing optional local WAV at volume 0.65 on supported mobile platforms while mixing with other audio. Sound failure never reverses save and critical meaning never depends on sound.
+Successful create/update may play the existing optional local WAV at volume 0.65 on supported mobile platforms while mixing with other audio. Sound remains owned by the successful operation boundary, never by generic toast rendering, so one operation cannot produce duplicate playback. Sound failure never reverses save and critical meaning never depends on sound.
 
 Use shared 120/200/300ms motion for state/spatial continuity. Respect reduced/disabled animation settings where Flutter exposes them. Avoid looping decoration, parallax, or delays to financial work.
 

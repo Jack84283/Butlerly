@@ -6,6 +6,7 @@ import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_issuer_autocomplete.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
@@ -176,10 +177,20 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
     }
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+  void _showMessage(
+    String message, {
+    ButlerlyToastStatus status = ButlerlyToastStatus.error,
+  }) {
+    switch (status) {
+      case ButlerlyToastStatus.success:
+        ButlerlyToast.success(context, message);
+      case ButlerlyToastStatus.information:
+        ButlerlyToast.info(context, message);
+      case ButlerlyToastStatus.warning:
+        ButlerlyToast.warning(context, message);
+      case ButlerlyToastStatus.error:
+        ButlerlyToast.transientError(context, message);
+    }
   }
 
   Future<void> _edit({PaymentSource? existing, CardScanResult? scanned}) async {
@@ -229,7 +240,10 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
         final validLastFour = RegExp(r'^\d{4}$').hasMatch(safeLastFour);
         if ((paymentSourceRequiresLastFour(type) && !validLastFour) ||
             (safeLastFour.isNotEmpty && !validLastFour)) {
-          _showMessage(context.l10n.text('invalidLastFour'));
+          _showMessage(
+            context.l10n.text('invalidLastFour'),
+            status: ButlerlyToastStatus.warning,
+          );
           return;
         }
         final draft = PaymentSource(
@@ -749,13 +763,10 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
                               }
                               if (!context.mounted) return;
                               if (result is ApplicationFailure<PaymentSource>) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      context.l10n.text(
-                                        'paymentSourceArchiveFailed',
-                                      ),
-                                    ),
+                                ButlerlyToast.transientError(
+                                  context,
+                                  context.l10n.text(
+                                    'paymentSourceArchiveFailed',
                                   ),
                                 );
                                 return;

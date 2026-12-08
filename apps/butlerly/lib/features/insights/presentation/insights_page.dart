@@ -3,6 +3,7 @@ import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_visualization_primitives.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_formatters.dart';
@@ -221,9 +222,7 @@ class _InsightsPageState extends State<InsightsPage> {
         });
     if (!mounted || generation != _loadGeneration) return;
     if (result is ApplicationFailure<InsightsEvaluation>) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
     setState(() {
@@ -260,9 +259,7 @@ class _InsightsPageState extends State<InsightsPage> {
         _customRange = previousRange;
         _context = previousContext;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
 

@@ -115,10 +115,23 @@ There is no canonical generic pagination component. Feature-owned bounded collec
 | Wide navigation rail | `apps/butlerly/lib/features/desktop/presentation/desktop_primary_shell.dart` | Active canonical wide shell, 188px/72px |
 | Legacy wide shell | `apps/butlerly/lib/app/shell/wide/wide_primary_shell.dart` | Not the active adaptive-shell pattern; cleanup candidate only |
 | Desktop panel footer | `butlerly_desktop_panel_footer.dart` | Canonical fixed action footer |
-| Toast | `butlerly_toast.dart` | Canonical transient feedback; raw feature snack bars remain a migration gap |
+| Toast | `butlerly_toast.dart` | Canonical success, information, warning, and transient-error feedback with optional action/duration, localized live-region semantics, multiline wrapping, latest-transient replacement, owned actions, retained-messenger targets, and active-route shell geometry that reflows surviving notifications across push/pop and responsive changes; persistent error/details API remains for approved recovery callers and has priority over unrelated transients. PR #482 implements the DS-01 inventory in `docs/ui/transient-feedback-inventory.md`; feature-level raw SnackBars are no longer present |
 | Loading/empty/error/review/offline states | `butlerly_components.dart`, `features/analysis/presentation/widgets/analysis_skeleton.dart`, recovery pages | Canonical shared states plus feature-specific recovery surfaces |
 | Dialog | Material dialog theme and confirmation helpers in `butlerly_modal_sheet.dart` | Gap: no universal Butlerly dialog widget |
 | Tooltip | Flutter `Tooltip` through shared compact/icon controls | Canonical behavior; label remains required independently |
+
+`ButlerlyToast` owns presentation and notification lifecycle only. It never
+owns create/update confirmation sound playback or application state. Inline
+validation, persistent `ButlerlyErrorState`/banner/card/page recovery,
+destructive confirmation, statement reconciliation/repair, and backup/restore
+details remain outside transient feedback. Retry actions that previously had a
+four-second availability window retain that duration; other transient variants
+use the shared five-second contract. Route-owned action handles dismiss only
+their own notification on disposal; captured-ID cleanup operations that
+intentionally survive navigation target the retained messenger. Persistent
+actionable errors keep Details and Close available until explicit dismissal or
+owner resolution, suppressing unrelated transient feedback rather than
+creating a stale queue.
 
 ## Component use contract
 

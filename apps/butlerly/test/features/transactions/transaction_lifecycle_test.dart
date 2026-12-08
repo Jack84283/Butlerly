@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:butlerly/app/locale/locale_provider.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
+import 'package:butlerly/core/data/local_data_manager.dart';
+import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
+import 'package:butlerly/core/evidence/local_evidence_store.dart';
+import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly/design_system/components/butlerly_compact_section_selector.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.dart';
@@ -13,6 +18,7 @@ import 'package:butlerly/design_system/components/butlerly_desktop_transaction_t
 import 'package:butlerly/design_system/components/butlerly_issuer_autocomplete.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
@@ -1182,6 +1188,172 @@ void main() {
     expect(evidenceRepository.items.single.originalName, 'IMG_4837.jpg');
   });
 
+  testWidgets('evidence removal Retry uses the production recovery path', (
+    tester,
+  ) async {
+    final capturedAt = DateTime.utc(2026, 8, 21);
+    evidenceRepository
+      ..items = [
+        EvidenceItem(
+          id: EvidenceId('retry-evidence'),
+          type: EvidenceType.receiptImage,
+          originalName: 'retry-receipt.jpg',
+          mediaType: 'image/jpeg',
+          localFileName: 'retry-receipt.jpg',
+          provenance: Provenance(
+            id: ProvenanceId('retry-provenance'),
+            sourceType: ProvenanceSourceType.scan,
+            capturedAt: capturedAt,
+            originalRepresentation: 'retry-receipt.jpg',
+          ),
+          createdAt: capturedAt,
+        ),
+      ]
+      ..removeIfUnreferencedResults.addAll([false, false, true]);
+    final finance = services<FinanceServices>();
+    services.registerSingleton<LocalEvidenceStore>(
+      LocalEvidenceStore(
+        LocalDataManager(LocalDatabase(logger: AppLogger())),
+        finance,
+      ),
+    );
+    final transaction = TransactionDto(
+      id: 'retry-transaction',
+      amount: '12.50',
+      currency: 'USD',
+      direction: 'expense',
+      status: 'active',
+      reviewState: 'clear',
+      transactionDate: '2026-08-21',
+      createdAt: capturedAt,
+      updatedAt: capturedAt,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TransactionDetailPage(finance: finance, transaction: transaction),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('transaction-detail-evidence-card')),
+      240,
+      scrollable: _transactionDetailScrollable(tester),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+
+    expect(evidenceRepository.unlinkFromTransactionCalls, 1);
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(evidenceRepository.unlinkFromTransactionCalls, 3);
+    expect(evidenceRepository.removeIfUnreferencedCalls, 3);
+    expect(evidenceRepository.items, isEmpty);
+    expect(
+      find.byKey(const ValueKey('butlerly-success-toast')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disposed evidence route cannot retain its Retry action', (
+    tester,
+  ) async {
+    final capturedAt = DateTime.utc(2026, 8, 22);
+    evidenceRepository
+      ..items = [
+        EvidenceItem(
+          id: EvidenceId('disposed-retry-evidence'),
+          type: EvidenceType.receiptImage,
+          originalName: 'disposed-receipt.jpg',
+          mediaType: 'image/jpeg',
+          localFileName: 'disposed-receipt.jpg',
+          provenance: Provenance(
+            id: ProvenanceId('disposed-retry-provenance'),
+            sourceType: ProvenanceSourceType.scan,
+            capturedAt: capturedAt,
+            originalRepresentation: 'disposed-receipt.jpg',
+          ),
+          createdAt: capturedAt,
+        ),
+      ]
+      ..removeIfUnreferencedResults.add(false);
+    final finance = services<FinanceServices>();
+    services.registerSingleton<LocalEvidenceStore>(
+      LocalEvidenceStore(
+        LocalDataManager(LocalDatabase(logger: AppLogger())),
+        finance,
+      ),
+    );
+    final transaction = TransactionDto(
+      id: 'disposed-retry-transaction',
+      amount: '8.25',
+      currency: 'USD',
+      direction: 'expense',
+      status: 'active',
+      reviewState: 'clear',
+      transactionDate: '2026-08-22',
+      createdAt: capturedAt,
+      updatedAt: capturedAt,
+    );
+    late BuildContext launcherContext;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              launcherContext = context;
+              return FilledButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => TransactionDetailPage(
+                      finance: finance,
+                      transaction: transaction,
+                    ),
+                  ),
+                ),
+                child: const Text('Open detail'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open detail'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('transaction-detail-evidence-card')),
+      240,
+      scrollable: _transactionDetailScrollable(tester),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+
+    Navigator.of(launcherContext).pop();
+    ButlerlyToast.success(launcherContext, 'Newer launcher feedback');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Retry'), findsNothing);
+    expect(find.text('Newer launcher feedback'), findsOneWidget);
+    expect(evidenceRepository.unlinkFromTransactionCalls, 1);
+    expect(evidenceRepository.removeIfUnreferencedCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('transaction detail uses the card-based hierarchy', (
     tester,
   ) async {
@@ -1523,6 +1695,124 @@ void main() {
 
     expect(repository.values, isEmpty);
   });
+
+  testWidgets(
+    'transaction deletion keeps pending evidence cleanup Retry after pop',
+    (tester) async {
+      final presentedStatuses = <ButlerlyToastStatus>[];
+      ButlerlyToast.presentationObserverForTesting = (status, _) {
+        presentedStatuses.add(status);
+      };
+      addTearDown(() => ButlerlyToast.presentationObserverForTesting = null);
+      final finance = services<FinanceServices>();
+      final created = await finance.createTransaction(
+        CreateTransactionCommand(
+          id: 'delete-cleanup-retry',
+          provenanceId: 'delete-cleanup-retry-source',
+          timing: KnownTransactionTime(DateTime.utc(2026, 8, 23, 12)),
+          money: Money(
+            amount: DecimalValue.parse('14.75'),
+            currency: CurrencyCode('USD'),
+          ),
+          direction: TransactionDirection.expense,
+          description: 'Cleanup retry purchase',
+        ),
+      );
+      final transaction = (created as ApplicationSuccess<TransactionDto>).value;
+      final capturedAt = DateTime.utc(2026, 8, 23);
+      evidenceRepository
+        ..items = [
+          EvidenceItem(
+            id: EvidenceId('delete-cleanup-evidence'),
+            type: EvidenceType.receiptImage,
+            originalName: 'cleanup-receipt.jpg',
+            mediaType: 'image/jpeg',
+            localFileName: 'cleanup-receipt.jpg',
+            provenance: Provenance(
+              id: ProvenanceId('delete-cleanup-provenance'),
+              sourceType: ProvenanceSourceType.scan,
+              capturedAt: capturedAt,
+              originalRepresentation: 'cleanup-receipt.jpg',
+            ),
+            createdAt: capturedAt,
+          ),
+        ]
+        ..removeIfUnreferencedResults.addAll([false, true]);
+      final evidenceDirectory = Directory.systemTemp.createTempSync(
+        'butlerly-delete-cleanup-',
+      );
+      addTearDown(() => evidenceDirectory.deleteSync(recursive: true));
+      services.registerSingleton<LocalEvidenceStore>(
+        LocalEvidenceStore(
+          LocalDataManager(
+            LocalDatabase(logger: AppLogger()),
+            localEvidenceDirectory: evidenceDirectory,
+          ),
+          finance,
+        ),
+      );
+      late BuildContext launcherContext;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                launcherContext = context;
+                return FilledButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => TransactionDetailPage(
+                        finance: finance,
+                        transaction: transaction,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open deletion detail'),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open deletion detail'));
+      await tester.pumpAndSettle();
+      final deleteButton = find.byKey(
+        const ValueKey('transaction-detail-delete-button'),
+      );
+      await tester.scrollUntilVisible(
+        deleteButton,
+        200,
+        scrollable: _transactionDetailScrollable(tester),
+      );
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete permanently').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open deletion detail'), findsOneWidget);
+      expect(repository.values.containsKey(transaction.id), isFalse);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(evidenceRepository.removeIfUnreferencedCalls, 1);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      for (var index = 0; index < 20; index++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+        if (presentedStatuses.contains(ButlerlyToastStatus.success)) break;
+      }
+
+      expect(evidenceRepository.removeIfUnreferencedCalls, 2);
+      expect(evidenceRepository.items, isEmpty);
+      expect(presentedStatuses, contains(ButlerlyToastStatus.warning));
+      expect(presentedStatuses, contains(ButlerlyToastStatus.success));
+      expect(ScaffoldMessenger.of(launcherContext).mounted, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('searches local transactions by assigned category', (
     tester,
@@ -6465,22 +6755,47 @@ final class MemoryTags implements TagRepository {
   }
 }
 
-final class MemoryEvidence implements EvidenceRepository {
+final class MemoryEvidence
+    implements EvidenceRepository, ReferenceAwareEvidenceRepository {
   int listCalls = 0;
   List<EvidenceItem> items = const [];
+  final removeIfUnreferencedResults = <bool>[];
+  int removeIfUnreferencedCalls = 0;
+  int unlinkFromTransactionCalls = 0;
   @override
-  Future<EvidenceItem?> findById(EvidenceId id) async => null;
+  Future<EvidenceItem?> findById(EvidenceId id) async =>
+      items.where((value) => value.id == id).firstOrNull;
+  @override
+  Future<bool> hasReferences(EvidenceId id) async => false;
   @override
   Future<void> link(AttachmentLink link) async {}
   @override
   Future<void> unlinkFromTransaction(
     TransactionId transactionId,
     EvidenceId evidenceId,
-  ) async {}
+  ) async {
+    unlinkFromTransactionCalls++;
+  }
+
   @override
   Future<List<EvidenceItem>> listForTransaction(TransactionId id) async {
     listCalls++;
     return items;
+  }
+
+  @override
+  Future<bool> removeIfUnreferenced(
+    EvidenceId id, {
+    Future<bool> Function()? beforeRemove,
+  }) async {
+    removeIfUnreferencedCalls++;
+    final result = removeIfUnreferencedResults.isEmpty
+        ? true
+        : removeIfUnreferencedResults.removeAt(0);
+    if (!result) return false;
+    if (beforeRemove != null && !await beforeRemove()) return false;
+    items = items.where((value) => value.id != id).toList(growable: false);
+    return true;
   }
 
   @override

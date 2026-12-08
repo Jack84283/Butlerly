@@ -4,6 +4,7 @@ import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
@@ -150,10 +151,9 @@ final class _FinancialProfilePageState
     if (!mounted) return false;
     setState(() => _saving = false);
     if (result is! ApplicationSuccess<FinancialProfile>) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.text('financialProfileSaveFailed')),
-        ),
+      ButlerlyToast.transientError(
+        context,
+        context.l10n.text('financialProfileSaveFailed'),
       );
       return false;
     }
@@ -167,8 +167,9 @@ final class _FinancialProfilePageState
       if (widget.onboarding) {
         context.go('/');
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.text('financialProfileSaved'))),
+        ButlerlyToast.success(
+          context,
+          context.l10n.text('financialProfileSaved'),
         );
       }
     }
@@ -202,10 +203,9 @@ final class _FinancialProfilePageState
     final result = await _finance!.clearFinancialProfile!();
     if (!mounted) return;
     if (result is! ApplicationSuccess<void>) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.text('financialProfileSaveFailed')),
-        ),
+      ButlerlyToast.transientError(
+        context,
+        context.l10n.text('financialProfileSaveFailed'),
       );
       return;
     }
@@ -214,8 +214,9 @@ final class _FinancialProfilePageState
       _draft = null;
       _editing = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.text('financialProfileCleared'))),
+    ButlerlyToast.success(
+      context,
+      context.l10n.text('financialProfileCleared'),
     );
   }
 
@@ -1194,14 +1195,9 @@ final class _FinancialProfilePageState
                       final next = [...selected];
                       if (checked) {
                         if (max != null && next.length >= max) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                context.l10n.text(
-                                  'financialProfileCategoryLimit',
-                                ),
-                              ),
-                            ),
+                          ButlerlyToast.warning(
+                            context,
+                            context.l10n.text('financialProfileCategoryLimit'),
                           );
                           return;
                         }

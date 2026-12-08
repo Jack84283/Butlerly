@@ -99,6 +99,41 @@ void main() {
     expect(homeScenarios.any((scenario) => scenario.textScale == 1.3), isTrue);
   });
 
+  test('feedback subset covers every required rendered notification state', () {
+    final feedbackScenarios = visualVerificationScenarios
+        .where((scenario) => scenario.applicationState.startsWith('feedback-'))
+        .toList(growable: false);
+
+    expect(feedbackScenarios.map((scenario) => scenario.applicationState), {
+      'feedback-success',
+      'feedback-information',
+      'feedback-warning',
+      'feedback-error',
+      'feedback-action',
+      'feedback-multiline',
+      'feedback-persistent-error',
+      'feedback-persistent-toast-protected',
+    });
+    expect(
+      feedbackScenarios.map((scenario) => scenario.viewport.width).toSet(),
+      {320, 390, 834, 1024, 1280, 1440},
+    );
+    expect(feedbackScenarios.map((scenario) => scenario.appearance).toSet(), {
+      'light',
+      'navy',
+      'dark',
+    });
+    expect(feedbackScenarios.map((scenario) => scenario.locale).toSet(), {
+      'en',
+      'es',
+      'zh',
+    });
+    expect(
+      feedbackScenarios.any((scenario) => scenario.textScale == 1.3),
+      isTrue,
+    );
+  });
+
   test('default and all selections return the complete registry', () {
     expect(
       selectVisualVerificationScenarios(''),

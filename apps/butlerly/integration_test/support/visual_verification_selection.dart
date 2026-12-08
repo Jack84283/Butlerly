@@ -9,6 +9,14 @@ const visualVerificationScenarioIds = <String>[
   'compact-390-dark-blue-home-zh-large',
   'compact-390-navy-green-home-es',
   'wide-1024-dark-green-transactions-es',
+  'feedback-compact-320-light-red-success-en',
+  'feedback-compact-390-navy-green-information-es',
+  'feedback-medium-834-dark-green-warning-zh',
+  'feedback-wide-1024-navy-blue-error-en',
+  'feedback-wide-1280-dark-green-action-es',
+  'feedback-compact-390-dark-blue-multiline-zh-large',
+  'feedback-wide-1440-light-red-persistent-en',
+  'feedback-wide-1024-dark-red-persistent-toast-protected-en',
 ];
 
 List<String> selectVisualVerificationScenarioIds(String selection) {

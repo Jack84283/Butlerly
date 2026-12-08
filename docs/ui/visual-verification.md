@@ -45,7 +45,11 @@ theme/appearance/accent, locale, formatting locale, text scale,
 accessibility-animation setting, normalized insets, and route from the mounted
 application. Requested configuration, verified runtime configuration,
 financial service state, and rendered application state are recorded as four
-separate metadata objects.
+separate metadata objects. Feedback scenarios additionally verify the expected
+production notification component, semantic type, action state, painted
+content bounds, and Compact/Medium primary-navigation clearance. The persistent
+actionable-error case verifies painted error-state bounds and the absence of a
+transient toast before capture.
 
 ## Default matrix
 
@@ -68,6 +72,43 @@ appearance/accent resolution. It is defined in
 | Compact Home | 390×844 | Compact | Dark / Sky Blue | Simplified Chinese | 1.3 | Populated Home |
 | Compact Home (Task 2) | 390×844 | Compact | Navy / Green | Spanish | 1.0 | Populated Home |
 | Wide Transactions | 1024×768 | Wide | Dark / Green | Spanish | 1.0 | Populated list |
+
+Issue #467 / PR #482 adds a bounded feedback subset rather than multiplying every
+notification across the full Cartesian matrix:
+
+| Feedback state | Logical viewport | Layout | Appearance / accent | Locale | Text scale |
+| --- | ---: | --- | --- | --- | ---: |
+| Success | 320×700 | Compact | Light / Butler Red | English | 1.0 |
+| Information | 390×844 | Compact | Navy / Green | Spanish | 1.0 |
+| Warning | 834×1112 | Medium | Dark / Green | Simplified Chinese | 1.0 |
+| Transient error | 1024×768 | Wide | Navy / Sky Blue | English | 1.0 |
+| Warning with Retry | 1280×800 | Wide | Dark / Green | Spanish | 1.0 |
+| Multiline transient error | 390×844 | Compact | Dark / Sky Blue | Simplified Chinese | 1.3 |
+| Persistent actionable error outside toast | 1440×900 | Wide | Light / Butler Red | English | 1.0 |
+| Persistent actionable toast protected from unrelated success | 1024×768 | Wide | Dark / Butler Red | English | 1.0 |
+
+These scenarios mount the production app and routed synthetic Home state for
+Compact/Medium or Transactions state for Wide, then trigger the production
+`ButlerlyToast` component deterministically after page and financial readiness.
+Readiness waits for the notification's keyed content to be painted on-screen;
+a merely mounted Snackbar or an entrance frame cannot satisfy capture. Where
+the floating Compact/Medium navigation is present, the harness also compares
+the painted content bounds with the navigation bounds and fails on overlap.
+The persistent case renders the production
+`ButlerlyErrorState` in the shared sheet composition and verifies that no
+`SnackBar` exists. The synthetic financial seed remains `quiet-ledger-v2`.
+
+PR #482 lifecycle verification preserves the original seven-state matrix and
+adds one lifecycle-focused auxiliary capture proving that an unrelated success
+does not replace a persistent actionable toast or hide its Details and Close
+controls. Actual Navigator push/pop widget coverage verifies that an active
+Compact/Medium primary
+route supplies its measured inset, a covering secondary route removes that
+clearance without disposing the shell, pop restores it, and a surviving
+notification is re-presented with the active geometry. Focused production-path
+tests separately cover route-owned Retry disposal, retained transaction-cleanup
+Retry, and persistent actionable-error priority. These behavioral checks do
+not change the synthetic seed or multiply the screenshot matrix.
 
 `System` is not a tenth resolved palette: it follows native Light or Dark and
 never chooses Navy. When a change affects System resolution, add a focused
@@ -133,6 +174,8 @@ It records, for each capture:
 - text scale and disabled-animation state;
 - normalized system-inset state;
 - application route/state and synthetic seed version;
+- expected and rendered feedback type, semantic status, action state, painted
+  bounds, and applicable navigation-clearance result for feedback scenarios;
 - independently verified financial service results and the localized financial
   values and periods actually observed in production widgets;
 - full commit SHA, clean/development source status, Flutter and Dart versions,
@@ -181,6 +224,12 @@ component changes.
   and zero/unavailable distinctions.
 - Compare Light, Navy, and Dark plus the affected independent accents.
 - Check English, Simplified Chinese, Spanish, and applicable large text.
+- For feedback evidence, confirm the icon and localized severity label carry
+  meaning without color, actions remain readable, multiline text is not
+  ellipsized, Compact/Medium notifications clear floating navigation, and the
+  persistent-error capture contains no transient toast. Confirm source/widget
+  evidence separately for secondary-route placement, primary-route restoration,
+  and suppression of unrelated transients while a persistent error is active.
 - Record the target, Flutter and Dart versions, source status, run directory,
   and repeatability result in PR validation evidence.
 - Treat a source-only concern as unverified until rendered evidence establishes

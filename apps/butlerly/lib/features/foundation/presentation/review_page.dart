@@ -4,6 +4,7 @@ import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_compact_section_selector.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_transaction_table.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_button.dart';
@@ -282,9 +283,7 @@ class _ReviewPageState extends State<ReviewPage> {
     );
     if (!mounted) return;
     if (result is ApplicationFailure<void>) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
     notifyTransactionChanged();
@@ -313,12 +312,9 @@ class _ReviewPageState extends State<ReviewPage> {
         }
         if (paymentSourceId == null) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  context.l10n.text('statementPaymentSourceRequired'),
-                ),
-              ),
+            ButlerlyToast.warning(
+              context,
+              context.l10n.text('statementPaymentSourceRequired'),
             );
           }
           return;
@@ -331,9 +327,7 @@ class _ReviewPageState extends State<ReviewPage> {
     }
     if (!mounted) return;
     if (result is ApplicationFailure) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
     if (resolution != _StatementDuplicateResolution.defer &&
@@ -351,9 +345,7 @@ class _ReviewPageState extends State<ReviewPage> {
     final result = await repair(group.id);
     if (!mounted) return;
     if (result is ApplicationFailure) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
     await _refresh();
@@ -382,9 +374,7 @@ class _ReviewPageState extends State<ReviewPage> {
     }
     if (!mounted) return false;
     if (result is ApplicationFailure) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return false;
     }
     notifyTransactionChanged();

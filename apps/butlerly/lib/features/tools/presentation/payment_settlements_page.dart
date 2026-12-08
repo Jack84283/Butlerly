@@ -10,6 +10,7 @@ import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.
 import 'package:butlerly/design_system/components/butlerly_desktop_transaction_table.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
@@ -174,11 +175,7 @@ class _PaymentSettlementsPageState extends State<PaymentSettlementsPage> {
     );
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _showMessage(String message) => ButlerlyToast.success(context, message);
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +487,10 @@ class _PaymentSettlementDetailPageState
       ),
     );
     if (!mounted || saved != true) return;
-    _showMessage(context.l10n.text('paymentSettlementSaved'));
+    _showMessage(
+      context.l10n.text('paymentSettlementSaved'),
+      status: ButlerlyToastStatus.success,
+    );
     await _refresh();
   }
 
@@ -567,7 +567,10 @@ class _PaymentSettlementDetailPageState
       _showMessage(context.l10n.text('dataPreserved'));
       return;
     }
-    _showMessage(context.l10n.text('paymentSettlementRemoved'));
+    _showMessage(
+      context.l10n.text('paymentSettlementRemoved'),
+      status: ButlerlyToastStatus.success,
+    );
     if (widget.onClose case final close?) {
       close();
     } else {
@@ -575,10 +578,20 @@ class _PaymentSettlementDetailPageState
     }
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+  void _showMessage(
+    String message, {
+    ButlerlyToastStatus status = ButlerlyToastStatus.error,
+  }) {
+    switch (status) {
+      case ButlerlyToastStatus.success:
+        ButlerlyToast.success(context, message);
+      case ButlerlyToastStatus.information:
+        ButlerlyToast.info(context, message);
+      case ButlerlyToastStatus.warning:
+        ButlerlyToast.warning(context, message);
+      case ButlerlyToastStatus.error:
+        ButlerlyToast.transientError(context, message);
+    }
   }
 
   @override

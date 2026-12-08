@@ -11,6 +11,7 @@ import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
@@ -237,9 +238,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
       });
     } catch (_) {
       if (!mounted || generation != _loadGeneration) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
     }
   }
 
@@ -1053,9 +1052,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (result is ApplicationFailure<TransactionDto>) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('dataPreserved'))),
-      );
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
     notifyTransactionChanged();
@@ -1586,9 +1583,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }
 
   void _showMasterDataError() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.text('tagSaveFailed'))));
+    ButlerlyToast.transientError(context, context.l10n.text('tagSaveFailed'));
   }
 }
 
@@ -1764,33 +1759,34 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           .where((value) => value.isNotEmpty)
           .toList(growable: false);
       final messenger = ScaffoldMessenger.of(context);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.text('transactionDeletedEvidenceCleanupPending'),
-          ),
-          action: pendingIds.isEmpty
-              ? null
-              : SnackBarAction(
-                  label: context.l10n.text('retry'),
-                  onPressed: () => unawaited(
-                    _retryEvidenceCleanupAfterTransaction(
-                      pendingIds,
-                      messenger,
-                    ),
-                  ),
-                ),
-        ),
+      final message = context.l10n.text(
+        'transactionDeletedEvidenceCleanupPending',
       );
+      final retryLabel = pendingIds.isEmpty ? null : context.l10n.text('retry');
       _close(changed: true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!messenger.mounted) return;
+        ButlerlyToast.warningOn(
+          messenger,
+          message,
+          duration: const Duration(seconds: 4),
+          actionLabel: retryLabel,
+          onAction: pendingIds.isEmpty
+              ? null
+              : () => unawaited(
+                  _retryEvidenceCleanupAfterTransaction(pendingIds, messenger),
+                ),
+        );
+      });
     } else {
       _showEvidenceCleanupFailure(context);
     }
   }
 
   void _showEvidenceCleanupFailure(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.text('evidenceCleanupFailed'))),
+    ButlerlyToast.transientError(
+      context,
+      context.l10n.text('evidenceCleanupFailed'),
     );
   }
 
@@ -1805,25 +1801,30 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       allCleaned = allCleaned && cleaned;
     }
     if (!messenger.mounted) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          AppLocalizations.of(messenger.context).text(
-            allCleaned
-                ? 'evidenceCleanupCompleted'
-                : 'transactionDeletedEvidenceCleanupPending',
-          ),
-        ),
-        action: allCleaned
-            ? null
-            : SnackBarAction(
-                label: AppLocalizations.of(messenger.context).text('retry'),
-                onPressed: () => unawaited(
-                  _retryEvidenceCleanupAfterTransaction(evidenceIds, messenger),
-                ),
-              ),
-      ),
+    final l10n = AppLocalizations.of(messenger.context);
+    final message = l10n.text(
+      allCleaned
+          ? 'evidenceCleanupCompleted'
+          : 'transactionDeletedEvidenceCleanupPending',
     );
+    final retryLabel = allCleaned ? null : l10n.text('retry');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!messenger.mounted) return;
+      if (allCleaned) {
+        ButlerlyToast.successOn(messenger, message);
+        return;
+      }
+      ButlerlyToast.warningOn(
+        messenger,
+        message,
+        duration: const Duration(seconds: 4),
+        actionLabel: retryLabel,
+        onAction: () => unawaited(
+          _retryEvidenceCleanupAfterTransaction(evidenceIds, messenger),
+        ),
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   Future<void> _editTransaction() async {
@@ -2245,6 +2246,7 @@ class _EvidenceSection extends StatefulWidget {
 
 class _EvidenceSectionState extends State<_EvidenceSection> {
   late Future<List<EvidenceItem>> _evidence = _load();
+  ButlerlyToastHandle? _ownedActionToast;
 
   @override
   void initState() {
@@ -2255,6 +2257,7 @@ class _EvidenceSectionState extends State<_EvidenceSection> {
   @override
   void dispose() {
     transactionChanges.removeListener(_refreshFromTransactionChange);
+    _ownedActionToast?.dismissAfterFrame();
     super.dispose();
   }
 
@@ -2296,48 +2299,83 @@ class _EvidenceSectionState extends State<_EvidenceSection> {
       ),
     );
     if (confirmed != true) return;
-    final result = await services<LocalEvidenceStore>()
-        .removeEvidenceFromTransaction(widget.transactionId, evidence.id.value);
+    final store = services<LocalEvidenceStore>();
+    final transactionId = widget.transactionId;
+    final evidenceId = evidence.id.value;
+    final result = await store.removeEvidenceFromTransaction(
+      transactionId,
+      evidenceId,
+    );
     if (!mounted) return;
     if (result is ApplicationSuccess<bool>) {
-      setState(() => _evidence = _load());
+      setState(() {
+        _evidence = _load();
+      });
     } else if (result is ApplicationFailure<bool> &&
         result.failure.detail != null &&
         result.failure.detail!.startsWith(evidenceCleanupRecoveryPrefix)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.text('transactionDeletedEvidenceCleanupPending'),
-          ),
-          action: SnackBarAction(
-            label: context.l10n.text('retry'),
-            onPressed: () => unawaited(_retryEvidenceRemoval(evidence)),
-          ),
-        ),
+      _ownedActionToast = ButlerlyToast.ownedTransient(
+        context,
+        context.l10n.text('transactionDeletedEvidenceCleanupPending'),
+        status: ButlerlyToastStatus.warning,
+        duration: const Duration(seconds: 4),
+        actionLabel: context.l10n.text('retry'),
+        onAction: () {
+          if (!mounted) return;
+          unawaited(
+            _retryEvidenceRemoval(
+              transactionId: transactionId,
+              evidenceId: evidenceId,
+              store: store,
+            ),
+          );
+        },
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('evidenceRemoveFailed'))),
+      ButlerlyToast.transientError(
+        context,
+        context.l10n.text('evidenceRemoveFailed'),
       );
     }
   }
 
-  Future<void> _retryEvidenceRemoval(EvidenceItem evidence) async {
-    final result = await services<LocalEvidenceStore>()
-        .removeEvidenceFromTransaction(widget.transactionId, evidence.id.value);
+  Future<void> _retryEvidenceRemoval({
+    required String transactionId,
+    required String evidenceId,
+    required LocalEvidenceStore store,
+  }) async {
+    if (!mounted) return;
+    final result = await store.removeEvidenceFromTransaction(
+      transactionId,
+      evidenceId,
+    );
     if (!mounted) return;
     if (result is ApplicationSuccess<bool>) {
-      setState(() => _evidence = _load());
+      setState(() {
+        _evidence = _load();
+      });
+      ButlerlyToast.success(
+        context,
+        context.l10n.text('evidenceCleanupCompleted'),
+      );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.l10n.text('evidenceRemoveFailed')),
-        action: SnackBarAction(
-          label: context.l10n.text('retry'),
-          onPressed: () => unawaited(_retryEvidenceRemoval(evidence)),
-        ),
-      ),
+    _ownedActionToast = ButlerlyToast.ownedTransient(
+      context,
+      context.l10n.text('evidenceRemoveFailed'),
+      status: ButlerlyToastStatus.error,
+      duration: const Duration(seconds: 4),
+      actionLabel: context.l10n.text('retry'),
+      onAction: () {
+        if (!mounted) return;
+        unawaited(
+          _retryEvidenceRemoval(
+            transactionId: transactionId,
+            evidenceId: evidenceId,
+            store: store,
+          ),
+        );
+      },
     );
   }
 
@@ -2353,9 +2391,7 @@ class _EvidenceSectionState extends State<_EvidenceSection> {
     final exists = file != null && await file.exists();
     if (!mounted) return;
     if (!exists) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('evidenceFileMissing'))),
-      );
+      ButlerlyToast.warning(context, context.l10n.text('evidenceFileMissing'));
       return;
     }
     final availableFile = file;

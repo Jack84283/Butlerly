@@ -1422,6 +1422,47 @@ void main() {
       );
     },
   );
+
+  test('evidence removal exposes its recoverable cleanup identifier', () async {
+    final evidence = RecoveryEvidence(now);
+
+    final result = await RemoveEvidenceFromTransaction(evidence)(
+      'transaction-1',
+      'recovery-evidence',
+    );
+
+    expect(
+      result,
+      isA<ApplicationFailure<bool>>().having(
+        (value) => value.failure.detail,
+        'detail',
+        '${evidenceCleanupRecoveryPrefix}recovery-evidence',
+      ),
+    );
+  });
+
+  test(
+    'permanent deletion reports pending evidence cleanup after commit',
+    () async {
+      transactions.values['transaction-1'] = transaction(now);
+      final evidence = RecoveryEvidence(now);
+
+      final result = await DeleteTransactionPermanently(
+        transactions,
+        evidence: evidence,
+      )('transaction-1');
+
+      expect(transactions.values, isEmpty);
+      expect(
+        result,
+        isA<ApplicationFailure<void>>().having(
+          (value) => value.failure.detail,
+          'detail',
+          '${evidenceCleanupRecoveryPrefix}recovery-evidence',
+        ),
+      );
+    },
+  );
 }
 
 final class FixedClock implements ApplicationClock {
@@ -1660,6 +1701,63 @@ final class FailingEvidence implements EvidenceRepository {
 
   @override
   Future<void> saveExtraction(Extraction extraction) async {}
+}
+
+final class RecoveryEvidence
+    implements EvidenceRepository, ReferenceAwareEvidenceRepository {
+  RecoveryEvidence(DateTime now)
+    : item = EvidenceItem(
+        id: EvidenceId('recovery-evidence'),
+        type: EvidenceType.receiptImage,
+        originalName: 'receipt.jpg',
+        mediaType: 'image/jpeg',
+        localFileName: 'receipt.jpg',
+        provenance: Provenance(
+          id: ProvenanceId('recovery-provenance'),
+          sourceType: ProvenanceSourceType.scan,
+          capturedAt: now,
+          originalRepresentation: 'receipt.jpg',
+        ),
+        createdAt: now,
+      );
+
+  final EvidenceItem item;
+
+  @override
+  Future<EvidenceItem?> findById(EvidenceId id) async =>
+      id == item.id ? item : null;
+
+  @override
+  Future<bool> hasReferences(EvidenceId id) async => false;
+
+  @override
+  Future<void> link(AttachmentLink link) async {}
+
+  @override
+  Future<List<EvidenceItem>> listForTransaction(TransactionId id) async => [
+    item,
+  ];
+
+  @override
+  Future<void> remove(EvidenceId id) async {}
+
+  @override
+  Future<bool> removeIfUnreferenced(
+    EvidenceId id, {
+    Future<bool> Function()? beforeRemove,
+  }) async => false;
+
+  @override
+  Future<void> save(EvidenceItem evidence) async {}
+
+  @override
+  Future<void> saveExtraction(Extraction extraction) async {}
+
+  @override
+  Future<void> unlinkFromTransaction(
+    TransactionId transactionId,
+    EvidenceId evidenceId,
+  ) async {}
 }
 
 Money money(String amount) =>

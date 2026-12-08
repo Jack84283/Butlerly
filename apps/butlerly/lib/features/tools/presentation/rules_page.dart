@@ -6,6 +6,7 @@ import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_table_body.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
@@ -158,7 +159,10 @@ class _RulesPageState extends State<RulesPage> {
       _showMessage(context.l10n.text('ruleSaveFailed'));
       return;
     }
-    _showMessage(context.l10n.text('ruleSaved'));
+    _showMessage(
+      context.l10n.text('ruleSaved'),
+      status: ButlerlyToastStatus.success,
+    );
     if (_desktopEditing) {
       setState(() {
         _selectedDesktopRuleId = rule.id.value;
@@ -199,7 +203,10 @@ class _RulesPageState extends State<RulesPage> {
     if (_selectedDesktopRuleId == rule.id.value) {
       _selectedDesktopRuleId = null;
     }
-    _showMessage(context.l10n.text('ruleDeleted'));
+    _showMessage(
+      context.l10n.text('ruleDeleted'),
+      status: ButlerlyToastStatus.success,
+    );
     _refresh();
   }
 
@@ -300,9 +307,21 @@ class _RulesPageState extends State<RulesPage> {
     return values.join(' · ');
   }
 
-  void _showMessage(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _showMessage(
+    String message, {
+    ButlerlyToastStatus status = ButlerlyToastStatus.error,
+  }) {
+    switch (status) {
+      case ButlerlyToastStatus.success:
+        ButlerlyToast.success(context, message);
+      case ButlerlyToastStatus.information:
+        ButlerlyToast.info(context, message);
+      case ButlerlyToastStatus.warning:
+        ButlerlyToast.warning(context, message);
+      case ButlerlyToastStatus.error:
+        ButlerlyToast.transientError(context, message);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<_RuleData>(
@@ -922,8 +941,9 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
         _assignPaymentSourceId != null ||
         _assignTagId != null;
     if (_name.text.trim().isEmpty || !hasCondition || !hasAction) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('ruleNeedsConditionAction'))),
+      ButlerlyToast.warning(
+        context,
+        context.l10n.text('ruleNeedsConditionAction'),
       );
       return;
     }
@@ -1029,8 +1049,9 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
         _assignPaymentSourceId != null ||
         _assignTagId != null;
     if (!hasCondition || !hasAction) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.text('ruleNeedsConditionAction'))),
+      ButlerlyToast.warning(
+        context,
+        context.l10n.text('ruleNeedsConditionAction'),
       );
       return;
     }
