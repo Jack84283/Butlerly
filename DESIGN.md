@@ -265,6 +265,56 @@ This registry records current shared components. File-level traceability is in `
 | Filter chips | Pill label, optional count/icon | Selected/unselected/focus/disabled; count textual; overflow operable | Shared filters and feature filter sheets; color alone cannot show selection |
 | Checkboxes/switches | Theme-native control plus tappable label/supporting text | Checked/unchecked/indeterminate where supported, focus, disabled | Switches apply an immediate setting; checkboxes select for later action |
 
+#### 5.2.1 Financial input presentation contract (DS-02 / #469)
+
+Owner-approved presentation contract; extraction and runtime verification are
+pending. Existing financial semantics and feature-specific input policies are
+authoritative until a separate behavior change is approved.
+
+- **Amount:** use themed native text/form fields, persistent localized label,
+  optional caller-supplied help/error, decimal keyboard and financial typography.
+  The feature owns its controller/initial value, accepted input grammar,
+  validation timing, precision, sign, defaults, and submit mapping.
+- **Currency:** preserve the caller's existing editable code field or selection
+  control, available codes, validation, capitalization, and default policy.
+  Display currency identity explicitly; do not infer or replace a recorded code.
+- **Amount and currency composition:** the Transaction Editor is the reference:
+  inline at available content width of at least 280 logical pixels, with an
+  8px gap and 112px currency field; stack with a 16px gap below that threshold.
+  Also stack where text expansion or the existing form composition requires it.
+  Do not force unrelated editors to adopt a new layout.
+- **Other numeric fields:** years and counts use the feature's integer policy;
+  last-four identifiers are strings, preserving leading zeros, exact-length
+  and type-specific optionality. Do not apply money formatting to identifiers.
+- **States and interactions:** preserve required/optional, empty versus zero,
+  disabled versus read-only, save-in-flight and error behavior. Keep visible
+  focus, logical traversal, keyboard/paste/IME editing, localized accessible
+  label and associated error/help where already supplied. A wrapper must not
+  change submission timing, introduce new validation rules, or own controllers.
+- **Localization and storage:** localized display is distinct from editable
+  input grammar. Retain each feature's existing parsing and normalization
+  path, OCR-extracted and user-corrected values, recorded precision, and exact
+  saved values. No automatic rounding, filtering, separator conversion,
+  currency restriction changes, or universal localized parser substitution.
+  Any expanded input grammar or newly surfaced validation behavior requires
+  separate explicit approval.
+- **Extraction boundary:** reuse the existing theme, native fields and shared
+  selectors. Evaluate amount/currency presentation wrappers first in
+  Transactions, Receipt Capture and Payment Settlements, where reuse is
+  demonstrated. Budget selectors, identifiers, year fields, and general Master
+  Data editing retain their distinct policies. No new dependency or financial
+  logic in the design system.
+
+**Verification before extraction/merge:** characterize existing accepted and
+rejected inputs and saved values (empty, zero, sign, precision, whitespace,
+malformed/grouped input, optional balance, currency, OCR/paste and identifiers).
+Verify EN/ZH/ES labels and actual per-feature input grammar (including Spanish
+decimal comma as characterization, not a new capability), Compact/Medium/Wide,
+large text, focus/keyboard, error semantics, disabled/read-only, save/reload,
+and unchanged persistence. Use synthetic rendered evidence for the exact
+implementation head; native accessibility remains subject to issue #439.
+See the source audit in `docs/ui/ui-consistency-audit.md` and issue #469.
+
 ### 5.3 Financial components
 
 | Component | Purpose/anatomy | Source | Variants, states, responsive/accessibility | Restrictions |
