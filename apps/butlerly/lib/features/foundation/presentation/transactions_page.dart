@@ -8,6 +8,7 @@ import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.dart';
+import 'package:butlerly/design_system/components/butlerly_financial_input.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
@@ -1178,62 +1179,39 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                     title: context.l10n.text('amount'),
                   ),
                   const SizedBox(height: ButlerlySpacing.standard),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final amountField = TextFormField(
-                        key: const ValueKey('transaction-amount-field'),
-                        controller: _amount,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        style: Theme.of(context).textTheme.headlineMedium,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.text('amount'),
-                          prefixIcon: const Icon(Icons.payments_outlined),
-                        ),
-                        validator: (value) {
-                          try {
-                            DecimalValue.parse(value?.trim() ?? '');
-                            return null;
-                          } on DomainValidationException {
-                            return context.l10n.text('invalidAmount');
-                          }
-                        },
-                      );
-                      final currencyField = TextFormField(
-                        key: const ValueKey('transaction-currency-field'),
-                        controller: _currency,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.text('currency'),
-                        ),
-                        validator: (value) {
-                          try {
-                            CurrencyCode(value?.trim() ?? '');
-                            return null;
-                          } on DomainValidationException {
-                            return context.l10n.text('invalidCurrency');
-                          }
-                        },
-                      );
-                      if (constraints.maxWidth < 280) {
-                        return Column(
-                          children: [
-                            amountField,
-                            const SizedBox(height: ButlerlySpacing.standard),
-                            currencyField,
-                          ],
-                        );
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: amountField),
-                          const SizedBox(width: ButlerlySpacing.compact),
-                          SizedBox(width: 112, child: currencyField),
-                        ],
-                      );
-                    },
+                  ButlerlyMoneyField(
+                    amountField: ButlerlyAmountField(
+                      fieldKey: const ValueKey('transaction-amount-field'),
+                      controller: _amount,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.text('amount'),
+                        prefixIcon: const Icon(Icons.payments_outlined),
+                      ),
+                      validator: (value) {
+                        try {
+                          DecimalValue.parse(value?.trim() ?? '');
+                          return null;
+                        } on DomainValidationException {
+                          return context.l10n.text('invalidAmount');
+                        }
+                      },
+                    ),
+                    currencyField: ButlerlyCurrencyField(
+                      fieldKey: const ValueKey('transaction-currency-field'),
+                      controller: _currency,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.text('currency'),
+                      ),
+                      validator: (value) {
+                        try {
+                          CurrencyCode(value?.trim() ?? '');
+                          return null;
+                        } on DomainValidationException {
+                          return context.l10n.text('invalidCurrency');
+                        }
+                      },
+                    ),
                   ),
                   SizedBox(height: fieldSpacing),
                   ButlerlyDirectionSelector(
