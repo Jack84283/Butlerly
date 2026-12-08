@@ -21,6 +21,7 @@ import 'package:butlerly/design_system/components/butlerly_payment_source_icon.d
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
+import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/foundation/presentation/add_page.dart';
 import 'package:butlerly/features/foundation/presentation/home_page.dart';
@@ -3116,6 +3117,45 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      for (final themeBuilder in [
+        AppTheme.lightFor,
+        AppTheme.navyFor,
+        AppTheme.darkFor,
+      ]) {
+        for (final accent in ButlerlyColorTheme.values) {
+          final theme = themeBuilder(accent);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const Scaffold(
+                body: ReviewPage(showPossibleDuplicates: true),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final warning = find.byIcon(Icons.warning_amber_rounded);
+          expect(warning, findsOneWidget);
+          expect(
+            tester.widget<Icon>(warning).color,
+            theme.extension<ButlerlySemanticColors>()!.warning,
+          );
+          expect(find.text('Possible duplicate group'), findsOneWidget);
+        }
+      }
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: ReviewPage(showPossibleDuplicates: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
       expect(find.text('Possible duplicate group'), findsOneWidget);
       expect(find.text('Rescan possible duplicates'), findsNothing);
       expect(find.byType(Radio<TransactionId>), findsNWidgets(2));
@@ -3196,6 +3236,52 @@ void main() {
         ),
       );
 
+      await tester.pumpWidget(
+        MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: const Scaffold(body: ReviewPage(showPossibleDuplicates: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final themeBuilder in [
+        AppTheme.lightFor,
+        AppTheme.navyFor,
+        AppTheme.darkFor,
+      ]) {
+        for (final accent in ButlerlyColorTheme.values) {
+          final theme = themeBuilder(accent);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const Scaffold(
+                body: ReviewPage(showPossibleDuplicates: true),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final warning = find.byIcon(Icons.warning_amber_rounded);
+          expect(warning, findsOneWidget);
+          expect(
+            tester.widget<Icon>(warning).color,
+            theme.extension<ButlerlySemanticColors>()!.warning,
+          );
+          expect(find.text('Possible duplicate group'), findsOneWidget);
+        }
+      }
       await tester.pumpWidget(
         MaterialApp(
           supportedLocales: AppLocalizations.supportedLocales,
