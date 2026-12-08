@@ -5100,6 +5100,13 @@ void main() {
       final amount = fields.first;
       final balance = fields.at(5);
       final save = find.widgetWithText(FilledButton, 'Save');
+      final amountValidator = tester.widget<TextFormField>(amount).validator!;
+      final balanceValidator = tester.widget<TextFormField>(balance).validator!;
+      expect(amountValidator(''), isNotNull);
+      expect(balanceValidator(''), isNull);
+      expect(balanceValidator('   '), isNull);
+      expect(balanceValidator('0'), isNull);
+      expect(balanceValidator('100.01234567890123456789'), isNull);
       await tester.enterText(amount, '1e3');
       await tester.ensureVisible(balance);
       await tester.enterText(balance, 'NaN');
@@ -5647,6 +5654,48 @@ void main() {
       expect(find.text('指定付款来源'), findsNothing);
     },
   );
+
+  testWidgets('transaction financial fields delegate existing domain rules', (
+    tester,
+  ) async {
+    await _openEditorForTest(tester);
+    final amount = tester.widget<TextFormField>(
+      find.byKey(const ValueKey('transaction-amount-field')),
+    );
+    final currency = tester.widget<TextFormField>(
+      find.byKey(const ValueKey('transaction-currency-field')),
+    );
+    for (final value in [
+      '',
+      '0',
+      '-1.50',
+      '001.2300',
+      ' 12.50 ',
+      '100.01234567890123456789',
+      '1,250.50',
+      '1.250,50',
+      '12,50',
+      'NaN',
+      '1e3',
+    ]) {
+      var accepted = true;
+      try {
+        DecimalValue.parse(value.trim());
+      } on DomainValidationException {
+        accepted = false;
+      }
+      expect(amount.validator!(value) == null, accepted, reason: value);
+    }
+    for (final value in ['', 'USD', 'usd', ' EUR ', 'US', '123', 'USDD']) {
+      var accepted = true;
+      try {
+        CurrencyCode(value.trim());
+      } on DomainValidationException {
+        accepted = false;
+      }
+      expect(currency.validator!(value) == null, accepted, reason: value);
+    }
+  });
 
   testWidgets('add editor saves and returns a typed saved result', (
     tester,
