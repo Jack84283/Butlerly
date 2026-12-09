@@ -184,9 +184,11 @@ void main() {
           verticalGap(trend, category);
         }
       }
-      final breakdownBottom = [budgets, trend, category]
-          .map((rect) => rect.bottom)
-          .reduce((a, b) => a > b ? a : b);
+      final breakdownBottom = [
+        budgets,
+        trend,
+        category,
+      ].map((rect) => rect.bottom).reduce((a, b) => a > b ? a : b);
       expect(recent.top - breakdownBottom, closeTo(12, 0.5));
       verticalGap(recent, actions);
       if (width >= 700) {
