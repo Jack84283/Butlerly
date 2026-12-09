@@ -1693,6 +1693,17 @@ final class StatementServices {
         final normalized = normalizeMerchantName(descriptor);
         if (normalized.isNotEmpty) {
           final allMerchants = await merchants?.listAll() ?? const <Merchant>[];
+          if (!allMerchants.any(
+            (merchant) =>
+                merchant.status == MerchantStatus.active &&
+                merchant.id == MerchantId(row.merchantId!),
+          )) {
+            throw const DomainValidationException(
+              code: DomainErrorCode.invalidState,
+              field: 'merchantAlias',
+              message: 'Select an active merchant before remembering a mapping.',
+            );
+          }
           final canonicalCollision = allMerchants
               .where(
                 (merchant) =>
@@ -1709,15 +1720,17 @@ final class StatementServices {
             );
           }
           final existing = allMerchants
+              .where((merchant) => merchant.status == MerchantStatus.active)
               .expand((merchant) => merchant.aliases)
               .where(
                 (alias) =>
                     alias.status == MerchantMatchingStatus.active &&
                     alias.normalizedAlias == normalized,
               )
-              .firstOrNull;
-          if (existing != null &&
-              existing.merchantId != MerchantId(row.merchantId!)) {
+              .toList();
+          if (existing.any(
+            (alias) => alias.merchantId != MerchantId(row.merchantId!),
+          )) {
             throw const DomainValidationException(
               code: DomainErrorCode.invalidState,
               field: 'merchantAlias',
@@ -1725,7 +1738,7 @@ final class StatementServices {
                   'This statement description is already mapped to another merchant.',
             );
           }
-          if (existing == null) {
+          if (existing.isEmpty) {
             final now = clock.now();
             aliasToPersist = MerchantAlias(
               id: MerchantAliasId(
@@ -1776,6 +1789,9 @@ final class StatementServices {
             (candidate.status != StatementRowStatus.pending &&
                 candidate.status != StatementRowStatus.unresolved) ||
             candidate.dispositionReason == 'userCorrected' ||
+            _merchantExplicitlySelected(candidate) ||
+            _merchantExplicitlyCleared(candidate) ||
+            _hasPendingMerchantMapping(candidate) ||
             normalizeMerchantName(_merchantDescriptor(candidate)) !=
                 normalized) {
           continue;
