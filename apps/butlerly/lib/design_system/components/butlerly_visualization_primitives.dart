@@ -301,8 +301,9 @@ class ButlerlyDonutVisualization extends StatelessWidget {
         .join(', ');
 
     return Semantics(
-      label: semanticLabel,
+      label: onDatumTap == null ? semanticLabel : null,
       child: ExcludeSemantics(
+        excluding: onDatumTap == null,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
@@ -333,39 +334,10 @@ class ButlerlyDonutVisualization extends StatelessWidget {
                                 : ButlerlySpacing.none)
                           : ButlerlySpacing.micro,
                     ),
-                    child: InkWell(
-                      onTap: onDatumTap == null
-                          ? null
-                          : () => onDatumTap!(usable[index]),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: compactLegendRows
-                              ? ButlerlySpacing.none
-                              : ButlerlySpacing.xxs,
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width:
-                                  ButlerlyVisualizationTokens.legendMarkerSize,
-                              height:
-                                  ButlerlyVisualizationTokens.legendMarkerSize,
-                              decoration: BoxDecoration(
-                                color: colors[index],
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: ButlerlySpacing.compact),
-                            Expanded(child: Text(usable[index].label)),
-                            const SizedBox(width: ButlerlySpacing.compact),
-                            Text(
-                              usable[index].valueLabel ??
-                                  valueLabel(usable[index].value, total),
-                              textAlign: TextAlign.end,
-                            ),
-                          ],
-                        ),
-                      ),
+                    child: _legendRow(
+                      usable[index],
+                      colors[index],
+                      total,
                     ),
                   ),
               ],
@@ -409,6 +381,51 @@ class ButlerlyDonutVisualization extends StatelessWidget {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _legendRow(ButlerlyChartDatum datum, Color color, double total) {
+    final amount = datum.valueLabel ?? valueLabel(datum.value, total);
+    final onTap = onDatumTap == null ? null : () => onDatumTap!(datum);
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        child: Semantics(
+          label: '${datum.label}: $amount',
+          excludeSemantics: true,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: compactLegendRows
+                  ? ButlerlySpacing.none
+                  : ButlerlySpacing.xxs,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  Container(
+                    width: ButlerlyVisualizationTokens.legendMarkerSize,
+                    height: ButlerlyVisualizationTokens.legendMarkerSize,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: ButlerlySpacing.compact),
+                  Expanded(child: Text(datum.label)),
+                  const SizedBox(width: ButlerlySpacing.compact),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth / 2,
+                    ),
+                    child: Text(amount, textAlign: TextAlign.end),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
