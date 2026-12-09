@@ -529,6 +529,38 @@ void main() {
     }
   });
 
+  testWidgets('loading status exposes live-region semantics in all themes', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    addTearDown(handle.dispose);
+    for (final theme in [AppTheme.light, AppTheme.navy, AppTheme.dark]) {
+      for (final message in ['Loading', '正在加载', 'Cargando']) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            themeAnimationDuration: Duration.zero,
+            home: Scaffold(
+              body: ButlerlyLoadingState(message: message),
+            ),
+          ),
+        );
+        final finder = find.descendant(
+          of: find.byType(ButlerlyLoadingState),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                widget.properties.liveRegion == true &&
+                widget.properties.label == message,
+          ),
+        );
+        expect(finder, findsOneWidget);
+        expect(find.text(message), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
   testWidgets('visualization card provides a shared title hierarchy', (
     tester,
   ) async {
