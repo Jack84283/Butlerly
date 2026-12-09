@@ -630,6 +630,82 @@ void main() {
     },
   );
 
+  test('partial merchant propagation resumes without edits lost', () async {
+    final merchant = Merchant(
+      id: MerchantId('merchant.costco'),
+      name: 'Costco',
+    );
+    final aliases = _Aliases();
+    final catalog = _Merchants([merchant]);
+    StatementServices createService() => StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: catalog,
+      merchantAliases: aliases,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    const descriptor = 'COSTCO WHSE #0147';
+    final selected = _row(
+      'selected',
+      merchantDescriptor: descriptor,
+      merchantId: merchant.id.value,
+      dispositionReason: 'userCorrected',
+    );
+    final first = _row('first', merchantDescriptor: descriptor);
+    final second = _row('second', merchantDescriptor: descriptor);
+    final explicit = _row(
+      'explicit',
+      merchantDescriptor: descriptor,
+      merchantId: 'merchant.other',
+      dispositionReason: 'userCorrected',
+    );
+    await statements.saveRows([selected, first, second, explicit]);
+    statements.beforeMerchantCompareAndSet = () async {
+      statements.beforeMerchantCompareAndSet = () async {
+        throw const RepositoryException(
+          RepositoryFailureCode.unavailable,
+          'injected propagation failure',
+        );
+      };
+    };
+    expect(
+      await createService().correctAndRememberMerchant(
+        selected,
+        rememberMapping: true,
+      ),
+      isA<ApplicationFailure<void>>(),
+    );
+    StatementRow persisted(StatementRow row) =>
+        statements.rows.singleWhere((value) => value.id == row.id);
+    expect(persisted(first).merchantId, merchant.id.value);
+    expect(persisted(second).merchantId, isNull);
+    expect(
+      persisted(selected).sourceContext,
+      contains('merchantMappingPending'),
+    );
+    expect(aliases.values, hasLength(1));
+    final revision = persisted(first).updatedAt;
+    expect(
+      await createService().correctAndRememberMerchant(
+        persisted(selected),
+        rememberMapping: true,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    expect(persisted(first).updatedAt, revision);
+    expect(persisted(second).merchantId, merchant.id.value);
+    expect(persisted(explicit).merchantId, 'merchant.other');
+    expect(
+      persisted(selected).sourceContext,
+      isNot(contains('merchantMappingPending')),
+    );
+    expect(aliases.values, hasLength(1));
+    expect(await transactions.listAll(), isEmpty);
+  });
+
   test(
     'failed alias persistence leaves a durable retryable merchant correction',
     () async {

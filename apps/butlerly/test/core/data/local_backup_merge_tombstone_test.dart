@@ -153,6 +153,63 @@ void main() {
     );
   });
 
+  test('failed alias restoration rolls back and clears context', () async {
+    final source = await _Fixture.create();
+    final target = await _Fixture.create();
+    addTearDown(source.dispose);
+    addTearDown(target.dispose);
+    const time = '2026-01-01T00:00:00.000Z';
+    for (final (fixture, id) in [(source, 'remote'), (target, 'local')]) {
+      final db = fixture.database.database;
+      await db.insert('merchants', {
+        'id': id,
+        'name': id,
+        'normalized_name': id,
+        'status': 'active',
+        'created_at': time,
+        'updated_at': time,
+      });
+      await db.insert('merchant_aliases', {
+        'id': 'alias.$id',
+        'merchant_id': id,
+        'alias': 'Shared descriptor',
+        'normalized_alias': 'shared descriptor',
+        'status': 'active',
+        'created_at': time,
+        'updated_at': time,
+      });
+    }
+    final incoming = File(
+      path.join(source.root.path, 'rollback.butlerlybackup'),
+    );
+    await source.manager.createBackup(incoming);
+    final db = target.database.database;
+    final before = await db.query('merchant_aliases');
+    final merchants = await db.query('merchants', orderBy: 'id');
+    await db.execute('''
+      CREATE TRIGGER fail_restored_alias
+      BEFORE INSERT ON merchant_aliases
+      WHEN NEW.id = 'alias.remote'
+      BEGIN
+        SELECT RAISE(ABORT, 'injected alias restoration failure');
+      END
+      ''');
+    for (final mode in [LocalRestoreMode.merge, LocalRestoreMode.replace]) {
+      await expectLater(
+        target.manager.restore(incoming, mode: mode),
+        throwsA(anything),
+      );
+      expect(await db.query('merchant_aliases'), before);
+      expect(await db.query('merchants', orderBy: 'id'), merchants);
+      expect(await db.query('merchant_alias_restore_context'), isEmpty);
+      expect(await db.query('restore_context'), isEmpty);
+    }
+    await db.execute('DROP TRIGGER fail_restored_alias');
+    await target.manager.restore(incoming, mode: LocalRestoreMode.merge);
+    expect(await db.query('merchant_aliases'), hasLength(2));
+    expect(await db.query('merchant_alias_restore_context'), isEmpty);
+  });
+
   test(
     'merge does not resurrect a review issue deleted after backup',
     () async {
