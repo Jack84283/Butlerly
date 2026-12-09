@@ -18,21 +18,33 @@ final class SqliteMerchantMatchingConfigurationRepository
     try {
       await database.transaction((transaction) async {
         await _saveMerchant(transaction, merchant);
-        await transaction.delete(
+        final aliasIds = <String>{};
+        for (final alias in aliases) {
+          if (alias.merchantId != merchant.id ||
+              !aliasIds.add(alias.id.value)) {
+            throw const RepositoryException(
+              RepositoryFailureCode.constraint,
+              'invalid merchant alias configuration',
+            );
+          }
+        }
+        final previous = await transaction.query(
           'merchant_aliases',
+          columns: ['id'],
           where: 'merchant_id = ?',
           whereArgs: [merchant.id.value],
         );
+        for (final row in previous) {
+          if (!aliasIds.contains(row['id'])) {
+            await transaction.delete(
+              'merchant_aliases',
+              where: 'id = ?',
+              whereArgs: [row['id']],
+            );
+          }
+        }
         for (final alias in aliases) {
-          await transaction.insert('merchant_aliases', {
-            'id': alias.id.value,
-            'merchant_id': alias.merchantId.value,
-            'alias': alias.alias,
-            'normalized_alias': alias.normalizedAlias,
-            'status': alias.status.name,
-            'created_at': alias.createdAt.toIso8601String(),
-            'updated_at': alias.updatedAt.toIso8601String(),
-          });
+          await _saveAlias(transaction, alias);
         }
         await transaction.delete(
           'merchant_normalization_patterns',
@@ -102,37 +114,7 @@ final class SqliteMerchantAliasRepository implements MerchantAliasRepository {
   Future<void> save(MerchantAlias value) async {
     try {
       await database.transaction((transaction) async {
-        final rows = await transaction.query(
-          'merchant_aliases',
-          where: 'id = ?',
-          whereArgs: [value.id.value],
-          limit: 1,
-        );
-        final data = {
-          'id': value.id.value,
-          'merchant_id': value.merchantId.value,
-          'alias': value.alias,
-          'normalized_alias': value.normalizedAlias,
-          'status': value.status.name,
-          'created_at': value.createdAt.toIso8601String(),
-          'updated_at': value.updatedAt.toIso8601String(),
-        };
-        if (rows.isEmpty) {
-          await transaction.insert('merchant_aliases', data);
-        } else {
-          if (rows.single['merchant_id'] != value.merchantId.value) {
-            throw const RepositoryException(
-              RepositoryFailureCode.constraint,
-              'merchant alias identity belongs to another merchant',
-            );
-          }
-          await transaction.update(
-            'merchant_aliases',
-            data,
-            where: 'id = ?',
-            whereArgs: [value.id.value],
-          );
-        }
+        await _saveAlias(transaction, value);
       });
     } on DatabaseException catch (error) {
       throw mapDatabaseException(error, 'save merchant alias');
@@ -164,6 +146,63 @@ final class SqliteMerchantAliasRepository implements MerchantAliasRepository {
   @override
   Future<void> remove(MerchantAliasId id) =>
       _remove(database.connection, 'merchant_aliases', id.value);
+}
+
+// Reserve active aliases even when their merchant is archived. This avoids
+// introducing a conflicting mapping when that merchant is reactivated.
+Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
+  final rows = await executor.query(
+    'merchant_aliases',
+    where: 'id = ?',
+    whereArgs: [value.id.value],
+    limit: 1,
+  );
+  if (rows.isNotEmpty && rows.single['merchant_id'] != value.merchantId.value) {
+    throw const RepositoryException(
+      RepositoryFailureCode.constraint,
+      'merchant alias identity belongs to another merchant',
+    );
+  }
+  if (value.status == MerchantMatchingStatus.active) {
+    final conflicts = await executor.query(
+      'merchant_aliases',
+      columns: ['id'],
+      where: 'normalized_alias = ? AND status = ? AND merchant_id <> ?',
+      whereArgs: [
+        value.normalizedAlias,
+        MerchantMatchingStatus.active.name,
+        value.merchantId.value,
+      ],
+      limit: 1,
+    );
+    if (conflicts.isNotEmpty) {
+      throw const RepositoryException(
+        RepositoryFailureCode.constraint,
+        'merchant alias already belongs to another merchant',
+      );
+    }
+  }
+  final data = {
+    'id': value.id.value,
+    'merchant_id': value.merchantId.value,
+    'alias': value.alias,
+    'normalized_alias': value.normalizedAlias,
+    'status': value.status.name,
+    'created_at': rows.isEmpty
+        ? value.createdAt.toIso8601String()
+        : rows.single['created_at'],
+    'updated_at': value.updatedAt.toIso8601String(),
+  };
+  if (rows.isEmpty) {
+    await executor.insert('merchant_aliases', data);
+  } else {
+    await executor.update(
+      'merchant_aliases',
+      data,
+      where: 'id = ?',
+      whereArgs: [value.id.value],
+    );
+  }
 }
 
 final class SqliteMerchantNormalizationPatternRepository
