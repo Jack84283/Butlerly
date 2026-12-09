@@ -82,17 +82,60 @@ final class SqliteMerchantRepository implements MerchantRepository {
   final ButlerlyDatabase database;
 
   @override
-  Future<void> save(Merchant value) =>
-      _write(database.connection, 'merchants', {
-        'id': value.id.value,
-        'name': value.name,
-        'status': value.status.name,
-        'raw_name': value.rawName,
-        'normalized_name': value.normalizedName,
-        'default_category_id': value.defaultCategoryId?.value,
-        'default_subcategory_id': value.defaultSubcategoryId?.value,
-        'is_built_in': value.isBuiltIn ? 1 : 0,
-      });
+  Future<void> save(Merchant value) => database.transaction((tx) async {
+    final existing = await _find(tx, 'merchants', value.id.value);
+    if (value.status == MerchantStatus.active &&
+        (existing == null ||
+            existing['status'] != value.status.name ||
+            existing['normalized_name'] != value.normalizedName)) {
+      final conflicts = await tx.query(
+        'merchant_aliases',
+        columns: ['id'],
+        where: 'normalized_alias = ? AND merchant_id <> ? AND status = ?',
+        whereArgs: [
+          value.normalizedName,
+          value.id.value,
+          MerchantMatchingStatus.active.name,
+        ],
+        limit: 1,
+      );
+      if (conflicts.isNotEmpty) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'merchant name conflicts with another merchant alias',
+        );
+      }
+      final aliasConflicts = await tx.rawQuery(
+        """SELECT 1 FROM merchant_aliases a
+            JOIN merchant_aliases b ON a.normalized_alias = b.normalized_alias
+            WHERE a.merchant_id = ? AND b.merchant_id <> ?
+              AND a.status = 'active' AND b.status = 'active'
+            UNION ALL
+            SELECT 1 FROM merchant_aliases a
+            JOIN merchants m ON a.normalized_alias = m.normalized_name
+            WHERE a.merchant_id = ? AND m.id <> ?
+              AND a.status = 'active' AND m.status = 'active'
+            LIMIT 1""",
+        List.filled(4, value.id.value),
+      );
+      if (aliasConflicts.isNotEmpty) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'merchant has conflicting active aliases',
+        );
+      }
+    }
+    await _write(tx, 'merchants', {
+      'id': value.id.value,
+      'name': value.name,
+      'status': value.status.name,
+      'raw_name': value.rawName,
+      'normalized_name': value.normalizedName,
+      'default_category_id': value.defaultCategoryId?.value,
+      'default_subcategory_id': value.defaultSubcategoryId?.value,
+      'is_built_in': value.isBuiltIn ? 1 : 0,
+    });
+  });
 
   @override
   Future<Merchant?> findById(MerchantId id) async {
