@@ -65,22 +65,31 @@ class AnalysisBreakdownCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                     vertical: ButlerlySpacing.xxs,
                   ),
-                  child: Row(
-                    children: [
-                      AnalysisBreakdownLeadingIcon(
-                        metric: metric,
-                        masterData: masterData,
-                      ),
-                      const SizedBox(width: ButlerlySpacing.compact),
-                      Expanded(
-                        child: Text(
-                          analysisDimension(context, metric, masterData),
-                          overflow: TextOverflow.ellipsis,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Row(
+                      children: [
+                        AnalysisBreakdownLeadingIcon(
+                          metric: metric,
+                          masterData: masterData,
                         ),
-                      ),
-                      const SizedBox(width: ButlerlySpacing.compact),
-                      Text(analysisMetricMoney(context, metric)),
-                    ],
+                        const SizedBox(width: ButlerlySpacing.compact),
+                        Expanded(
+                          child: Text(
+                            analysisDimension(context, metric, masterData),
+                          ),
+                        ),
+                        const SizedBox(width: ButlerlySpacing.compact),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth / 2,
+                          ),
+                          child: Text(
+                            analysisMetricMoney(context, metric),
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
