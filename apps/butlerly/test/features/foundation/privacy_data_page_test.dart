@@ -423,8 +423,12 @@ void main() {
     expect(danger.width, closeTo(export.width, 1));
     // Each lower card follows the previous card in its own column.
     // It must not wait for the taller card in the other column.
-    expect(management.top, closeTo(backup.bottom + ButlerlySpacing.small, 1));
-    expect(danger.top, closeTo(export.bottom + ButlerlySpacing.small, 1));
+    expect(
+      management.top - backup.bottom,
+      closeTo(ButlerlySpacing.cardGap, 1),
+    );
+    expect(danger.top - export.bottom, closeTo(ButlerlySpacing.cardGap, 1));
+    expect(export.left - backup.right, closeTo(ButlerlySpacing.cardGap, 1));
     expect(danger.top, lessThan(backup.bottom));
     expect(tester.takeException(), isNull);
   });
