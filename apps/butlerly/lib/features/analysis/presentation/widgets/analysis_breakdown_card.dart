@@ -1,4 +1,5 @@
 import 'package:butlerly/design_system/components/butlerly_components.dart';
+import 'package:butlerly/design_system/components/butlerly_visualization_primitives.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_formatters.dart';
 import 'package:butlerly/features/analysis/presentation/widgets/analysis_breakdown_leading_icon.dart';
@@ -65,31 +66,14 @@ class AnalysisBreakdownCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                     vertical: ButlerlySpacing.xxs,
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => Row(
-                      children: [
-                        AnalysisBreakdownLeadingIcon(
-                          metric: metric,
-                          masterData: masterData,
-                        ),
-                        const SizedBox(width: ButlerlySpacing.compact),
-                        Expanded(
-                          child: Text(
-                            analysisDimension(context, metric, masterData),
-                          ),
-                        ),
-                        const SizedBox(width: ButlerlySpacing.compact),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: constraints.maxWidth / 2,
-                          ),
-                          child: Text(
-                            analysisMetricMoney(context, metric),
-                            textAlign: TextAlign.end,
-                          ),
-                        ),
-                      ],
+                  child: ButlerlyResponsiveLabelAmount(
+                    leadingWidth: ButlerlySize.categoryIconContainer,
+                    leading: AnalysisBreakdownLeadingIcon(
+                      metric: metric,
+                      masterData: masterData,
                     ),
+                    label: analysisDimension(context, metric, masterData),
+                    amount: analysisMetricMoney(context, metric),
                   ),
                 ),
               ),
