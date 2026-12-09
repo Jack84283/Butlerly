@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
 
 enum ButlerlyVisualizationDensity { compact, regular }
@@ -271,13 +272,16 @@ class ButlerlyResponsiveLabelAmount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style;
+    final amountStyle = style.copyWith(
+      fontFeatures: ButlerlyTypography.financialAmountFeatures,
+    );
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
     final locale = Localizations.maybeLocaleOf(context);
 
-    double textWidth(String value) {
+    double textWidth(String value, TextStyle textStyle) {
       final painter = TextPainter(
-        text: TextSpan(text: value, style: style),
+        text: TextSpan(text: value, style: textStyle),
         textDirection: direction,
         textScaler: scaler,
         locale: locale,
@@ -293,8 +297,8 @@ class ButlerlyResponsiveLabelAmount extends StatelessWidget {
         final requiredWidth =
             leadingWidth +
             ButlerlySpacing.compact * 2 +
-            textWidth(label) +
-            textWidth(amount);
+            textWidth(label, style) +
+            textWidth(amount, amountStyle);
         final fits = requiredWidth <= constraints.maxWidth;
         final labelRow = Row(
           children: [
@@ -303,7 +307,7 @@ class ButlerlyResponsiveLabelAmount extends StatelessWidget {
             Expanded(child: Text(label)),
             if (fits) ...[
               const SizedBox(width: ButlerlySpacing.compact),
-              Text(amount, textAlign: TextAlign.end),
+              Text(amount, textAlign: TextAlign.end, style: amountStyle),
             ],
           ],
         );
@@ -313,7 +317,7 @@ class ButlerlyResponsiveLabelAmount extends StatelessWidget {
           children: [
             labelRow,
             const SizedBox(height: ButlerlySpacing.xxs),
-            Text(amount, textAlign: TextAlign.end),
+            Text(amount, textAlign: TextAlign.end, style: amountStyle),
           ],
         );
       },

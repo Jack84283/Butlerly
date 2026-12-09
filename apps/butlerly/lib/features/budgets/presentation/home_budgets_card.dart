@@ -5,6 +5,7 @@ import 'package:butlerly/design_system/components/butlerly_budget_scope_icon.dar
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_model.dart';
 import 'package:butlerly/features/budgets/application/budget_change_notifier.dart';
 import 'package:butlerly/features/budgets/application/monthly_budget_actuals.dart';
@@ -334,6 +335,8 @@ class _HomeBudgetsCardState extends State<HomeBudgetsCard> {
                                       ?.copyWith(
                                         color: progressColor,
                                         fontWeight: FontWeight.w600,
+                                        fontFeatures: ButlerlyTypography
+                                            .financialAmountFeatures,
                                       ),
                                 ),
                               ],
@@ -362,7 +365,11 @@ class _HomeBudgetsCardState extends State<HomeBudgetsCard> {
                                   ? context.l10n.text('budgetActualUnavailable')
                                   : '${spent.toStringAsFixed(2)} / ${row.budget.amount} ${row.budget.currency}',
                               textAlign: TextAlign.end,
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontFeatures: ButlerlyTypography
+                                        .financialAmountFeatures,
+                                  ),
                             ),
                           ],
                         ),

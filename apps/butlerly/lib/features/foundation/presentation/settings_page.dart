@@ -463,7 +463,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   left,
-                  const SizedBox(height: ButlerlySpacing.standard),
+                  const SizedBox(height: ButlerlySpacing.cardGap),
                   right,
                 ],
               );
@@ -472,7 +472,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(flex: 6, child: left),
-                const SizedBox(width: ButlerlySpacing.standard),
+                const SizedBox(width: ButlerlySpacing.cardGap),
                 Expanded(flex: 5, child: right),
               ],
             );

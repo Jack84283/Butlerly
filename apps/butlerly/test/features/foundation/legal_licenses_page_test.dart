@@ -39,6 +39,10 @@ void main() {
     expect(reader, findsOneWidget);
     expect(tester.getRect(list).right, lessThan(tester.getRect(reader).left));
     expect(
+      tester.getSize(find.byType(SelectableText)).width,
+      lessThanOrEqualTo(760),
+    );
+    expect(
       find.byKey(const ValueKey('desktop-legal-document-3')),
       findsOneWidget,
     );

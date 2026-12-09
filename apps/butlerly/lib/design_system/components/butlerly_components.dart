@@ -763,6 +763,7 @@ class ButlerlyKeyValueRow extends StatelessWidget {
   const ButlerlyKeyValueRow({
     required this.label,
     required this.value,
+    this.financialAmount = false,
     this.padding = const EdgeInsets.only(bottom: ButlerlySpacing.micro),
     super.key,
   }) : valueWidget = null;
@@ -772,11 +773,13 @@ class ButlerlyKeyValueRow extends StatelessWidget {
     required this.valueWidget,
     this.padding = const EdgeInsets.only(bottom: ButlerlySpacing.micro),
     super.key,
-  }) : value = null;
+  }) : value = null,
+       financialAmount = false;
 
   final String label;
   final String? value;
   final Widget? valueWidget;
+  final bool financialAmount;
   final EdgeInsets padding;
 
   @override
@@ -790,7 +793,18 @@ class ButlerlyKeyValueRow extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: Alignment.centerRight,
-            child: valueWidget ?? Text(value!, textAlign: TextAlign.right),
+            child:
+                valueWidget ??
+                Text(
+                  value!,
+                  textAlign: TextAlign.right,
+                  style: financialAmount
+                      ? const TextStyle(
+                          fontFeatures:
+                              ButlerlyTypography.financialAmountFeatures,
+                        )
+                      : null,
+                ),
           ),
         ),
       ],

@@ -2,6 +2,7 @@ import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_transaction_table.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_count_label.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_master_data.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_record_list.dart';
@@ -80,6 +81,8 @@ class AnalysisDaySummary extends StatelessWidget {
                                   color: Theme.of(
                                     context,
                                   ).colorScheme.onSurfaceVariant,
+                                  fontFeatures: ButlerlyTypography
+                                      .financialAmountFeatures,
                                 ),
                           ),
                         ),

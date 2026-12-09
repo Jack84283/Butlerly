@@ -4010,6 +4010,15 @@ void main() {
         const ValueKey('desktop-payment-settlement-settlement-panel'),
       );
       expect(settlementRow, findsOneWidget);
+      final amount = find.descendant(
+        of: settlementRow,
+        matching: find.text('USD 100.00'),
+      );
+      expect(amount, findsOneWidget);
+      expect(
+        tester.widget<Text>(amount).style?.fontFeatures,
+        ButlerlyTypography.financialAmountFeatures,
+      );
       expect(
         find.byKey(const ValueKey('desktop-transaction-detail-panel')),
         findsNothing,
@@ -4730,6 +4739,17 @@ void main() {
       );
       expect(find.text(missingLabel), findsOneWidget);
       expect(row(0), findsOneWidget);
+      final amount = find.descendant(
+        of: row(0),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Text && widget.data?.startsWith('USD ') == true,
+        ),
+      );
+      expect(amount, findsOneWidget);
+      expect(
+        tester.widget<Text>(amount).style?.fontFeatures,
+        ButlerlyTypography.financialAmountFeatures,
+      );
       expect(
         tester.getSize(row(1)).height,
         greaterThan(tester.getSize(row(0)).height),
@@ -5279,7 +5299,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Travel card'), findsOneWidget);
-    expect(find.text('USD 75.25'), findsOneWidget);
+    final amount = find.text('USD 75.25');
+    expect(amount, findsOneWidget);
+    expect(
+      tester.widget<Text>(amount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
+    );
     expect(find.text('Sep 15, 2026'), findsOneWidget);
     expect(find.text('2026-08-16 – 2026-09-15'), findsOneWidget);
 

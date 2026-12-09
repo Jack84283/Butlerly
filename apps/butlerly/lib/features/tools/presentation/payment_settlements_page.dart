@@ -16,6 +16,7 @@ import 'package:butlerly/design_system/components/butlerly_transaction_controls.
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
 import 'package:butlerly/features/foundation/presentation/payment_source_display.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
@@ -857,6 +858,10 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
   static const double wrappedColumnWidth =
       (minimumWidth - dateWidth - amountWidth - statusWidth - arrowWidth) / 2;
 
+  static const _amountStyle = TextStyle(
+    fontFeatures: ButlerlyTypography.financialAmountFeatures,
+  );
+
   final _verticalController = ScrollController();
   final _refreshFocus = FocusNode(skipTraversal: true);
   _SettlementListData? _extentData;
@@ -1074,7 +1079,7 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
   ) async {
     final dateFormat = DateFormat.yMMMd(typography.locale.toLanguageTag());
     final offsets = <double>[0];
-    final heights = <(String, double, int?), double>{};
+    final heights = <(String, double, int?, bool), double>{};
     const batchSize = 64;
     for (var start = 0; start < data.settlements.length; start += batchSize) {
       // Yield between batches so text measurement cannot block a scroll frame.
@@ -1262,24 +1267,33 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
 
   double _rowExtent(
     _SettlementRowTypography typography,
-    Map<(String, double, int?), double> heights,
+    Map<(String, double, int?, bool), double> heights,
     _SettlementRowCells cells,
   ) {
-    double height(String text, double width, {int? maxLines}) =>
-        heights.putIfAbsent((text, width, maxLines), () {
-          final painter = TextPainter(
-            text: TextSpan(text: text, style: typography.style),
-            textDirection: typography.direction,
-            textScaler: typography.textScaler,
-            locale: typography.locale,
-            maxLines: maxLines,
-            ellipsis: maxLines == null ? null : '…',
-            textHeightBehavior: typography.heightBehavior,
-          )..layout(maxWidth: width);
-          final height = painter.height;
-          painter.dispose();
-          return height;
-        });
+    double height(
+      String text,
+      double width, {
+      int? maxLines,
+      bool financialAmount = false,
+    }) => heights.putIfAbsent((text, width, maxLines, financialAmount), () {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: financialAmount
+              ? typography.style.merge(_amountStyle)
+              : typography.style,
+        ),
+        textDirection: typography.direction,
+        textScaler: typography.textScaler,
+        locale: typography.locale,
+        maxLines: maxLines,
+        ellipsis: maxLines == null ? null : '…',
+        textHeightBehavior: typography.heightBehavior,
+      )..layout(maxWidth: width);
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    });
     return [
           arrowWidth,
           height(
@@ -1289,7 +1303,7 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
           ),
           height(cells.date, dateWidth),
           height(cells.period, wrappedColumnWidth),
-          height(cells.amount, amountWidth),
+          height(cells.amount, amountWidth, financialAmount: true),
           height(cells.status, statusWidth),
         ].reduce(math.max).ceilToDouble() +
         2 * ButlerlyTableTokens.rowVerticalPadding +
@@ -1323,7 +1337,10 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
                 ),
                 SizedBox(width: dateWidth, child: Text(cells.date)),
                 Expanded(flex: 3, child: _wrappedCell(Text(cells.period))),
-                SizedBox(width: amountWidth, child: Text(cells.amount)),
+                SizedBox(
+                  width: amountWidth,
+                  child: Text(cells.amount, style: _amountStyle),
+                ),
                 SizedBox(width: statusWidth, child: Text(cells.status)),
                 const Icon(Icons.chevron_right_rounded, size: arrowWidth),
               ],
@@ -1514,7 +1531,12 @@ class _SettlementCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: ButlerlySpacing.micro),
-                Text(amount, style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  amount,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                  ),
+                ),
                 const SizedBox(height: ButlerlySpacing.micro),
                 Text(
                   formattedDate,
@@ -1530,7 +1552,9 @@ class _SettlementCard extends StatelessWidget {
                   Text(
                     '${settlement.statementBalance!.currency.value} '
                     '${localizedTransactionAmount(context, settlement.statementBalance!.amount.toString())}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                    ),
                   ),
                 ],
               ],
@@ -1568,16 +1592,19 @@ class _SettlementComparisonCard extends StatelessWidget {
         children: [
           _SummaryLine(
             label: context.l10n.text('recordedTransactionTotal'),
+            financialAmount: true,
             value: recorded == null
                 ? context.l10n.text('comparisonUnavailable')
                 : amount(recorded.amount),
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementAmount'),
+            financialAmount: true,
             value: amount(detail.paymentAmount.amount),
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementDifference'),
+            financialAmount: true,
             value: difference == null
                 ? context.l10n.text('comparisonUnavailable')
                 : amount(difference.amount),
@@ -1628,6 +1655,7 @@ class _SettlementBasicInfoCard extends StatelessWidget {
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementAmount'),
+            financialAmount: true,
             value: paymentAmount,
           ),
           ButlerlyKeyValueRow.widget(
@@ -1647,14 +1675,22 @@ class _SettlementBasicInfoCard extends StatelessWidget {
 }
 
 class _SummaryLine extends StatelessWidget {
-  const _SummaryLine({required this.label, required this.value});
+  const _SummaryLine({
+    required this.label,
+    required this.value,
+    this.financialAmount = false,
+  });
 
   final String label;
   final String value;
+  final bool financialAmount;
 
   @override
-  Widget build(BuildContext context) =>
-      ButlerlyKeyValueRow(label: label, value: value);
+  Widget build(BuildContext context) => ButlerlyKeyValueRow(
+    label: label,
+    value: value,
+    financialAmount: financialAmount,
+  );
 }
 
 class _SettlementStatusChip extends StatelessWidget {

@@ -1,10 +1,50 @@
 import 'package:butlerly/design_system/components/butlerly_visualization_primitives.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final width in [500.0, 120.0]) {
+    testWidgets('financial label amount uses tabular figures at $width', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: const ButlerlyResponsiveLabelAmount(
+                  leading: SizedBox(width: 10, height: 10),
+                  leadingWidth: 10,
+                  label: 'Long financial label',
+                  amount: '123.45 USD',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final label = find.text('Long financial label');
+      final amount = find.text('123.45 USD');
+      expect(
+        tester.widget<Text>(amount).style?.fontFeatures,
+        ButlerlyTypography.financialAmountFeatures,
+      );
+      if (width == 500) {
+        expect(tester.getCenter(label).dy, tester.getCenter(amount).dy);
+      } else {
+        expect(
+          tester.getTopLeft(amount).dy,
+          greaterThan(tester.getBottomLeft(label).dy),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test('chart palette provides at least 40 unique colors', () {
     expect(
       ButlerlyChartColors.categoryPalette.length,

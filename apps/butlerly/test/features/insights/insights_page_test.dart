@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:butlerly/design_system/components/butlerly_components.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_master_data.dart';
 import 'package:butlerly/features/insights/presentation/insights_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -440,7 +441,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Period summary'), findsOneWidget);
       expect(find.text('Total spending'), findsOneWidget);
-      expect(find.textContaining('120'), findsOneWidget);
+      final amount = find.textContaining('120');
+      expect(amount, findsOneWidget);
+      expect(
+        tester.widget<Text>(amount).style?.fontFeatures,
+        ButlerlyTypography.financialAmountFeatures,
+      );
       await tester.dragFrom(const Offset(400, 500), const Offset(0, -500));
       await tester.pumpAndSettle();
       expect(find.text('Nothing needs your attention'), findsOneWidget);

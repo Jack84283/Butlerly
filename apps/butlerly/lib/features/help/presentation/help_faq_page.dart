@@ -460,7 +460,7 @@ class HelpGuideIndexPage extends StatelessWidget {
       }
       widgets.add(
         Padding(
-          padding: const EdgeInsets.only(bottom: ButlerlySpacing.small),
+          padding: const EdgeInsets.only(bottom: ButlerlySpacing.cardGap),
           child: ButlerlyCard(
             padding: EdgeInsets.zero,
             child: ListTile(
