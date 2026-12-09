@@ -214,15 +214,18 @@ class _DesktopLegalLicensesPageState extends State<_DesktopLegalLicensesPage> {
                 return SingleChildScrollView(
                   key: const ValueKey('desktop-legal-reader-scroll'),
                   padding: const EdgeInsets.all(ButlerlySpacing.standard),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: ButlerlySize.readableWidth,
-                    ),
-                    child: SelectableText(
-                      snapshot.requireData,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(height: 1.6),
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: ButlerlySize.readableWidth,
+                      ),
+                      child: SelectableText(
+                        snapshot.requireData,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodyMedium?.copyWith(height: 1.6),
+                      ),
                     ),
                   ),
                 );
