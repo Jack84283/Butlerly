@@ -164,6 +164,23 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
     );
   }
   if (value.status == MerchantMatchingStatus.active) {
+    final canonicalConflicts = await executor.query(
+      'merchants',
+      columns: ['id'],
+      where: 'normalized_name = ? AND id <> ? AND status = ?',
+      whereArgs: [
+        value.normalizedAlias,
+        value.merchantId.value,
+        MerchantStatus.active.name,
+      ],
+      limit: 1,
+    );
+    if (canonicalConflicts.isNotEmpty) {
+      throw const RepositoryException(
+        RepositoryFailureCode.constraint,
+        'merchant alias conflicts with another merchant name',
+      );
+    }
     final conflicts = await executor.query(
       'merchant_aliases',
       columns: ['id'],
