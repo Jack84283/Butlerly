@@ -99,16 +99,45 @@ final class SqliteMerchantAliasRepository implements MerchantAliasRepository {
   final ButlerlyDatabase database;
 
   @override
-  Future<void> save(MerchantAlias value) =>
-      _save(database.connection, 'merchant_aliases', {
-        'id': value.id.value,
-        'merchant_id': value.merchantId.value,
-        'alias': value.alias,
-        'normalized_alias': value.normalizedAlias,
-        'status': value.status.name,
-        'created_at': value.createdAt.toIso8601String(),
-        'updated_at': value.updatedAt.toIso8601String(),
+  Future<void> save(MerchantAlias value) async {
+    try {
+      await database.transaction((transaction) async {
+        final rows = await transaction.query(
+          'merchant_aliases',
+          where: 'id = ?',
+          whereArgs: [value.id.value],
+          limit: 1,
+        );
+        final data = {
+          'id': value.id.value,
+          'merchant_id': value.merchantId.value,
+          'alias': value.alias,
+          'normalized_alias': value.normalizedAlias,
+          'status': value.status.name,
+          'created_at': value.createdAt.toIso8601String(),
+          'updated_at': value.updatedAt.toIso8601String(),
+        };
+        if (rows.isEmpty) {
+          await transaction.insert('merchant_aliases', data);
+        } else {
+          if (rows.single['merchant_id'] != value.merchantId.value) {
+            throw const RepositoryException(
+              RepositoryFailureCode.constraint,
+              'merchant alias identity belongs to another merchant',
+            );
+          }
+          await transaction.update(
+            'merchant_aliases',
+            data,
+            where: 'id = ?',
+            whereArgs: [value.id.value],
+          );
+        }
       });
+    } on DatabaseException catch (error) {
+      throw mapDatabaseException(error, 'save merchant alias');
+    }
+  }
 
   @override
   Future<MerchantAlias?> findById(MerchantAliasId id) async {
