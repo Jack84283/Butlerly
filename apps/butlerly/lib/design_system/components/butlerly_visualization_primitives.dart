@@ -474,10 +474,7 @@ class ButlerlyDonutVisualization extends StatelessWidget {
               leading: Container(
                 width: ButlerlyVisualizationTokens.legendMarkerSize,
                 height: ButlerlyVisualizationTokens.legendMarkerSize,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
               label: datum.label,
               amount: amount,
