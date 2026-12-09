@@ -132,20 +132,47 @@ void main() {
         'updated_at': time,
       });
     }
+    final builtIns = await target.database.database.query(
+      'merchant_aliases',
+      where: 'id NOT IN (?, ?)',
+      whereArgs: ['alias.local', 'alias.remote'],
+      orderBy: 'id',
+    );
     final incoming = File(
       path.join(source.root.path, 'incoming.butlerlybackup'),
     );
     await source.manager.createBackup(incoming);
     await target.manager.restore(incoming, mode: LocalRestoreMode.merge);
     final db = target.database.database;
-    expect(await db.query('merchant_aliases'), hasLength(2));
+    final aliases = await db.query(
+      'merchant_aliases',
+      where: 'id IN (?, ?)',
+      whereArgs: ['alias.local', 'alias.remote'],
+      orderBy: 'id',
+    );
+    expect(
+      aliases.map((row) => (row['id'], row['merchant_id'])),
+      [('alias.local', 'local'), ('alias.remote', 'remote')],
+    );
+    expect(
+      await db.query(
+        'merchant_aliases',
+        where: 'id NOT IN (?, ?)',
+        whereArgs: ['alias.local', 'alias.remote'],
+        orderBy: 'id',
+      ),
+      builtIns,
+    );
     expect(await db.query('merchant_alias_restore_context'), isEmpty);
     final merged = File(path.join(target.root.path, 'merged.butlerlybackup'));
     await target.manager.createBackup(merged);
     await source.manager.restore(merged, mode: LocalRestoreMode.replace);
     expect(
-      await source.database.database.query('merchant_aliases'),
-      hasLength(2),
+      await source.database.database.query(
+        'merchant_aliases',
+        orderBy: 'id',
+      ),
+      await db.query('merchant_aliases', orderBy: 'id'),
     );
     expect(
       await source.database.database.query('merchant_alias_restore_context'),
@@ -206,7 +233,26 @@ void main() {
     }
     await db.execute('DROP TRIGGER fail_restored_alias');
     await target.manager.restore(incoming, mode: LocalRestoreMode.merge);
-    expect(await db.query('merchant_aliases'), hasLength(2));
+    final aliases = await db.query(
+      'merchant_aliases',
+      where: 'id IN (?, ?)',
+      whereArgs: ['alias.local', 'alias.remote'],
+      orderBy: 'id',
+    );
+    expect(
+      aliases.map((row) => (row['id'], row['merchant_id'])),
+      [('alias.local', 'local'), ('alias.remote', 'remote')],
+    );
+    expect(
+      await db.query(
+        'merchant_aliases',
+        where: 'id NOT IN (?, ?)',
+        whereArgs: ['alias.local', 'alias.remote'],
+        orderBy: 'id',
+      ),
+      before.where((row) => row['id'] != 'alias.local').toList()
+        ..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String)),
+    );
     expect(await db.query('merchant_alias_restore_context'), isEmpty);
   });
 

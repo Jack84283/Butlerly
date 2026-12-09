@@ -631,6 +631,7 @@ void main() {
   );
 
   test('partial merchant propagation resumes without edits lost', () async {
+    final before = await transactions.listAll();
     final merchant = Merchant(
       id: MerchantId('merchant.costco'),
       name: 'Costco',
@@ -703,7 +704,7 @@ void main() {
       isNot(contains('merchantMappingPending')),
     );
     expect(aliases.values, hasLength(1));
-    expect(await transactions.listAll(), isEmpty);
+    expect(await transactions.listAll(), orderedEquals(before));
   });
 
   test(
@@ -1634,14 +1635,52 @@ void main() {
           merchantDescriptor: 'SHARED SHOP 1234',
         );
 
+        final before = await testTransactions.listAll();
+        await testStatements.saveRows([row]);
         if (batch) {
+          final blocked = await testService.importBatch(_statement(), [
+            row,
+          ], 'source');
           expect(
-            await testService.importBatch(_statement(), [row], 'source'),
-            isA<ApplicationSuccess<StatementImportSummary>>(),
+            (blocked as ApplicationSuccess<StatementImportSummary>)
+                .value
+                .needsReview,
+            1,
           );
         } else {
           expect(
             await testService.save(row, 'source', allowCreateNew: true),
+            isA<ApplicationFailure<TransactionDto>>(),
+          );
+        }
+        expect(await testTransactions.listAll(), orderedEquals(before));
+
+        final corrected = _row(
+          'ambiguous-${batch ? 'batch' : 'individual'}',
+          amount: batch ? '14' : '13',
+          description: 'Suggested Merchant',
+          merchantDescriptor: 'SHARED SHOP 1234',
+          merchantId: suggested.id.value,
+          sourceContext: 'merchantExplicitlySelected',
+          dispositionReason: 'userCorrected',
+        );
+        expect(
+          await testService.correct(corrected),
+          isA<ApplicationSuccess<void>>(),
+        );
+        if (batch) {
+          final result = await testService.importBatch(_statement(), [
+            corrected,
+          ], 'source');
+          expect(
+            (result as ApplicationSuccess<StatementImportSummary>)
+                .value
+                .imported,
+            1,
+          );
+        } else {
+          expect(
+            await testService.save(corrected, 'source', allowCreateNew: true),
             isA<ApplicationSuccess<TransactionDto>>(),
           );
         }
@@ -1649,7 +1688,7 @@ void main() {
         final imported = testTransactions.values.values
             .where((value) => value.sourceType == TransactionSourceType.import)
             .single;
-        expect(imported.merchantId, isNull, reason: batch ? 'batch' : 'save');
+        expect(imported.merchantId, suggested.id);
         expect(imported.categoryId, CategoryId('category.food'));
         expect(imported.subcategoryId, CategoryId('category.food.dining'));
       }
@@ -2164,6 +2203,7 @@ void main() {
   test('retry repairs duplicate references after correction fails', () async {
     final existing = _transaction('existing', amount: '12');
     await transactions.save(existing);
+    final before = await transactions.listAll();
     final original = _row('correction-recovery');
     await service.create(_statement(), [original]);
     await service.importBatch(_statement(), [original], 'source');
@@ -2192,12 +2232,13 @@ void main() {
       isA<ApplicationSuccess<void>>(),
     );
     expect(groups.values, isEmpty);
-    expect(await transactions.listAll(), [existing]);
+    expect(await transactions.listAll(), orderedEquals(before));
   });
 
   test(
     'ambiguous exact merchant blocks statement assessment and import',
     () async {
+      final before = await transactions.listAll();
       final first = Merchant(
         id: MerchantId('merchant.first'),
         name: 'Shared merchant',
@@ -2239,7 +2280,7 @@ void main() {
         (imported as ApplicationSuccess<StatementImportSummary>).value.imported,
         0,
       );
-      expect(await transactions.listAll(), isEmpty);
+      expect(await transactions.listAll(), orderedEquals(before));
     },
   );
 
