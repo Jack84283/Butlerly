@@ -630,7 +630,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                 ),
                                 if (loading) ...[
                                   const SizedBox(height: 8),
-                                  const _DesktopLoadingContent(),
+                                  ButlerlyLoadingState(
+                                    message: context.l10n.text('homeLoading'),
+                                  ),
                                 ] else if (cardUnavailable) ...[
                                   const SizedBox(height: 8),
                                   _DesktopUnavailableContent(
@@ -711,7 +713,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                           },
                                   ),
                                   child: loading
-                                      ? const _DesktopLoadingContent()
+                                      ? ButlerlyLoadingState(
+                                          message: context.l10n.text('homeLoading'),
+                                        )
                                       : trendUnavailable
                                       ? _DesktopUnavailableContent(
                                           body: cardUnavailableBody,
@@ -767,7 +771,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                     child: Text(context.l10n.text('viewAll')),
                                   ),
                                   child: loading
-                                      ? const _DesktopLoadingContent()
+                                      ? ButlerlyLoadingState(
+                                          message: context.l10n.text('homeLoading'),
+                                        )
                                       : cardUnavailable
                                       ? _DesktopUnavailableContent(
                                           body: cardUnavailableBody,
@@ -919,7 +925,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                 ),
                                 title: context.l10n.text('desktopActionCenter'),
                                 child: loading
-                                    ? const _DesktopLoadingContent()
+                                    ? ButlerlyLoadingState(
+                                        message: context.l10n.text('homeLoading'),
+                                      )
                                     : Column(
                                         children: [
                                           if (overviewUnavailable)
@@ -1076,7 +1084,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                 ),
                                 title: context.l10n.text('insights'),
                                 child: loading
-                                    ? const _DesktopLoadingContent()
+                                    ? ButlerlyLoadingState(
+                                        message: context.l10n.text('homeLoading'),
+                                      )
                                     : cardUnavailable
                                     ? _DesktopUnavailableContent(
                                         title: analysisUnavailable
@@ -1492,14 +1502,6 @@ class _DesktopUnavailableContent extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _DesktopLoadingContent extends StatelessWidget {
-  const _DesktopLoadingContent();
-
-  @override
-  Widget build(BuildContext context) =>
-      ButlerlyLoadingState(message: context.l10n.text('homeLoading'));
 }
 
 class _DesktopPanel extends StatelessWidget {
