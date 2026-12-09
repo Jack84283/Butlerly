@@ -714,7 +714,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                   ),
                                   child: loading
                                       ? ButlerlyLoadingState(
-                                          message: context.l10n.text('homeLoading'),
+                                          message: context.l10n.text(
+                                            'homeLoading',
+                                          ),
                                         )
                                       : trendUnavailable
                                       ? _DesktopUnavailableContent(
@@ -772,7 +774,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                   ),
                                   child: loading
                                       ? ButlerlyLoadingState(
-                                          message: context.l10n.text('homeLoading'),
+                                          message: context.l10n.text(
+                                            'homeLoading',
+                                          ),
                                         )
                                       : cardUnavailable
                                       ? _DesktopUnavailableContent(
@@ -926,7 +930,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                 title: context.l10n.text('desktopActionCenter'),
                                 child: loading
                                     ? ButlerlyLoadingState(
-                                        message: context.l10n.text('homeLoading'),
+                                        message: context.l10n.text(
+                                          'homeLoading',
+                                        ),
                                       )
                                     : Column(
                                         children: [
@@ -1085,7 +1091,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                 title: context.l10n.text('insights'),
                                 child: loading
                                     ? ButlerlyLoadingState(
-                                        message: context.l10n.text('homeLoading'),
+                                        message: context.l10n.text(
+                                          'homeLoading',
+                                        ),
                                       )
                                     : cardUnavailable
                                     ? _DesktopUnavailableContent(
