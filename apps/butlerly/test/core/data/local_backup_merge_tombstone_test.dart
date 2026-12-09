@@ -132,7 +132,9 @@ void main() {
         'updated_at': time,
       });
     }
-    final incoming = File(path.join(source.root.path, 'incoming.butlerlybackup'));
+    final incoming = File(
+      path.join(source.root.path, 'incoming.butlerlybackup'),
+    );
     await source.manager.createBackup(incoming);
     await target.manager.restore(incoming, mode: LocalRestoreMode.merge);
     final db = target.database.database;
