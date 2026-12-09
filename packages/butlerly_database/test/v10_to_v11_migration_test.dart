@@ -15,32 +15,31 @@ void main() {
       final directory = await Directory.systemTemp.createTemp('butlerly-v11-');
       final databasePath = '${directory.path}/legacy.db';
       final currentSchema = await File('database/schema/v1.sql').readAsString();
-      final legacySchema = splitSqlStatements(
-        withoutV24MerchantGuards(currentSchema),
-      )
-          .where(
-            (statement) =>
-                !statement.startsWith('CREATE TABLE merchant_aliases') &&
-                !statement.startsWith(
-                  'CREATE TABLE merchant_normalization_patterns',
-                ) &&
-                !statement.startsWith('CREATE TABLE transaction_rules') &&
-                !statement.startsWith(
-                  'CREATE INDEX idx_merchant_aliases_merchant',
-                ) &&
-                !statement.startsWith(
-                  'CREATE INDEX idx_merchant_patterns_merchant',
-                ) &&
-                !statement.startsWith(
-                  'CREATE INDEX idx_transaction_rules_priority',
-                ) &&
-                !statement.startsWith('CREATE TRIGGER merchant_aliases_') &&
-                !statement.startsWith(
-                  'CREATE TRIGGER merchant_normalization_patterns_',
-                ) &&
-                !statement.startsWith('CREATE TRIGGER transaction_rules_'),
-          )
-          .join(';${String.fromCharCode(10)}');
+      final legacySchema =
+          splitSqlStatements(withoutV24MerchantGuards(currentSchema))
+              .where(
+                (statement) =>
+                    !statement.startsWith('CREATE TABLE merchant_aliases') &&
+                    !statement.startsWith(
+                      'CREATE TABLE merchant_normalization_patterns',
+                    ) &&
+                    !statement.startsWith('CREATE TABLE transaction_rules') &&
+                    !statement.startsWith(
+                      'CREATE INDEX idx_merchant_aliases_merchant',
+                    ) &&
+                    !statement.startsWith(
+                      'CREATE INDEX idx_merchant_patterns_merchant',
+                    ) &&
+                    !statement.startsWith(
+                      'CREATE INDEX idx_transaction_rules_priority',
+                    ) &&
+                    !statement.startsWith('CREATE TRIGGER merchant_aliases_') &&
+                    !statement.startsWith(
+                      'CREATE TRIGGER merchant_normalization_patterns_',
+                    ) &&
+                    !statement.startsWith('CREATE TRIGGER transaction_rules_'),
+              )
+              .join(';${String.fromCharCode(10)}');
       final migration = await migrationSqlForVersion(11);
 
       try {
