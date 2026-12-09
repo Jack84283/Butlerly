@@ -59,6 +59,20 @@ void main() {
         updatedAt: now,
       );
       await aliases.save(alias);
+      await expectLater(
+        aliases.save(
+          MerchantAlias(
+            id: MerchantAliasId('alias.duplicate'),
+            merchantId: merchant.id,
+            alias: 'Costco Store 5678',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect((await aliases.listForMerchant(merchant.id)).single.id, alias.id);
+      await aliases.save(alias);
       await patterns.save(pattern);
       await rules.save(rule);
       await database.close();
