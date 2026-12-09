@@ -1721,7 +1721,6 @@ final class StatementServices {
             );
           }
           final existing = allMerchants
-              .where((merchant) => merchant.status == MerchantStatus.active)
               .expand((merchant) => merchant.aliases)
               .where(
                 (alias) =>
