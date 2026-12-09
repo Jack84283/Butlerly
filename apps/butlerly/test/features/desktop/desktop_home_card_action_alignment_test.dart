@@ -130,6 +130,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final width in [1500.0, 850.0, 650.0]) {
+    testWidgets('desktop Home uses 12px card gaps at $width', (tester) async {
+      tester.view.physicalSize = Size(width, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const Scaffold(body: DesktopHomePage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Rect card(String name) =>
+          tester.getRect(find.byKey(ValueKey('desktop-home-$name-card')));
+      void verticalGap(Rect above, Rect below) {
+        expect(below.top - above.bottom, closeTo(12, 0.5));
+      }
+
+      void horizontalGap(Rect left, Rect right) {
+        expect(right.left - left.right, closeTo(12, 0.5));
+      }
+
+      final summary = card('summary');
+      final budgets = card('budgets');
+      final trend = card('trend');
+      final category = card('category');
+      final recent = card('recent');
+      final actions = card('action-center');
+      final insights = card('insights');
+
+      verticalGap(summary, budgets);
+      if (width >= 1000) {
+        horizontalGap(budgets, trend);
+        horizontalGap(trend, category);
+      } else {
+        verticalGap(budgets, trend);
+        if (width >= 700) {
+          horizontalGap(trend, category);
+        } else {
+          verticalGap(trend, category);
+        }
+      }
+      final breakdownBottom = [budgets, trend, category]
+          .map((rect) => rect.bottom)
+          .reduce((a, b) => a > b ? a : b);
+      expect(recent.top - breakdownBottom, closeTo(12, 0.5));
+      verticalGap(recent, actions);
+      if (width >= 700) {
+        horizontalGap(actions, insights);
+      } else {
+        verticalGap(actions, insights);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('desktop Home Help matches standard header edge and Add gap', (
     tester,
   ) async {

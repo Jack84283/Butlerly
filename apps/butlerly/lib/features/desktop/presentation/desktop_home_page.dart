@@ -540,6 +540,8 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                 onRetry: _retry,
                               ),
                             ),
+                          if (overviewUnavailable)
+                            const SizedBox(height: ButlerlySpacing.cardGap),
                           _DesktopPanel(
                             key: const ValueKey('desktop-home-summary-card'),
                             title: context.l10n.text('monthlySummary'),
@@ -645,7 +647,7 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: ButlerlySpacing.cardGap),
                           LayoutBuilder(
                             builder: (context, b) {
                               final availableCategories =
@@ -887,9 +889,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Expanded(child: budgets),
-                                        const SizedBox(width: 8),
+                                        const SizedBox(width: ButlerlySpacing.cardGap),
                                         Expanded(child: left),
-                                        const SizedBox(width: 8),
+                                        const SizedBox(width: ButlerlySpacing.cardGap),
                                         Expanded(child: middle),
                                       ],
                                     )
@@ -897,13 +899,13 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                   ? Column(
                                       children: [
                                         budgets,
-                                        const SizedBox(height: 8),
+                                        const SizedBox(height: ButlerlySpacing.cardGap),
                                         Row(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
                                             Expanded(child: left),
-                                            const SizedBox(width: 8),
+                                            const SizedBox(width: ButlerlySpacing.cardGap),
                                             Expanded(child: middle),
                                           ],
                                         ),
@@ -912,15 +914,15 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                   : Column(
                                       children: [
                                         budgets,
-                                        const SizedBox(height: 8),
+                                        const SizedBox(height: ButlerlySpacing.cardGap),
                                         left,
-                                        const SizedBox(height: 8),
+                                        const SizedBox(height: ButlerlySpacing.cardGap),
                                         middle,
                                       ],
                                     );
                             },
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: ButlerlySpacing.cardGap),
                           LayoutBuilder(
                             builder: (context, b) {
                               final actions = _DesktopPanel(
@@ -1133,7 +1135,7 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                               return Column(
                                 children: [
                                   recent,
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: ButlerlySpacing.cardGap),
                                   if (b.maxWidth >= 680)
                                     IntrinsicHeight(
                                       child: Row(
@@ -1141,14 +1143,14 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                             CrossAxisAlignment.stretch,
                                         children: [
                                           Expanded(child: actions),
-                                          const SizedBox(width: 8),
+                                          const SizedBox(width: ButlerlySpacing.cardGap),
                                           Expanded(child: insights),
                                         ],
                                       ),
                                     )
                                   else ...[
                                     actions,
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: ButlerlySpacing.cardGap),
                                     insights,
                                   ],
                                 ],
