@@ -10,6 +10,7 @@ import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/budgets/application/budget_change_notifier.dart';
 import 'package:butlerly/features/budgets/application/budget_suggestions.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
@@ -497,6 +498,9 @@ class _BudgetsPageState extends State<BudgetsPage> {
                         title: Text(_displayName(budget)),
                         subtitle: Text(
                           '${_scopeLabel(budget.scope)} · ${budget.currency} ${budget.amount}',
+                          style: const TextStyle(
+                            fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                          ),
                         ),
                         trailing: IconButton(
                           tooltip: context.l10n.text('delete'),

@@ -15,6 +15,7 @@ import 'package:butlerly/design_system/components/butlerly_responsive_body.dart'
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/reconciliation_labels.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_master_data.dart';
@@ -885,6 +886,9 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
               onPressed: () => Navigator.pop(dialogContext, candidate),
               child: Text(
                 '${candidate.transaction.currency} ${localizedTransactionAmount(context, candidate.transaction.amount)} · ${candidate.transaction.transactionDate}\n${candidate.transaction.description ?? candidate.transaction.rawCounterparty ?? ''}\n${localizedReconciliationReasons(context, candidate.assessment.reasons)}',
+                style: const TextStyle(
+                  fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                ),
               ),
             ),
           TextButton(

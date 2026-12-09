@@ -5279,7 +5279,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Travel card'), findsOneWidget);
-    expect(find.text('USD 75.25'), findsOneWidget);
+    final amount = find.text('USD 75.25');
+    expect(amount, findsOneWidget);
+    expect(
+      tester.widget<Text>(amount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
+    );
     expect(find.text('Sep 15, 2026'), findsOneWidget);
     expect(find.text('2026-08-16 – 2026-09-15'), findsOneWidget);
 

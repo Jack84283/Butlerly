@@ -584,14 +584,17 @@ class _PeriodSummaryCard extends StatelessWidget {
         ),
       _InsightValue(
         label: context.l10n.text('totalSpending'),
+        financialAmount: true,
         value: amount(summary.expenseSpending),
       ),
       _InsightValue(
         label: context.l10n.text('income'),
+        financialAmount: true,
         value: amount(summary.income),
       ),
       _InsightValue(
         label: context.l10n.text('netCashFlow'),
+        financialAmount: true,
         value: amount(summary.netCashFlow),
       ),
       _InsightValue(
@@ -601,17 +604,20 @@ class _PeriodSummaryCard extends StatelessWidget {
       if (summary.expenseChange?.baselineValue != null)
         _InsightValue(
           label: context.l10n.text('previousSpending'),
+          financialAmount: true,
           value: amount(summary.expenseChange!.baselineValue),
         ),
       if (summary.expenseChange?.absoluteChange != null)
         _InsightValue(
           label: context.l10n.text('difference'),
+          financialAmount: true,
           value: amount(summary.expenseChange!.absoluteChange),
         ),
       if (summary.expenseChange?.percentageChange != null &&
           summary.expenseChange?.baselineValue?.isZero == false)
         _InsightValue(
           label: context.l10n.text('percentageChange'),
+          financialAmount: true,
           value:
               '${localizedDecimal(context, summary.expenseChange!.percentageChange.toString())}%',
         ),
@@ -727,14 +733,22 @@ Map<String, String> _drillDownQueryParameters(InsightResult insight) {
 }
 
 class _InsightValue extends StatelessWidget {
-  const _InsightValue({required this.label, required this.value});
+  const _InsightValue({
+    required this.label,
+    required this.value,
+    this.financialAmount = false,
+  });
 
   final String label;
   final String? value;
+  final bool financialAmount;
 
   @override
-  Widget build(BuildContext context) =>
-      ButlerlyKeyValueRow(label: label, value: value!);
+  Widget build(BuildContext context) => ButlerlyKeyValueRow(
+    label: label,
+    value: value!,
+    financialAmount: financialAmount,
+  );
 }
 
 String _qualityIssueText(BuildContext context, String code) => switch (code) {

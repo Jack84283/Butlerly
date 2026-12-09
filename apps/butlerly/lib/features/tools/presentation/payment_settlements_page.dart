@@ -16,6 +16,7 @@ import 'package:butlerly/design_system/components/butlerly_transaction_controls.
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
 import 'package:butlerly/features/foundation/presentation/payment_source_display.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
@@ -1514,7 +1515,12 @@ class _SettlementCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: ButlerlySpacing.micro),
-                Text(amount, style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  amount,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                  ),
+                ),
                 const SizedBox(height: ButlerlySpacing.micro),
                 Text(
                   formattedDate,
@@ -1530,7 +1536,9 @@ class _SettlementCard extends StatelessWidget {
                   Text(
                     '${settlement.statementBalance!.currency.value} '
                     '${localizedTransactionAmount(context, settlement.statementBalance!.amount.toString())}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                    ),
                   ),
                 ],
               ],
@@ -1568,16 +1576,19 @@ class _SettlementComparisonCard extends StatelessWidget {
         children: [
           _SummaryLine(
             label: context.l10n.text('recordedTransactionTotal'),
+            financialAmount: true,
             value: recorded == null
                 ? context.l10n.text('comparisonUnavailable')
                 : amount(recorded.amount),
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementAmount'),
+            financialAmount: true,
             value: amount(detail.paymentAmount.amount),
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementDifference'),
+            financialAmount: true,
             value: difference == null
                 ? context.l10n.text('comparisonUnavailable')
                 : amount(difference.amount),
@@ -1628,6 +1639,7 @@ class _SettlementBasicInfoCard extends StatelessWidget {
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementAmount'),
+            financialAmount: true,
             value: paymentAmount,
           ),
           ButlerlyKeyValueRow.widget(
@@ -1647,14 +1659,22 @@ class _SettlementBasicInfoCard extends StatelessWidget {
 }
 
 class _SummaryLine extends StatelessWidget {
-  const _SummaryLine({required this.label, required this.value});
+  const _SummaryLine({
+    required this.label,
+    required this.value,
+    this.financialAmount = false,
+  });
 
   final String label;
   final String value;
+  final bool financialAmount;
 
   @override
-  Widget build(BuildContext context) =>
-      ButlerlyKeyValueRow(label: label, value: value);
+  Widget build(BuildContext context) => ButlerlyKeyValueRow(
+    label: label,
+    value: value,
+    financialAmount: financialAmount,
+  );
 }
 
 class _SettlementStatusChip extends StatelessWidget {

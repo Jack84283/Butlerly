@@ -9,6 +9,7 @@ import 'package:butlerly/design_system/components/butlerly_transaction_inner_car
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_button.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/design_system/tokens/butlerly_transaction_item.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
@@ -1849,6 +1850,9 @@ class _NormalizationReviewCardState extends State<_NormalizationReviewCard> {
         ),
         Text(
           '${localizedTransactionAmount(context, widget.item.amount)} ${widget.item.currency}',
+          style: const TextStyle(
+            fontFeatures: ButlerlyTypography.financialAmountFeatures,
+          ),
         ),
         const SizedBox(height: ButlerlySpacing.small),
         TextField(
