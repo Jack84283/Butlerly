@@ -1378,6 +1378,14 @@ void main() {
       transactionDate: '2026-08-21',
       createdAt: DateTime.utc(2026, 8, 21),
       updatedAt: DateTime.utc(2026, 8, 21),
+      normalizedMoney: [
+        NormalizedMoneyDto(
+          amount: '110.25',
+          currency: 'EUR',
+          rateSource: 'test',
+          effectiveAt: DateTime.utc(2026, 8, 21),
+        ),
+      ],
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1416,6 +1424,15 @@ void main() {
     expect(detailAmount, findsOneWidget);
     expect(
       tester.widget<Text>(detailAmount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
+    );
+    final referenceAmount = find.descendant(
+      of: find.byKey(const ValueKey('transaction-detail-amount-card')),
+      matching: find.text('110.25 EUR'),
+    );
+    expect(referenceAmount, findsOneWidget);
+    expect(
+      tester.widget<Text>(referenceAmount).style?.fontFeatures,
       ButlerlyTypography.financialAmountFeatures,
     );
     expect(
