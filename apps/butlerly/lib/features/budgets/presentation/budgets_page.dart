@@ -499,7 +499,8 @@ class _BudgetsPageState extends State<BudgetsPage> {
                         subtitle: Text(
                           '${_scopeLabel(budget.scope)} · ${budget.currency} ${budget.amount}',
                           style: const TextStyle(
-                            fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                            fontFeatures:
+                                ButlerlyTypography.financialAmountFeatures,
                           ),
                         ),
                         trailing: IconButton(
