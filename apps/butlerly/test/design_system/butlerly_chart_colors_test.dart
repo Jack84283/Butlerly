@@ -11,29 +11,71 @@ void main() {
     expect(ButlerlyChartColors.categoryPalette, contains(first));
   });
 
-  test('categories beyond the palette have a deterministic fallback', () {
-    expect(
-      ButlerlyChartColors.category('category-9'),
-      ButlerlyChartColors.category('category-9'),
-    );
-    expect(
-      ButlerlyChartColors.category('category-9'),
-      isIn(ButlerlyChartColors.categoryPalette),
-    );
+  test('category hashing uses only the first 32 literal colors', () {
+    final palette = ButlerlyChartColors.categoryPalette;
+    expect(palette, hasLength(48));
+    expect(palette.toSet(), hasLength(48));
+    for (var index = 0; index < 128; index++) {
+      final id = 'category-$index';
+      expect(ButlerlyChartColors.category(id), isIn(palette.take(32)));
+    }
   });
 
-  test('legacy category pool keeps 32 visible categories unique', () {
-    final ids = List<String>.generate(32, (index) => 'category-$index');
-    final colors = ButlerlyChartColors.forCategories(ids).values.toSet();
+  test('category collisions are deterministic at and beyond 32 IDs', () {
+    final palette = ButlerlyChartColors.categoryPalette;
+    final ids = List<String>.generate(64, (index) => 'category-$index')..sort();
 
-    expect(
-      ButlerlyChartColors.categoryPalette.length,
-      greaterThanOrEqualTo(32),
+    for (final count in [31, 32, 33, 48, 49, 64]) {
+      final selected = ids.take(count).toList();
+      final assigned = ButlerlyChartColors.forCategories(selected);
+      expect(assigned, hasLength(count));
+      expect(assigned.values.toSet(), hasLength(count < 32 ? count : 32));
+      expect(assigned.values.every(palette.take(32).contains), isTrue);
+      expect(
+        ButlerlyChartColors.forCategories([
+          ...selected.reversed,
+          selected.first,
+        ]),
+        assigned,
+      );
+      for (final id in selected.skip(32)) {
+        expect(assigned[id], ButlerlyChartColors.category(id));
+      }
+    }
+  });
+
+  test('free series exhaust 48 colors before cycling deterministically', () {
+    final palette = ButlerlyChartColors.categoryPalette;
+    final full = ButlerlyChartColors.distinctSeriesColors(
+      List<Color?>.filled(64, null),
     );
-    expect(colors, hasLength(32));
+
+    for (final count in [31, 32, 33, 47, 48, 49, 64]) {
+      final resolved = ButlerlyChartColors.distinctSeriesColors(
+        List<Color?>.filled(count, null),
+      );
+      expect(resolved, full.take(count).toList());
+      expect(resolved.toSet(), hasLength(count < 48 ? count : 48));
+    }
+    expect(full.take(48).toSet(), palette.toSet());
+    for (var index = 48; index < full.length; index++) {
+      expect(full[index], palette[index % 48]);
+    }
+  });
+
+  test('free series retain a separated explicit color before fallback', () {
+    const requested = Color(0xFF010203);
+    final resolved = ButlerlyChartColors.distinctSeriesColors([
+      requested,
+      requested,
+      const Color(0xFF020304),
+      null,
+    ]);
+    expect(resolved.first, requested);
+    expect(resolved.toSet(), hasLength(4));
     expect(
-      ButlerlyChartColors.forCategories(ids),
-      ButlerlyChartColors.forCategories(ids),
+      resolved.skip(1).every(ButlerlyChartColors.categoryPalette.contains),
+      isTrue,
     );
   });
 

@@ -1030,18 +1030,29 @@ class _AnalysisDesktopBreakdownRow extends StatelessWidget {
           ],
         );
       }
-      return SizedBox(
-        height: 320,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: category),
-            const SizedBox(width: ButlerlySpacing.cardGap),
-            Expanded(child: subcategory),
-            const SizedBox(width: ButlerlySpacing.cardGap),
-            Expanded(child: merchant),
-          ],
-        ),
+      return Table(
+        defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+        columnWidths: const {
+          1: FixedColumnWidth(ButlerlySpacing.cardGap),
+          3: FixedColumnWidth(ButlerlySpacing.cardGap),
+        },
+        children: [
+          TableRow(
+            children: [
+              for (final (index, card) in [
+                category,
+                subcategory,
+                merchant,
+              ].indexed) ...[
+                if (index > 0) const SizedBox.shrink(),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 320),
+                  child: card,
+                ),
+              ],
+            ],
+          ),
+        ],
       );
     },
   );

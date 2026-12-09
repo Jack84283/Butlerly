@@ -252,6 +252,75 @@ class ButlerlySignedHorizontalValueRow extends StatelessWidget {
   }
 }
 
+/// Keeps a financial label and amount inline only when both fit at the active
+/// locale, font and text scale. Otherwise gives the amount its own full row.
+class ButlerlyResponsiveLabelAmount extends StatelessWidget {
+  const ButlerlyResponsiveLabelAmount({
+    super.key,
+    required this.leading,
+    required this.leadingWidth,
+    required this.label,
+    required this.amount,
+  });
+
+  final Widget leading;
+  final double leadingWidth;
+  final String label;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+
+    double textWidth(String value) {
+      final painter = TextPainter(
+        text: TextSpan(text: value, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        locale: locale,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final requiredWidth =
+            leadingWidth +
+            ButlerlySpacing.compact * 2 +
+            textWidth(label) +
+            textWidth(amount);
+        final fits = requiredWidth <= constraints.maxWidth;
+        final labelRow = Row(
+          children: [
+            leading,
+            const SizedBox(width: ButlerlySpacing.compact),
+            Expanded(child: Text(label)),
+            if (fits) ...[
+              const SizedBox(width: ButlerlySpacing.compact),
+              Text(amount, textAlign: TextAlign.end),
+            ],
+          ],
+        );
+        if (fits) return labelRow;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            labelRow,
+            const SizedBox(height: ButlerlySpacing.xxs),
+            Text(amount, textAlign: TextAlign.end),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class ButlerlyDonutVisualization extends StatelessWidget {
   const ButlerlyDonutVisualization({
     super.key,
@@ -301,8 +370,9 @@ class ButlerlyDonutVisualization extends StatelessWidget {
         .join(', ');
 
     return Semantics(
-      label: semanticLabel,
+      label: onDatumTap == null ? semanticLabel : null,
       child: ExcludeSemantics(
+        excluding: onDatumTap == null,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
@@ -333,40 +403,7 @@ class ButlerlyDonutVisualization extends StatelessWidget {
                                 : ButlerlySpacing.none)
                           : ButlerlySpacing.micro,
                     ),
-                    child: InkWell(
-                      onTap: onDatumTap == null
-                          ? null
-                          : () => onDatumTap!(usable[index]),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: compactLegendRows
-                              ? ButlerlySpacing.none
-                              : ButlerlySpacing.xxs,
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width:
-                                  ButlerlyVisualizationTokens.legendMarkerSize,
-                              height:
-                                  ButlerlyVisualizationTokens.legendMarkerSize,
-                              decoration: BoxDecoration(
-                                color: colors[index],
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: ButlerlySpacing.compact),
-                            Expanded(child: Text(usable[index].label)),
-                            const SizedBox(width: ButlerlySpacing.compact),
-                            Text(
-                              usable[index].valueLabel ??
-                                  valueLabel(usable[index].value, total),
-                              textAlign: TextAlign.end,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    child: _legendRow(usable[index], colors[index], total),
                   ),
               ],
             );
@@ -409,6 +446,40 @@ class ButlerlyDonutVisualization extends StatelessWidget {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _legendRow(ButlerlyChartDatum datum, Color color, double total) {
+    final amount = datum.valueLabel ?? valueLabel(datum.value, total);
+    final onTap = onDatumTap == null ? null : () => onDatumTap!(datum);
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      label: '${datum.label}: $amount',
+      onTap: onTap,
+      child: InkWell(
+        excludeFromSemantics: true,
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: compactLegendRows
+                ? ButlerlySpacing.none
+                : ButlerlySpacing.xxs,
+          ),
+          child: ExcludeSemantics(
+            child: ButlerlyResponsiveLabelAmount(
+              leadingWidth: ButlerlyVisualizationTokens.legendMarkerSize,
+              leading: Container(
+                width: ButlerlyVisualizationTokens.legendMarkerSize,
+                height: ButlerlyVisualizationTokens.legendMarkerSize,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              label: datum.label,
+              amount: amount,
+            ),
+          ),
         ),
       ),
     );

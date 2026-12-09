@@ -113,7 +113,6 @@ There is no canonical generic pagination component. Feature-owned bounded collec
 | --- | --- | --- |
 | Compact/medium bottom navigation | `apps/butlerly/lib/app/shell/shared/primary_bottom_navigation.dart` (`PrimaryBottomNavigation`) | Canonical five-destination shell; existing gold selected frame is an implemented exception |
 | Wide navigation rail | `apps/butlerly/lib/features/desktop/presentation/desktop_primary_shell.dart` | Active canonical wide shell, 188px/72px |
-| Legacy wide shell | `apps/butlerly/lib/app/shell/wide/wide_primary_shell.dart` | Not the active adaptive-shell pattern; cleanup candidate only |
 | Desktop panel footer | `butlerly_desktop_panel_footer.dart` | Canonical fixed action footer |
 | Toast | `butlerly_toast.dart` | Canonical success, information, warning, and transient-error feedback with optional action/duration, localized live-region semantics, multiline wrapping, latest-transient replacement, owned actions, retained-messenger targets, and active-route shell geometry that reflows surviving notifications across push/pop and responsive changes; persistent error/details API remains for approved recovery callers and has priority over unrelated transients. PR #482 implements the DS-01 inventory in `docs/ui/transient-feedback-inventory.md`; feature-level raw SnackBars are no longer present |
 | Loading/empty/error/review/offline states | `butlerly_components.dart`, `features/analysis/presentation/widgets/analysis_skeleton.dart`, recovery pages | Canonical shared states plus feature-specific recovery surfaces |
