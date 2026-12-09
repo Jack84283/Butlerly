@@ -1,5 +1,6 @@
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_formatters.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_model.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -29,9 +30,13 @@ class AnalysisSummary extends StatelessWidget {
             model.spending == null
                 ? context.l10n.text('noSpendingInPeriod')
                 : analysisMetricMoney(context, model.spending!),
-            style: _isCompact(context)
-                ? Theme.of(context).textTheme.headlineMedium
-                : Theme.of(context).textTheme.displaySmall,
+            style:
+                (_isCompact(context)
+                        ? Theme.of(context).textTheme.headlineMedium
+                        : Theme.of(context).textTheme.displaySmall)
+                    ?.copyWith(
+                      fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                    ),
           ),
           Text(context.l10n.text('totalSpending')),
           if (model.spendingComparison != null) ...[
@@ -48,6 +53,9 @@ class AnalysisSummary extends StatelessWidget {
                 '${context.l10n.text('previousPeriod')}: '
                 '${localizedDecimal(context, model.spendingComparison!.baselineValue.toString())} '
                 '${model.spending?.currency?.value ?? ''}',
+                style: const TextStyle(
+                  fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                ),
               ),
             if (model.spendingComparison!.baselineValue?.isZero == true)
               Text(context.l10n.text('zeroComparisonBaseline')),
@@ -104,9 +112,13 @@ class _SupportingMetric extends StatelessWidget {
         Text(label),
         Text(
           metric == null ? '—' : analysisMetricMoney(context, metric!),
-          style: compact
-              ? Theme.of(context).textTheme.titleMedium
-              : Theme.of(context).textTheme.titleLarge,
+          style:
+              (compact
+                      ? Theme.of(context).textTheme.titleMedium
+                      : Theme.of(context).textTheme.titleLarge)
+                  ?.copyWith(
+                    fontFeatures: ButlerlyTypography.financialAmountFeatures,
+                  ),
         ),
       ],
     ),

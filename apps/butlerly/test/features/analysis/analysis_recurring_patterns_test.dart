@@ -1,3 +1,4 @@
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/analysis/presentation/widgets/analysis_recurring_patterns.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
@@ -51,7 +52,12 @@ void main() {
     expect(find.widgetWithText(TextButton, 'Confirm'), findsNothing);
     expect(find.widgetWithText(TextButton, 'Reject'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Correct'), findsOneWidget);
-    expect(find.textContaining('Expected amount'), findsOneWidget);
+    final amount = find.textContaining('Expected amount');
+    expect(amount, findsOneWidget);
+    expect(
+      tester.widget<Text>(amount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
+    );
     expect(find.textContaining('Next occurrence'), findsOneWidget);
   });
 

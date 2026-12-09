@@ -5,6 +5,7 @@ import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_page.dart';
 import 'package:butlerly/features/analysis/presentation/analysis_search_selection.dart';
 import 'package:butlerly/features/analysis/presentation/widgets/analysis_activity.dart';
@@ -1552,7 +1553,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('USD'), findsOneWidget);
+    final amount = find.textContaining('USD');
+    expect(amount, findsOneWidget);
+    expect(
+      tester.widget<Text>(amount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
+    );
     expect(find.text('Not available'), findsNothing);
   });
 
@@ -1854,6 +1860,10 @@ void main() {
         const ValueKey('analysis-selected-day-amount'),
       );
       expect(tester.widget<Text>(amountLabel).data, r'$12.00');
+      expect(
+        tester.widget<Text>(amountLabel).style?.fontFeatures,
+        ButlerlyTypography.financialAmountFeatures,
+      );
       expect(
         tester.getTopLeft(countLabel).dx,
         lessThan(tester.getTopLeft(amountLabel).dx),
