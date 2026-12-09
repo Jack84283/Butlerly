@@ -150,10 +150,10 @@ void main() {
       whereArgs: ['alias.local', 'alias.remote'],
       orderBy: 'id',
     );
-    expect(
-      aliases.map((row) => (row['id'], row['merchant_id'])),
-      [('alias.local', 'local'), ('alias.remote', 'remote')],
-    );
+    expect(aliases.map((row) => (row['id'], row['merchant_id'])), [
+      ('alias.local', 'local'),
+      ('alias.remote', 'remote'),
+    ]);
     expect(
       await db.query(
         'merchant_aliases',
@@ -168,10 +168,7 @@ void main() {
     await target.manager.createBackup(merged);
     await source.manager.restore(merged, mode: LocalRestoreMode.replace);
     expect(
-      await source.database.database.query(
-        'merchant_aliases',
-        orderBy: 'id',
-      ),
+      await source.database.database.query('merchant_aliases', orderBy: 'id'),
       await db.query('merchant_aliases', orderBy: 'id'),
     );
     expect(
@@ -239,10 +236,10 @@ void main() {
       whereArgs: ['alias.local', 'alias.remote'],
       orderBy: 'id',
     );
-    expect(
-      aliases.map((row) => (row['id'], row['merchant_id'])),
-      [('alias.local', 'local'), ('alias.remote', 'remote')],
-    );
+    expect(aliases.map((row) => (row['id'], row['merchant_id'])), [
+      ('alias.local', 'local'),
+      ('alias.remote', 'remote'),
+    ]);
     expect(
       await db.query(
         'merchant_aliases',
