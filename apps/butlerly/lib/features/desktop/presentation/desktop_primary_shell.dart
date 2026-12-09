@@ -7,7 +7,6 @@ import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 /// Shared desktop presentation shell for every wide viewport, including iPad.
-/// Kept separate from the legacy WidePrimaryShell implementation.
 class DesktopPrimaryShell extends StatefulWidget {
   const DesktopPrimaryShell({
     required this.body,
