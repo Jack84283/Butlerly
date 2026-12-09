@@ -278,8 +278,26 @@ Latest merged #488 CI run #4899 has no workflow artifacts. The current review en
 
 ### Sequenced next evidence
 
-1. Capture and inspect the three existing Compact Home scenarios. Record each confirmed violation, confirmed usability problem, proposal or no-change result with severity, actual screenshot, exact design rule and source reference.
-2. Extend the existing DS-05 harness for clean Medium and Wide Home, loading/zero/unavailable/error states and promoted tablet, with scenario-specific readiness and deterministic seed; capture and inspect.
+1. Owner performs visual inspection on simulator or physical device, including the three existing Compact Home scenarios or equivalent manually verified states. Record device, build/commit, viewport, locale, appearance, text scale, observed state and actual evidence for reported defects. Record each confirmed violation, usability problem, proposal or no-change result with severity, source and exact design rule.
+2. Owner covers Medium/Wide Home, loading/zero/unavailable/error states and promoted tablet manually. The existing DS-05 harness remains available for targeted regressions; expanding screenshot automation is not a prerequisite for this manual audit. If a future automated Wide capture is needed, address the deterministic readiness gaps above without weakening verification.
 3. Continue Transactions/Detail (SC-01 and #486 inputs), Analysis (reproduce the earlier #465 overflow lead at 1.3×), Statement Review (#468 warnings), Payment Settlements (SC-03), then Insights and the remaining #471 page sequence. Carry SC-02/SC-04 and owner-decision dependencies to #472/#473. Do not implement unapproved redesigns.
 
-#471 remains open; no page is signed off until actual rendered evidence is inspected.
+#471 remains open for owner manual verification; no page is signed off until actual rendered evidence is inspected. Source investigation and preparation may proceed independently; no approval-dependent redesign is authorized.
+
+### Owner manual verification and remaining source investigation
+
+Owner elected simulator/physical-device verification on 2026-12-08. Record findings and observed configuration on #471; screenshots are required for confirmed visual defects where applicable, and manual interaction evidence for behavior. No screenshot automation expansion is required solely to complete this audit. No native accessibility sign-off is implied.
+
+Remaining source inspection leads (not rendered findings), at the same merged #488 baseline:
+
+| Area | Source location | Rule and verification focus |
+| --- | --- | --- |
+| Transactions and detail | features/foundation/presentation/transactions_page.dart:432–535; design_system/components/butlerly_desktop_transaction_table.dart:82–149 | §5.3.1, §6.1, §9: filter summary, empty vs no-match states, group selection and heading ellipsis; inspect narrow split pane, long localized month labels and complete financial context. |
+| Analysis | features/analysis/presentation/analysis_page.dart:558–569; prior #465 report in #471 | §6.1, §7, §9: chart legend and breakdown large-text overflow lead; reproduce on device, no unverified defect claim. |
+| Statement Review | features/foundation/presentation/review_page.dart:953; existing SC-01/SC-02 and #468 handoff | §6.1, §8, §9: verify preserved evidence, duplicate warning and decision/recovery states. |
+| Payment Settlements | features/tools/presentation/payment_settlements_page.dart:226,861,1884; shared-component audit SC-03 | §5.3.1, §8–9: inspect status meaning, focus restoration, funding source and optional balance without changing semantics. |
+| Receipt Capture | features/foundation/presentation/receipt_capture_page.dart:1526–1966 | §5.2.1, §8–9: verify OCR/paste, amount/currency, save-in-flight and scroll/keyboard; no grammar change. |
+| Budget | features/budgets/presentation/budgets_page.dart:455–486 | §5.3.1 and §8: inspect loaded/empty/error, amount and period meaning. |
+| Search/Rules/Import | features/foundation/presentation/search_page.dart:236–260,620–657; features/tools/presentation/rules_page.dart:609–635; features/foundation/presentation/contextual_pages.dart:728–743 | §5.3, §8–9: preserve full evidence totals and row actions; distinguish internal batch, preview cap and actual pagination. |
+
+Remaining source coverage and all device findings still need recording; no audit completion claim. The later roadmap decision gates remain in force.
