@@ -579,8 +579,10 @@ final class LocalBackupManager {
           }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
 
-        // Preserve historical ambiguous descriptors without relaxing alias
-        // identity constraints. The marker never survives this transaction.
+        // Merge preserves both conflicting descriptors rather than selecting
+        // a winner. Merchant recognition rejects ambiguous exact ownership.
+        // Replace also preserves historical ambiguity. Identity constraints
+        // remain active and the marker never survives this transaction.
         await tx.insert('merchant_alias_restore_context', {'id': 1});
         try {
           if (mode == LocalRestoreMode.merge) {

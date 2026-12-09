@@ -2726,6 +2726,7 @@ final class _Statements
         (current.status == StatementRowStatus.pending ||
             current.status == StatementRowStatus.unresolved) &&
         flags?.contains('merchantExplicitlySelected') != true &&
+        flags?.contains('merchantMappingPending') != true &&
         !(current.dispositionReason == 'userCorrected' &&
             current.merchantId != null &&
             flags?.contains('merchantInferred') != true) &&

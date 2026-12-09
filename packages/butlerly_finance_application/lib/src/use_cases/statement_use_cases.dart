@@ -1783,7 +1783,9 @@ final class StatementServices {
       );
       await _correct(pending);
       if (aliasToPersist != null) await merchantAliases!.save(aliasToPersist);
-      final rows = await statements.listRows(row.statementId);
+      final rows = List<StatementRow>.of(
+        await statements.listRows(row.statementId),
+      );
       for (final candidate in rows) {
         if (candidate.id == row.id ||
             (candidate.status != StatementRowStatus.pending &&
@@ -1796,43 +1798,34 @@ final class StatementServices {
                 normalized) {
           continue;
         }
-        await _correct(
-          StatementRow(
-            id: candidate.id,
-            statementId: candidate.statementId,
-            position: candidate.position,
-            originalText: candidate.originalText,
-            transactionDate: candidate.transactionDate,
-            postingDate: candidate.postingDate,
-            description: candidate.description,
-            merchantDescriptor: candidate.merchantDescriptor,
-            amount: candidate.amount,
-            currency: candidate.currency,
-            direction: candidate.direction,
-            kind: candidate.kind,
-            confidence: candidate.confidence,
-            sourceContext: _withMerchantContextFlag(
-              candidate.sourceContext,
-              'merchantInferred',
-              remove: const [
-                'merchantExplicitlySelected',
-                'merchantExplicitlyCleared',
-              ],
-            ),
-            status: candidate.status,
-            transactionId: candidate.transactionId,
-            merchantId: row.merchantId,
-            categoryId: candidate.categoryId,
-            subcategoryId: candidate.subcategoryId,
-            tagIds: candidate.tagIds,
-            paymentSourceId: candidate.paymentSourceId,
-            sourceReferenceId: candidate.sourceReferenceId,
-            reviewReason: candidate.reviewReason,
-            dispositionReason: candidate.dispositionReason,
-            statusBeforeSkip: candidate.statusBeforeSkip,
-            createdAt: candidate.createdAt,
-            updatedAt: clock.now(),
+        final repository = switch (statements) {
+          final StatementMerchantRecognitionRepository value => value,
+          _ => throw const RepositoryException(
+            RepositoryFailureCode.unavailable,
+            'propagate statement merchant atomically',
           ),
+        };
+        final inferredContext = _withMerchantContextFlag(
+          candidate.sourceContext,
+          'merchantInferred',
+          remove: const [
+            'merchantExplicitlySelected',
+            'merchantExplicitlyCleared',
+          ],
+        );
+        if (candidate.merchantId == row.merchantId &&
+            candidate.sourceContext == inferredContext) {
+          continue;
+        }
+        // Merchant identity is not part of the duplicate key. Update only
+        // merchant fields, preserving concurrent edits and duplicate state.
+        await repository.compareAndSetInferredMerchant(
+          statementId: candidate.statementId,
+          rowId: candidate.id,
+          expectedUpdatedAt: candidate.updatedAt,
+          merchantId: row.merchantId,
+          sourceContext: inferredContext,
+          updatedAt: _nextRowRevision(candidate.updatedAt),
         );
       }
       await statements.updateRow(

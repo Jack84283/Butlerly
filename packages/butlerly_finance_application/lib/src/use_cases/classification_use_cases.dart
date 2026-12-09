@@ -110,6 +110,29 @@ Merchant? resolveMerchantFromEvidence(
 }) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return null;
+  // Restored historical or merged mappings can be ambiguous. Never rank an
+  // exact alias above a conflicting canonical name or ignore a reserved alias
+  // merely because its owner is archived.
+  final exactOwners = <MerchantId>{
+    for (final merchant in values)
+      if ((merchant.status == MerchantStatus.active &&
+              merchant.normalizedName == normalized) ||
+          merchant.aliases.any(
+            (alias) =>
+                alias.status == MerchantMatchingStatus.active &&
+                alias.normalizedAlias == normalized,
+          ))
+        merchant.id,
+  };
+  if (exactOwners.length > 1) return null;
+  if (exactOwners.length == 1 &&
+      !values.any(
+        (merchant) =>
+            merchant.id == exactOwners.single &&
+            merchant.status == MerchantStatus.active,
+      )) {
+    return null;
+  }
   final matches = <_MerchantMatch>[];
   for (final merchant in values.where(
     (value) => value.status == MerchantStatus.active,
