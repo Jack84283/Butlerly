@@ -240,3 +240,64 @@ Any backlog item promoted to implementation should include:
 6. explicit confirmation that financial calculations, persistence, backup/restore meaning, and user data remain unchanged.
 
 No application change should be inferred from this backlog. Owner approval and a focused implementation issue are required.
+
+## Task 7 / #471 — Home audit preparation (2026-12-08 Pacific)
+
+Baseline: `f02b2c992161cdd55a43396d63adc1976411e6c7` (merged #488; app 1.0.488). This is the first increment in the approved page sequence, not a completed rendered audit. No screenshots inspected; no UI defect or redesign is asserted. All paths below are relative to apps/butlerly/lib unless specified.
+
+| ID | Source evidence at baseline | Exact design rule | Disposition / required inspection |
+| --- | --- | --- | --- |
+| HOME-01 | features/foundation/presentation/home_page.dart:947–1119 | DESIGN.md §6.1: outside heading, 2×2 Compact summary, 12px page gutter; Medium/Wide retain enclosing card | Source corroborates summary structure and conditional outer surface. Inspect title/subtitle alignment, four tiles, wrapping, exact geometry and contrast at 320 and 390 logical widths. No change proposed without rendered evidence. |
+| HOME-02 | features/foundation/presentation/home_page.dart:968–971,1039–1066,1089–1098; features/desktop/presentation/desktop_home_page.dart:528–552 | §5.3.1: period/currency explicit; valid zero distinct from unavailable/loading/error | Source has separate conditional availability branches; inspect actual populated, zero, unavailable and recovery states against service results. Verify comparison denominators and periods, do not infer from color. |
+| HOME-03 | features/desktop/presentation/desktop_home_page.dart:503–509,1603–1714 | §3.2 and §6.1: 12px gutters/card gaps; §9: translated text and large text must remain readable, prefer growth/wrapping | Inspection lead only: Wide outer padding uses separate bottom spacing; metric title/value/comparison use FittedBox.scaleDown, comparison has fixed 16px height. Assess effective rendered geometry and readability at 1024, 1280, 1440 and promoted tablet, particularly Spanish 1.3×. No confirmed violation from source alone. |
+| HOME-04 | features/desktop/presentation/desktop_home_page.dart:633–635,716–721,776–781,932–937,1095–1100; features/foundation/presentation/home_page.dart:2740–2748 | §8: scope-local loading, persistent recovery; §9: accessible meaning | SC-01: verify five Wide loading sites and loaded/error transitions. Compact fixed-height loading remains distinct. CI #4899 passed Home loading regression, not rendered acceptance. |
+| HOME-05 | features/desktop/presentation/desktop_home_page.dart:315–469,1716–1806; features/foundation/presentation/home_page.dart:792–925 | §2.4 financial/semantic roles independent of accent; §9 targets/focus/non-color meaning | Inspect toolbar actions, period navigation, selected accents, presentation identities deferred from #468. Record hit target and visual geometry separately; native accessibility belongs to #473/#439. No new palette or interaction decision authorized. |
+
+### Optional automated capture coverage and infrastructure gaps
+
+Existing registry in `apps/butlerly/integration_test/support/visual_verification_scenarios.dart` supports these clean populated Compact Home scenarios:
+
+| Scenario ID | Viewport | Appearance/accent | Locale / scale |
+| --- | --- | --- | --- |
+| compact-320-light-red-home-en | 320×700 | Light/Butler Red | EN / 1.0 |
+| compact-390-dark-blue-home-zh-large | 390×844 | Dark/Sky Blue | ZH / 1.3 |
+| compact-390-navy-green-home-es | 390×844 | Navy/Green | ES / 1.0 |
+
+If automated capture is useful for a targeted regression, run the following from a clean checkout of the exact reviewed commit on a Flutter-enabled macOS machine:
+
+```sh
+./tool/capture_visuals.sh macos \
+  compact-320-light-red-home-en,compact-390-dark-blue-home-zh-large,compact-390-navy-green-home-es
+```
+
+For automated captures only, require a complete schema-2 manifest, clean-authoritative exact SHA, verified financial/rendered state, PNGs and sidecars; attach evidence to #471, not the repository. Manual simulator/device verification does not require this manifest or an automated capture. Inspect the actual images before classifying findings. The Medium Home feedback scenario is not a clean populated Home reference because it includes a notification.
+
+**Capture infrastructure gaps:** The existing Home readiness path in `apps/butlerly/integration_test/support/visual_verification_app_state.dart:72–97,233–299,751–802` verifies HomePage and its metric keys and a fixed January 2026 service period; Wide Home uses distinct desktop keys and reads DateTime.now() (features/desktop/presentation/desktop_home_page.dart:124–133). Simply adding a Wide Home scenario would not provide authoritative verification. No test-harness expansion is required to complete #471 through owner manual verification. If automated Wide Home capture is later needed for targeted regression evidence, that optional increment would need deterministic Wide Home date selection, independent verification of actual localized rendered desktop values/period against the synthetic service state, clean Medium/Wide scenarios and separate loading/error readiness without weakening populated readiness. Preserve production clock defaults and local-first financial behavior. No new external dependencies.
+
+Latest merged #488 CI run #4899 has no workflow artifacts. The current review environment is Linux without Flutter/Dart or macOS target; no rendered evidence or Impeccable workflow was available. No screenshots, runtime test or visual pass is claimed here.
+
+### Sequenced next evidence
+
+1. Owner performs visual inspection on simulator or physical device, including the three existing Compact Home scenarios or equivalent manually verified states. Record device, build/commit, viewport, locale, appearance, text scale, observed state and actual evidence for reported defects. Record each confirmed violation, usability problem, proposal or no-change result with severity, source and exact design rule.
+2. Owner covers Medium/Wide Home, loading/zero/unavailable/error states and promoted tablet manually. The existing DS-05 harness remains available for targeted regressions; expanding screenshot automation is not a prerequisite for this manual audit. If a future automated Wide capture is needed, address the deterministic readiness gaps above without weakening verification.
+3. Continue Transactions/Detail (SC-01 and #486 inputs), Analysis (reproduce the earlier #465 overflow lead at 1.3×), Statement Review (#468 warnings), Payment Settlements (SC-03), then Insights and the remaining #471 page sequence. Carry SC-02/SC-04 and owner-decision dependencies to #472/#473. Do not implement unapproved redesigns.
+
+#471 remains open for owner manual verification; no page is signed off until actual rendered evidence is inspected. Source investigation and preparation may proceed independently; no approval-dependent redesign is authorized.
+
+### Owner manual verification and remaining source investigation
+
+Owner elected simulator/physical-device verification on 2026-12-08. Record findings and observed configuration on #471; screenshots are required for confirmed visual defects where applicable, and manual interaction evidence for behavior. No screenshot automation expansion is required solely to complete this audit. No native accessibility sign-off is implied.
+
+Remaining source inspection leads (not rendered findings), at the same merged #488 baseline:
+
+| Area | Source location | Rule and verification focus |
+| --- | --- | --- |
+| Transactions and detail | features/foundation/presentation/transactions_page.dart:432–535; design_system/components/butlerly_desktop_transaction_table.dart:82–149 | §5.3.1, §6.1, §9: filter summary, empty vs no-match states, group selection and heading ellipsis; inspect narrow split pane, long localized month labels and complete financial context. |
+| Analysis | features/analysis/presentation/analysis_page.dart:558–569; prior #465 report in #471 | §6.1, §7, §9: chart legend and breakdown large-text overflow lead; reproduce on device, no unverified defect claim. |
+| Statement Review | features/foundation/presentation/review_page.dart:953; existing SC-01/SC-02 and #468 handoff | §6.1, §8, §9: verify preserved evidence, duplicate warning and decision/recovery states. |
+| Payment Settlements | features/tools/presentation/payment_settlements_page.dart:226,861,1884; shared-component audit SC-03 | §5.3.1, §8–9: inspect status meaning, focus restoration, funding source and optional balance without changing semantics. |
+| Receipt Capture | features/foundation/presentation/receipt_capture_page.dart:1526–1966 | §5.2.1, §8–9: verify OCR/paste, amount/currency, save-in-flight and scroll/keyboard; no grammar change. |
+| Budget | features/budgets/presentation/budgets_page.dart:455–486 | §5.3.1 and §8: inspect loaded/empty/error, amount and period meaning. |
+| Search/Rules/Import | features/foundation/presentation/search_page.dart:236–260,620–657; features/tools/presentation/rules_page.dart:609–635; features/foundation/presentation/contextual_pages.dart:728–743 | §5.3, §8–9: preserve full evidence totals and row actions; distinguish internal batch, preview cap and actual pagination. |
+
+Remaining source coverage and all device findings still need recording; no audit completion claim. The later roadmap decision gates remain in force.
