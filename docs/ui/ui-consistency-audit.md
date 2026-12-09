@@ -240,3 +240,46 @@ Any backlog item promoted to implementation should include:
 6. explicit confirmation that financial calculations, persistence, backup/restore meaning, and user data remain unchanged.
 
 No application change should be inferred from this backlog. Owner approval and a focused implementation issue are required.
+
+## Task 7 / #471 — Home audit preparation (2026-12-08 Pacific)
+
+Baseline: `f02b2c992161cdd55a43396d63adc1976411e6c7` (merged #488; app 1.0.488). This is the first increment in the approved page sequence, not a completed rendered audit. No screenshots inspected; no UI defect or redesign is asserted. All paths below are relative to apps/butlerly/lib unless specified.
+
+| ID | Source evidence at baseline | Exact design rule | Disposition / required inspection |
+| --- | --- | --- | --- |
+| HOME-01 | features/foundation/presentation/home_page.dart:947–1119 | DESIGN.md §6.1: outside heading, 2×2 Compact summary, 12px page gutter; Medium/Wide retain enclosing card | Source corroborates summary structure and conditional outer surface. Inspect title/subtitle alignment, four tiles, wrapping, exact geometry and contrast at 320 and 390 logical widths. No change proposed without rendered evidence. |
+| HOME-02 | home_page.dart:968–971,1039–1066,1089–1098; desktop_home_page.dart:528–552 | §5.3.1: period/currency explicit; valid zero distinct from unavailable/loading/error | Source has separate conditional availability branches; inspect actual populated, zero, unavailable and recovery states against service results. Verify comparison denominators and periods, do not infer from color. |
+| HOME-03 | desktop_home_page.dart:503–509,1603–1714 | §3.2 and §6.1: 12px gutters/card gaps; §9: translated text and large text must remain readable, prefer growth/wrapping | Inspection lead only: Wide outer padding uses separate bottom spacing; metric title/value/comparison use FittedBox.scaleDown, comparison has fixed 16px height. Assess effective rendered geometry and readability at 1024, 1280, 1440 and promoted tablet, particularly Spanish 1.3×. No confirmed violation from source alone. |
+| HOME-04 | desktop_home_page.dart:633–635,716–721,776–781,932–937,1095–1100; home_page.dart:2740–2748 | §8: scope-local loading, persistent recovery; §9: accessible meaning | SC-01: verify five Wide loading sites and loaded/error transitions. Compact fixed-height loading remains distinct. CI #4899 passed Home loading regression, not rendered acceptance. |
+| HOME-05 | desktop_home_page.dart:315–469,1716 onward; home_page.dart:792 onward | §2.4 financial/semantic roles independent of accent; §9 targets/focus/non-color meaning | Inspect toolbar actions, period navigation, selected accents, presentation identities deferred from #468. Record hit target and visual geometry separately; native accessibility belongs to #473/#439. No new palette or interaction decision authorized. |
+
+### Available capture coverage and blockers
+
+Existing registry in `apps/butlerly/integration_test/support/visual_verification_scenarios.dart` supports these clean populated Compact Home scenarios:
+
+| Scenario ID | Viewport | Appearance/accent | Locale / scale |
+| --- | --- | --- | --- |
+| compact-320-light-red-home-en | 320×700 | Light/Butler Red | EN / 1.0 |
+| compact-390-dark-blue-home-zh-large | 390×844 | Dark/Sky Blue | ZH / 1.3 |
+| compact-390-navy-green-home-es | 390×844 | Navy/Green | ES / 1.0 |
+
+From a clean checkout of the exact reviewed commit on a Flutter-enabled macOS machine:
+
+```sh
+./tool/capture_visuals.sh macos \
+  compact-320-light-red-home-en,compact-390-dark-blue-home-zh-large,compact-390-navy-green-home-es
+```
+
+Require complete schema-2 manifest, clean-authoritative exact SHA, verified financial/rendered state, PNGs and sidecars; attach evidence to #471, not the repository. Inspect the actual images before classifying findings. The Medium Home feedback scenario is not a clean populated Home reference because it includes a notification.
+
+**Capture infrastructure gaps:** The existing Home readiness path in `apps/butlerly/integration_test/support/visual_verification_app_state.dart:72–97,233–299,751–802` verifies HomePage and its metric keys and a fixed January 2026 service period; Wide Home uses distinct desktop keys and reads DateTime.now() (desktop_home_page.dart:124–133). Simply adding a Wide Home scenario would not provide authoritative verification. A focused test-harness increment must support deterministic Wide Home date selection, independently verify actual localized rendered desktop values/period against the synthetic service state, add clean Medium/Wide scenarios and separately support loading/error evidence without weakening populated readiness. Preserve production clock defaults and local-first financial behavior. No new external dependencies.
+
+Latest merged #488 CI run #4899 has no workflow artifacts. The current review environment is Linux without Flutter/Dart or macOS target; no rendered evidence or Impeccable workflow was available. No screenshots, runtime test or visual pass is claimed here.
+
+### Sequenced next evidence
+
+1. Capture and inspect the three existing Compact Home scenarios. Record each confirmed violation, confirmed usability problem, proposal or no-change result with severity, actual screenshot, exact design rule and source reference.
+2. Extend the existing DS-05 harness for clean Medium and Wide Home, loading/zero/unavailable/error states and promoted tablet, with scenario-specific readiness and deterministic seed; capture and inspect.
+3. Continue Transactions/Detail (SC-01 and #486 inputs), Analysis (reproduce the earlier #465 overflow lead at 1.3×), Statement Review (#468 warnings), Payment Settlements (SC-03), then Insights and the remaining #471 page sequence. Carry SC-02/SC-04 and owner-decision dependencies to #472/#473. Do not implement unapproved redesigns.
+
+#471 remains open; no page is signed off until actual rendered evidence is inspected.
