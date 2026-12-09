@@ -215,7 +215,9 @@ class _DesktopLegalLicensesPageState extends State<_DesktopLegalLicensesPage> {
                   key: const ValueKey('desktop-legal-reader-scroll'),
                   padding: const EdgeInsets.all(ButlerlySpacing.standard),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 840),
+                    constraints: const BoxConstraints(
+                      maxWidth: ButlerlySize.readableWidth,
+                    ),
                     child: SelectableText(
                       snapshot.requireData,
                       style: Theme.of(
@@ -275,7 +277,7 @@ class _DesktopLegalLicensesPageState extends State<_DesktopLegalLicensesPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(height: 250, child: documentList),
-                  const SizedBox(height: ButlerlySpacing.small),
+                  const SizedBox(height: ButlerlySpacing.cardGap),
                   SizedBox(height: readerHeight, child: reader),
                 ],
               );
@@ -286,7 +288,7 @@ class _DesktopLegalLicensesPageState extends State<_DesktopLegalLicensesPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(flex: 2, child: documentList),
-                  const SizedBox(width: ButlerlySpacing.small),
+                  const SizedBox(width: ButlerlySpacing.cardGap),
                   Expanded(flex: 4, child: reader),
                 ],
               ),

@@ -1201,11 +1201,11 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   backup,
-                  const SizedBox(height: ButlerlySpacing.small),
+                  const SizedBox(height: ButlerlySpacing.cardGap),
                   export,
-                  const SizedBox(height: ButlerlySpacing.small),
+                  const SizedBox(height: ButlerlySpacing.cardGap),
                   management,
-                  const SizedBox(height: ButlerlySpacing.small),
+                  const SizedBox(height: ButlerlySpacing.cardGap),
                   danger,
                 ],
               );
@@ -1223,19 +1223,19 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       backup,
-                      const SizedBox(height: ButlerlySpacing.small),
+                      const SizedBox(height: ButlerlySpacing.cardGap),
                       management,
                     ],
                   ),
                 ),
-                const SizedBox(width: ButlerlySpacing.small),
+                const SizedBox(width: ButlerlySpacing.cardGap),
                 Expanded(
                   child: Column(
                     key: const ValueKey('desktop-privacy-right-column'),
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       export,
-                      const SizedBox(height: ButlerlySpacing.small),
+                      const SizedBox(height: ButlerlySpacing.cardGap),
                       danger,
                     ],
                   ),

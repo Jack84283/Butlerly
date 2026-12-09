@@ -771,7 +771,7 @@ class _RuleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: ButlerlySpacing.standard),
+    padding: const EdgeInsets.only(bottom: ButlerlySpacing.cardGap),
     child: ButlerlyCard(
       padding: EdgeInsets.zero,
       child: ListTile(
