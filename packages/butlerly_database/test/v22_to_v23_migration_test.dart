@@ -32,6 +32,7 @@ void main() {
           factory: databaseFactoryFfi,
           path: path,
           schemaSql: current,
+          targetVersion: 23,
           migrations: {23: await migrationSqlForVersion(23)},
         );
         addTearDown(() async {

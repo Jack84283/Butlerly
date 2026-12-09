@@ -18,7 +18,7 @@ final class ButlerlyDatabase {
     this.targetVersion = databaseVersion,
   }) : assert(targetVersion >= 1 && targetVersion <= databaseVersion);
 
-  static const databaseVersion = 23;
+  static const databaseVersion = 24;
 
   final DatabaseFactory factory;
   final String path;
@@ -377,7 +377,9 @@ RepositoryException mapDatabaseException(
   final detail =
       'sqlite${code == null ? '' : ' code=$code'}: '
       '${raw.replaceAll(RegExp(r'\s+'), ' ').trim()}';
-  if (error.isUniqueConstraintError() || error.isNotNullConstraintError()) {
+  if (error.isUniqueConstraintError() ||
+      error.isNotNullConstraintError() ||
+      raw.contains('merchant alias conflict')) {
     return RepositoryException(
       RepositoryFailureCode.constraint,
       operation,
