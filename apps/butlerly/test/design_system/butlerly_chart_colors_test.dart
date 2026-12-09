@@ -23,8 +23,7 @@ void main() {
 
   test('category collisions are deterministic at and beyond 32 IDs', () {
     final palette = ButlerlyChartColors.categoryPalette;
-    final ids = List<String>.generate(64, (index) => 'category-$index')
-      ..sort();
+    final ids = List<String>.generate(64, (index) => 'category-$index')..sort();
 
     for (final count in [31, 32, 33, 48, 49, 64]) {
       final selected = ids.take(count).toList();
