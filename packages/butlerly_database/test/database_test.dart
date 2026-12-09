@@ -5,6 +5,8 @@ import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:test/test.dart';
 
+import 'support/deployment_sql.dart';
+
 void main() {
   late ButlerlyDatabase database;
 
@@ -127,7 +129,7 @@ void main() {
     final analysisPeriodTypeMigration = await File(
       'database/migrations/v6_to_v7.sql',
     ).readAsString();
-    final legacy = current
+    final legacy = withoutV24MerchantGuards(current)
         .replaceFirst(
           ",\n      period_type TEXT NOT NULL DEFAULT 'selected_period'",
           '',

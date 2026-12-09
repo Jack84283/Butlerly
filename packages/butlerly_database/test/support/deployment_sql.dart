@@ -25,3 +25,15 @@ Future<String> migrationSqlForVersion(
 
 Future<String> baselineHardeningSql() async =>
     baselineHardeningFromDeployment(await deploymentSql());
+
+/// Historical fixtures must not contain triggers referencing future tables.
+String withoutV24MerchantGuards(String schema) {
+  const begin = '-- BUTLERLY_MERCHANT_ALIAS_GUARDS_BEGIN';
+  const end = '-- BUTLERLY_MERCHANT_ALIAS_GUARDS_END';
+  final start = schema.indexOf(begin);
+  final finish = schema.indexOf(end);
+  if (start < 0 || finish <= start) {
+    throw StateError('Missing v24 merchant guard boundaries');
+  }
+  return schema.replaceRange(start, finish + end.length, '');
+}

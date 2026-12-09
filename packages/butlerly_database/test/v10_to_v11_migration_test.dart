@@ -15,7 +15,9 @@ void main() {
       final directory = await Directory.systemTemp.createTemp('butlerly-v11-');
       final databasePath = '${directory.path}/legacy.db';
       final currentSchema = await File('database/schema/v1.sql').readAsString();
-      final legacySchema = splitSqlStatements(currentSchema)
+      final legacySchema = splitSqlStatements(
+        withoutV24MerchantGuards(currentSchema),
+      )
           .where(
             (statement) =>
                 !statement.startsWith('CREATE TABLE merchant_aliases') &&
