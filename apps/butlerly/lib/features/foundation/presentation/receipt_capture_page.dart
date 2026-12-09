@@ -9,6 +9,7 @@ import 'package:butlerly/core/evidence/local_ocr_service.dart';
 import 'package:butlerly/core/evidence/ocr_spatial_text.dart';
 import 'package:butlerly/core/evidence/platform_ocr_recognizer.dart';
 import 'package:butlerly/design_system/components/butlerly_context_help.dart';
+import 'package:butlerly/design_system/components/butlerly_financial_input.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
@@ -1539,10 +1540,9 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             onChanged: (value) => _selectMerchant(value),
           ),
           SizedBox(height: fieldGap),
-          TextFormField(
+          ButlerlyAmountField(
             controller: _amount,
             readOnly: _saving,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(labelText: context.l10n.text('amount')),
             validator: (value) {
               try {
@@ -1554,10 +1554,9 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             },
           ),
           SizedBox(height: fieldGap),
-          TextFormField(
+          ButlerlyCurrencyField(
             controller: _currency,
             readOnly: _saving,
-            textCapitalization: TextCapitalization.characters,
             decoration: InputDecoration(
               labelText: context.l10n.text('currency'),
             ),

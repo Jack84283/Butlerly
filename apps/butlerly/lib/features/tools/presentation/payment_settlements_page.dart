@@ -8,6 +8,7 @@ import 'package:butlerly/design_system/components/butlerly_action_group.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_transaction_table.dart';
+import 'package:butlerly/design_system/components/butlerly_financial_input.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
@@ -2007,23 +2008,19 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                       setState(() => _fundingPaymentSourceId = value),
                 ),
                 const SizedBox(height: ButlerlySpacing.standard),
-                TextFormField(
+                ButlerlyAmountField(
                   controller: _amount,
                   decoration: InputDecoration(
                     labelText: context.l10n.text('amount'),
                   ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
                   validator: (value) => _decimalError(value, 'amount'),
                 ),
                 const SizedBox(height: ButlerlySpacing.standard),
-                TextFormField(
+                ButlerlyCurrencyField(
                   controller: _currency,
                   decoration: InputDecoration(
                     labelText: context.l10n.text('currency'),
                   ),
-                  textCapitalization: TextCapitalization.characters,
                   validator: _currencyValidator,
                 ),
                 const SizedBox(height: ButlerlySpacing.standard),
@@ -2073,13 +2070,10 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                   ],
                 ),
                 const SizedBox(height: ButlerlySpacing.standard),
-                TextFormField(
+                ButlerlyAmountField(
                   controller: _statementBalance,
                   decoration: InputDecoration(
                     labelText: context.l10n.text('statementBalanceOptional'),
-                  ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
                   ),
                   validator: (value) => _decimalError(
                     value,

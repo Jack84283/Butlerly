@@ -258,7 +258,7 @@ This registry records current shared components. File-level traceability is in `
 
 | Family | Implementation/anatomy | Variants and requirements | Status/restrictions |
 | --- | --- | --- | --- |
-| Text, numeric, currency fields | Theme-owned field with label, value, help/error, optional prefix/suffix; feature forms | Empty/filled/focused/error/disabled; localized parsing; error announced | Implemented via theme/features. **Gap:** no canonical specialized numeric/currency wrapper |
+| Text, numeric, currency fields | Theme-owned field with label, value, help/error, optional prefix/suffix; feature forms | Empty/filled/focused/error/disabled; localized parsing; error announced | Shared amount and editable currency wrappers in `butlerly_financial_input.dart`; other input policies stay feature-owned. Runtime acceptance pending #485. |
 | Date selectors | Visible localized value plus picker affordance | Keyboard/touch; compact sheet vs appropriate desktop surface | `butlerly_transaction_controls.dart`, `butlerly_month_picker.dart`; never expose storage date |
 | Merchant/category/payment-source selectors | Field, current value, searchable/list selection, optional clear/create | Loading/empty/error/selected/disabled; announce selection; wrap names | Shared transaction controls, issuer autocomplete, icons and feature sheets; do not duplicate master-data logic |
 | Search fields | Query, search icon, clear action, results relationship | Debounced/loading/no-results; Escape/clear; label identifies searched content | Feature-owned themed fields. **Gap:** no canonical wrapper |
@@ -267,8 +267,9 @@ This registry records current shared components. File-level traceability is in `
 
 #### 5.2.1 Financial input presentation contract (DS-02 / #469)
 
-Owner-approved presentation contract; extraction and runtime verification are
-pending. Existing financial semantics and feature-specific input policies are
+Owner-approved presentation contract; initial extraction is implemented in PR
+#486 for Transactions, Receipt Capture and Payment Settlements. Runtime
+verification remains pending #485. Existing financial semantics and feature-specific input policies are
 authoritative until a separate behavior change is approved.
 
 - **Amount:** use themed native text/form fields, persistent localized label,
@@ -281,7 +282,9 @@ authoritative until a separate behavior change is approved.
 - **Amount and currency composition:** the Transaction Editor is the reference:
   inline at available content width of at least 280 logical pixels, with an
   8px gap and 112px currency field; stack with a 16px gap below that threshold.
-  Also stack where text expansion or the existing form composition requires it.
+  Scale the 280px minimum and 112px currency width upward using the effective
+  text scaler at 16 logical pixels (never below normal geometry); stack when
+  insufficient. Preserve existing stacked feature compositions.
   Do not force unrelated editors to adopt a new layout.
 - **Other numeric fields:** years and counts use the feature's integer policy;
   last-four identifiers are strings, preserving leading zeros, exact-length
