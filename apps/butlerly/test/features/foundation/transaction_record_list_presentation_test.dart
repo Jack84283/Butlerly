@@ -1,4 +1,5 @@
 import 'package:butlerly/app/theme/app_theme.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_master_data.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_record_list.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -144,6 +145,13 @@ void main() {
       expect(find.text('August 2026'), findsOneWidget);
       expect(find.text('September purchase'), findsOneWidget);
       expect(find.text('August purchase'), findsNothing);
+      for (final label in [r'$12.00', r'$8.00']) {
+        final total = tester.widget<Text>(find.text(label));
+        expect(
+          total.style?.fontFeatures,
+          ButlerlyTypography.financialAmountFeatures,
+        );
+      }
 
       await tester.tap(find.text('August 2026'));
       await tester.pumpAndSettle();
