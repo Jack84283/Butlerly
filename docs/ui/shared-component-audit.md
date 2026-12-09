@@ -50,3 +50,18 @@ Remove the Wide Home pass-through loading widget only. All five replacement site
 ### Next review candidates
 
 Settlement status Chip vs shared semantic status chip, Insights/Review/Help raw loading states, documented button target exceptions and Desktop Home presentation identities remain inspection or owner-decision candidates. No source-only claim of a usability defect. Remaining route/state coverage and rendered evidence are incomplete; keep #470 open. Coordinate with #471/#473, rather than forcing common abstractions across different workflows.
+
+## Combined #487/#488 acceptance handoff
+
+Issue #470 is closed in GitHub as of 2026-12-09 01:11 UTC; this status does not establish completed rendered acceptance. The two focused refactors cover ten transaction card-header call sites and five Wide Home loading-state call sites. PR #487 merged with CI #4894 (1,563 Flutter tests); #488 must pass its own exact-head CI before merging. Source equivalence is not rendered evidence.
+
+The following outstanding requirements are assigned to existing open follow-up issues rather than additional speculative component abstractions. Each follow-up must retain the original acceptance criteria; no new appearance or behavior decision is implied.
+
+| ID | Receiving issue | Required evidence / completion condition |
+| --- | --- | --- |
+| SC-01 | #471 | Inspect synthetic Compact/Medium/Wide transaction editor/detail/evidence headers and Wide Home summary, trend, recent transactions, action center and insights loading-to-loaded/error states. Compare against approved design rules; record actual clean-head screenshot/manifest, source locations and classification. No screenshot parity claim without inspection. |
+| SC-02 | #471 | Finish route/state inventory for all nine #470 families across the approved page sequence, including Add/Receipt, Financial Profile/Calendar, Master Data, Budget, Backup/Restore and contextual surfaces. Review Insights/Review/Help loading and recovery states; retain distinct workflows and classify each result as confirmed design violation, confirmed usability defect, proposal or no change. Record concrete source references and screenshot evidence. |
+| SC-03 | #471 → #472 | Inspect Payment Settlement open/reconciled/needs-review compact native Chip versus shared semantic status chip; assess label/icon meaning, density and large-text layout. Inspect Desktop Home presentation identity candidates from #468. Submit explicit mappings or retain-as-is alternatives to owner under #472. No palette/density/financial status changes without approval and a focused issue/PR. |
+| SC-04 | #473 | Verify applicable accessible targets, focus, keyboard and labels, including 32px header Add and 24px desktop-only table actions documented as density exceptions; distinguish visual size from hit target. Preserve 32px standard visual button geometry. Check EN/ZH/ES, large text, non-color status and loading live-region semantics; actual native platform evidence coordinated with #439. |
+
+GitHub handoff comments on #471, #472 and #473 are the tracked outstanding work. The #470 closure is not represented as full verification. No rendered screenshot, manual accessibility inspection or independent review was performed in these two source-refactor increments. Do not claim #470 acceptance complete unless the receiving issues supply the evidence or owner explicitly accepts remaining limitations.
