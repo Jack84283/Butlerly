@@ -23,6 +23,7 @@ import 'package:butlerly/design_system/components/butlerly_transaction_controls.
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/add_page.dart';
 import 'package:butlerly/features/foundation/presentation/home_page.dart';
 import 'package:butlerly/features/foundation/presentation/master_data_page.dart';
@@ -234,6 +235,14 @@ void main() {
     );
     expect(row, findsOneWidget);
     expect(find.byType(ButlerlyDesktopTransactionSection), findsOneWidget);
+    final totals = find.text(r'$19.75');
+    expect(totals, findsNWidgets(2));
+    for (final total in tester.widgetList<Text>(totals)) {
+      expect(
+        total.style?.fontFeatures,
+        ButlerlyTypography.financialAmountFeatures,
+      );
+    }
     expect(find.byType(ButlerlyDesktopInnerCard), findsOneWidget);
     final transactionsCard = tester.getRect(
       find.byType(ButlerlyDesktopInnerCard),
@@ -1369,6 +1378,14 @@ void main() {
       transactionDate: '2026-08-21',
       createdAt: DateTime.utc(2026, 8, 21),
       updatedAt: DateTime.utc(2026, 8, 21),
+      normalizedMoney: [
+        NormalizedMoneyDto(
+          amount: '110.25',
+          currency: 'EUR',
+          rateSource: 'test',
+          effectiveAt: DateTime.utc(2026, 8, 21),
+        ),
+      ],
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1391,9 +1408,32 @@ void main() {
       ),
       findsOneWidget,
     );
+    final summaryAmount = find.descendant(
+      of: summaryCard,
+      matching: find.text('128.45'),
+    );
+    expect(summaryAmount, findsOneWidget);
     expect(
-      find.descendant(of: summaryCard, matching: find.text('128.45')),
-      findsOneWidget,
+      tester.widget<Text>(summaryAmount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
+    );
+    final detailAmount = find.descendant(
+      of: find.byKey(const ValueKey('transaction-detail-amount-card')),
+      matching: find.text('128.45'),
+    );
+    expect(detailAmount, findsOneWidget);
+    expect(
+      tester.widget<Text>(detailAmount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
+    );
+    final referenceAmount = find.descendant(
+      of: find.byKey(const ValueKey('transaction-detail-amount-card')),
+      matching: find.text('110.25 EUR'),
+    );
+    expect(referenceAmount, findsOneWidget);
+    expect(
+      tester.widget<Text>(referenceAmount).style?.fontFeatures,
+      ButlerlyTypography.financialAmountFeatures,
     );
     expect(
       find.descendant(of: summaryCard, matching: find.text('USD')),

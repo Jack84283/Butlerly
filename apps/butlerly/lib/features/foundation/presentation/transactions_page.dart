@@ -15,6 +15,7 @@ import 'package:butlerly/design_system/components/butlerly_responsive_body.dart'
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
 import 'package:butlerly/features/foundation/presentation/payment_source_display.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
@@ -553,6 +554,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
                                     color: Theme.of(
                                       context,
                                     ).colorScheme.onSurfaceVariant,
+                                    fontFeatures: ButlerlyTypography
+                                        .financialAmountFeatures,
                                   ),
                             ),
                           ),
@@ -1912,7 +1915,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                               transaction.amount,
                             ),
                             style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: ButlerlyTypography
+                                      .financialAmountFeatures,
+                                ),
                           ),
                         ),
                       ),
@@ -2032,6 +2039,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       _DetailRow(
                         icon: Icons.payments_outlined,
                         label: context.l10n.text('amount'),
+                        financialAmount: true,
                         value: localizedTransactionAmount(
                           context,
                           transaction.amount,
@@ -2049,6 +2057,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       ),
                       ...transaction.normalizedMoney.map(
                         (value) => _DetailRow(
+                          financialAmount: true,
                           label: context.l10n.text('referenceCurrency', {
                             'currency': value.currency,
                           }),
@@ -2794,12 +2803,14 @@ class _DetailRow extends StatelessWidget {
     required this.value,
     this.icon,
     this.leading,
+    this.financialAmount = false,
   });
 
   final String label;
   final String value;
   final IconData? icon;
   final Widget? leading;
+  final bool financialAmount;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -2828,9 +2839,12 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+                fontFeatures: financialAmount
+                    ? ButlerlyTypography.financialAmountFeatures
+                    : null,
+              ),
             ),
           ),
         ),
