@@ -25,3 +25,28 @@ Consolidate the identical transaction editor/detail card header into a single pr
 - Continue the source inventory across remaining pages and families; distinguish confirmed violations, usability defects, proposals and no-change cases. No usability defect asserted from source alone.
 - Owner approval required before any new component contract or change to settlement status classification/density or Desktop Home presentation colors (deferred #468).
 - This first correction does not complete #470. No rendered evidence, local Flutter execution or Impeccable inspection is claimed.
+
+## Second source-audit increment
+
+Baseline: `7788ae224bd749eefd6c44830a91d82da505b2a0` (merged PR #487). Paths below relative to apps/butlerly/lib. This extends the targeted inventory, not a claim of exhaustive or rendered review.
+
+| Area | Source evidence | Classification / disposition |
+| --- | --- | --- |
+| Compact Home | features/foundation/presentation/home_page.dart:973,1374,1690,2096,2238,2383,2740–2748 | Shared card headers and loading state already used. Retain 320px loading composition; not equivalent to unconstrained Wide loading. No change. |
+| Wide Home | features/desktop/presentation/desktop_home_page.dart:633,714,770,922,1079,1497–1503 | Confirmed redundant private loading wrapper delegates directly to ButlerlyLoadingState with identical localized message. Replace five call sites with canonical component; preserve placement and state. |
+| Analysis | features/analysis/presentation/analysis_page.dart:569,865 | Shared error state and card header in use; no demonstrated duplicate needing extraction. |
+| Insights | features/insights/presentation/insights_page.dart:299–323,457–476,625 | Raw centered spinner and shared error/empty/card headers. Spinner replacement would add padding and semantics; inspect rendered loading state before changing. |
+| Search | features/foundation/presentation/search_page.dart:507,578–615 | Shared transaction search controls reused by dedicated Search; locked evidence criteria and retry routing are distinct. Preserve. |
+| Help | features/help/presentation/help_faq_page.dart:120–164 | TextField with search/clear, draft/committed query and catalog retry. Not equivalent to transaction search; preserve behavior. Loading indicators are separate catalog/debounce states. |
+| More / privacy | features/foundation/presentation/settings_page.dart:342; privacy_data_page.dart:1191,1250,1365 | Existing protection banner and shared loading states; preserve recovery and security boundaries. |
+| Tools / Rules | features/tools/presentation/tools_page.dart:234; rules_page.dart:331–368,483,1428 | Existing desktop action cards, state views and panel footers; no demonstrated duplicate requiring new API. |
+| Statement Capture | features/foundation/presentation/statement_capture_page.dart:1293,3150 | Shared loading state and desktop footer in use; preserve import and reconciliation state ownership. |
+| Legal | features/foundation/presentation/legal_licenses_page.dart:212,357 | Existing shared loading state. No change. |
+
+### Second focused correction
+
+Remove the Wide Home pass-through loading widget only. All five replacement sites retain the same localized homeLoading message and canonical ButlerlyLoadingState behavior. Compact Home keeps its distinct fixed-height composition. No new design contract, dependency, financial logic, asynchronous state or persistence change. Existing Home loading regression and current-head CI are required; actual rendered parity remains unverified.
+
+### Next review candidates
+
+Settlement status Chip vs shared semantic status chip, Insights/Review/Help raw loading states, documented button target exceptions and Desktop Home presentation identities remain inspection or owner-decision candidates. No source-only claim of a usability defect. Remaining route/state coverage and rendered evidence are incomplete; keep #470 open. Coordinate with #471/#473, rather than forcing common abstractions across different workflows.
