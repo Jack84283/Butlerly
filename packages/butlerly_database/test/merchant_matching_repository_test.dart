@@ -59,6 +59,20 @@ void main() {
         updatedAt: now,
       );
       await aliases.save(alias);
+      await expectLater(
+        aliases.save(
+          MerchantAlias(
+            id: MerchantAliasId('alias.duplicate'),
+            merchantId: merchant.id,
+            alias: 'Costco Store 5678',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect((await aliases.listForMerchant(merchant.id)).single.id, alias.id);
+      await aliases.save(alias);
       await patterns.save(pattern);
       await rules.save(rule);
       await database.close();
@@ -68,6 +82,46 @@ void main() {
       await SqliteMerchantRepository(database).save(
         Merchant(id: MerchantId('merchant.empty'), name: 'Empty merchant'),
       );
+      final other = Merchant(
+        id: MerchantId('merchant.empty'),
+        name: 'Empty merchant',
+      );
+      final otherAlias = MerchantAlias(
+        id: MerchantAliasId('alias.conflict'),
+        merchantId: other.id,
+        alias: 'Costco Store 9876',
+        createdAt: now,
+        updatedAt: now,
+      );
+      final repository = SqliteMerchantAliasRepository(database);
+      await expectLater(
+        repository.save(otherAlias),
+        throwsA(isA<RepositoryException>()),
+      );
+      await expectLater(
+        SqliteMerchantMatchingConfigurationRepository(
+          database,
+        ).saveConfiguration(
+          merchant: other,
+          aliases: [otherAlias],
+          patterns: const [],
+        ),
+        throwsA(isA<RepositoryException>()),
+      );
+      await expectLater(
+        repository.save(
+          MerchantAlias(
+            id: alias.id,
+            merchantId: other.id,
+            alias: 'Different descriptor',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect(await repository.listForMerchant(other.id), isEmpty);
+      expect((await repository.findById(alias.id))?.merchantId, merchant.id);
       final listedMerchants = await SqliteMerchantRepository(
         database,
       ).listAll();

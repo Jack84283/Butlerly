@@ -101,6 +101,30 @@ final class ProposeTransactionClassification {
   });
 }
 
+/// Exact ownership conflicts must not fall through to text reconciliation.
+bool hasAmbiguousMerchantOwnership(Iterable<Merchant> values, String? text) {
+  final normalized = normalizeMerchantName(text ?? '');
+  if (normalized.isEmpty) return false;
+  final exactOwners = <MerchantId>{
+    for (final merchant in values)
+      if ((merchant.status == MerchantStatus.active &&
+              merchant.normalizedName == normalized) ||
+          merchant.aliases.any(
+            (alias) =>
+                alias.status == MerchantMatchingStatus.active &&
+                alias.normalizedAlias == normalized,
+          ))
+        merchant.id,
+  };
+  return exactOwners.length > 1 ||
+      (exactOwners.length == 1 &&
+          !values.any(
+            (merchant) =>
+                merchant.id == exactOwners.single &&
+                merchant.status == MerchantStatus.active,
+          ));
+}
+
 /// Resolves a merchant only through Butlerly's deterministic canonical,
 /// alias, and normalization-pattern matching rules.
 Merchant? resolveMerchantFromEvidence(
@@ -110,6 +134,7 @@ Merchant? resolveMerchantFromEvidence(
 }) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return null;
+  if (hasAmbiguousMerchantOwnership(values, text)) return null;
   final matches = <_MerchantMatch>[];
   for (final merchant in values.where(
     (value) => value.status == MerchantStatus.active,

@@ -240,6 +240,7 @@ final class SqliteStatementRepository
         AND status IN (?, ?)
         AND (source_context IS NULL
           OR source_context NOT LIKE '%merchantExplicitlySelected%')
+        AND COALESCE(source_context, '') NOT LIKE '%merchantMappingPending%'
         AND NOT (
           COALESCE(disposition_reason, '') = 'userCorrected'
           AND merchant_id IS NOT NULL
