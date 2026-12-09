@@ -48,27 +48,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Temporary #474 preflight; remove this step with the legacy implementation.
-      - name: Verify legacy Wide shell has no callers
-        shell: bash
-        run: |
-          set -euo pipefail
-          legacy=apps/butlerly/lib/app/shell/wide/wide_primary_shell.dart
-          pattern='WidePrimaryShell|wide_primary_shell\.dart'
-          echo "Checked commit: $(git rev-parse HEAD)"
-          git ls-files --error-unmatch "$legacy" >/dev/null
-          git grep -n -I -E "$pattern" -- "$legacy"
-          status=0
-          git grep -n -I -E "$pattern" -- . ":(exclude)$legacy" ':(exclude).github/workflows/ci.yml' ':(exclude,glob)**/*.md' || status=$?
-          case "$status" in
-            1) echo 'PASS: no tracked non-documentation references outside the legacy definition and this temporary check' ;;
-            0) echo 'FAIL: legacy shell references found' >&2; exit 1 ;;
-            *) echo "FAIL: git grep failed with exit $status" >&2; exit "$status" ;;
-          esac
-          echo 'Documentation references (review separately):'
-          status=0
-          git grep -n -I -E "$pattern" -- ':(glob)**/*.md' || status=$?
-          if (( status > 1 )); then exit "$status"; fi
       - uses: ./.github/actions/setup-toolchain
       - run: ./tool/setup.sh
       - run: ./tool/validate.sh flutter_application
