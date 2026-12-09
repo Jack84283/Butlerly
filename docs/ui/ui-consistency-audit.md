@@ -301,3 +301,40 @@ Remaining source inspection leads (not rendered findings), at the same merged #4
 | Search/Rules/Import | features/foundation/presentation/search_page.dart:236–260,620–657; features/tools/presentation/rules_page.dart:609–635; features/foundation/presentation/contextual_pages.dart:728–743 | §5.3, §8–9: preserve full evidence totals and row actions; distinguish internal batch, preview cap and actual pagination. |
 
 Remaining source coverage and all device findings still need recording; no audit completion claim. The later roadmap decision gates remain in force.
+
+## PR #490 — consolidated UI engineering follow-ups
+
+Owner requested consolidated compatible UI work in PR #490 on 2026-12-08. This does not approve new chart values, financial meanings, visual redesign, a paginator, or new tooling. The application version remains 1.0.490. Source inspection and test additions below do not establish runtime or rendered acceptance. Owner manual device verification under #471 remains open.
+
+### DS-07 / #475 — observed chart compatibility contract (decision pending)
+
+At the merged #489 baseline, `apps/butlerly/lib/design_system/tokens/butlerly_tokens.dart:84–201` implements the following existing behavior. The recommended decision is to retain it unchanged:
+
+- Single category hashing uses the first 32 literal entries, the existing 31-multiplier UTF-16 code-unit hash masked to 31 bits, and modulo 32. Group assignment sorts unique IDs, probes linearly within those 32 slots until exhausted, and then reuses each subsequent ID's base color. Group assignments are deterministic for the same set, not guaranteed invariant when membership changes.
+- Free-series allocation prefers a sufficiently separated explicit requested color, then a separated unused entry among all 48 literals, then any unused literal, then cycles by resolved index modulo 48. For all-null requests, all 48 literals are used once before cycling. Explicit colors may be outside the palette; this is not a universal 48-series limit.
+- No color value, ordering, hash, collision behavior, or renderer changed. Tests now cover 31/32/33/48/49/64 category and series boundaries, reversed/duplicate IDs, the post-exhaustion fallback, and explicit requested color handling. Existing visualization tests cover fixed legacy IDs, duplicate/near-duplicate colors, textual chart alternatives and 40 distinct slices. Production donut legend and painter use the same resolved colors (visualization primitives:287–365); actual appearance checks remain manual. Owner approval of the documented compatibility policy is still required before changing the authoritative DESIGN.md contract or closing #475.
+
+### DS-08 / #476 — bounded collection consumer inventory
+
+Source references below are relative to `apps/butlerly/lib` at merged #489. No actual performance measurement or user page-navigation requirement is claimed.
+
+| Consumer | Source | Existing collection strategy / constraint |
+| --- | --- | --- |
+| Transactions / Search | features/foundation/presentation/transactions_page.dart:447–454; search_page.dart:236–260,620–657; transaction_record_list.dart:64–143 | Filter loaded values; eager row construction and grouped collapsible months. Search batches evidence queries internally and recombines/sorts all results. Preserve authoritative evidence IDs, full totals, selection, month grouping and navigation. Largest likely virtualization candidate; measure first. |
+| Statement list / review | features/foundation/presentation/statement_capture_page.dart:1453,1502–1546,3161–3291 | Mobile statement list uses ListView.builder; desktop table and review list construct rows. Preserve classification counts, exception-first confirmation, row identities and evidence. Internal batch is not a page control. |
+| Payment Settlements | features/tools/presentation/payment_settlements_page.dart:286,739 | Settlement rows and related transactions are feature-owned collections; preserve selected detail, funding source and reconciliation state. |
+| Master Data / Rules | features/foundation/presentation/master_data_page.dart:418–495,599; features/tools/presentation/rules_page.dart:609–635 | Eager feature-owned rows and table body; keep edit/status controls and search/filter meaning. |
+| Import preview | features/foundation/presentation/contextual_pages.dart:728–743 | First eight preview rows; preview cap is not page navigation and must not truncate confirmation scope. |
+| Shared desktop tables / page | design_system/components/butlerly_desktop_table_body.dart:6–25; butlerly_components.dart:184 | Table body constructs row widgets; outer page uses SliverList.list. Scrolling is not equivalent to lazy row construction or paging. |
+
+Recommendation: do not introduce a shared paginator now. No demonstrated multiple consumers requiring numbered/range navigation. Measure synthetic 100/1,000/10,000-row transaction/search scenarios on actual target hardware (load, first meaningful frame, scroll frame timing and memory, selection/scroll restoration); compare eager construction with targeted lazy rendering before changing query behavior. Preserve totals, complete evidence, keyboard access, selection, and locale; any new page-navigation contract needs explicit owner approval. Measurements and remaining consumer review are not complete.
+
+### DS-04 / #473 and regression prevention / #477
+
+- Shared loading state already declares live-region and caller-supplied label (`design_system/components/butlerly_components.dart:2068–2096`). Added widget configuration/visible-text regression for EN/ZH/ES sample messages in Light/Navy/Dark; this tests Flutter widget semantics configuration, not native announcement or production translation completeness.
+- Existing shared motion policy (`design_system/tokens/butlerly_tokens.dart:296–305`) returns zero duration for disabled animations. Added regression for all three durations and preference restoration; does not verify every animation or interaction.
+- Added effective viewport promotion boundary tests (801 logical width, 500 short-side, orientation and 1024 wide breakpoint), using production `effectiveButlerlyLayoutMode` rather than duplicating policy. Existing responsive shell tests cover mounted destinations and rail behavior.
+- Existing tests cover contrast across all nine appearance/accent combinations, transaction and financial-input geometry, status/feedback semantics and chart alternatives. No new golden PNG is invented or generated without Flutter rendering. Selective pixel baselines and native #439 evidence remain open.
+- Source inspection candidates: 32px Header Add shrinkWrap and 24px desktop-only table controls (`butlerly_components.dart:416–494`), donut legend amount wrapping and interactive semantics (`butlerly_visualization_primitives.dart:303–372`). Assess actual targets, keyboard and native reading before altering an approved density exception or chart interaction. No production widget change in this increment.
+
+CI monitoring intentionally deferred at owner's request; tests newly added but not executed in this environment. No issue closure, independent approval, visual/native sign-off or performance improvement claimed.
