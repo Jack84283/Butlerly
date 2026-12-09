@@ -547,6 +547,8 @@ class AppLocalizations {
       'statementManualSaveFailed': 'Could not save the statement transaction.',
       'statementManualDispositionFailed':
           'Could not update the statement item.',
+      'statementMerchantAmbiguous':
+          'Multiple merchant mappings conflict. Select a merchant to continue.',
       'statementLowConfidence':
           'The extracted details need review before this transaction can be imported.',
       'statementConfirmExcluded': 'Excluded items: {count}',
@@ -1784,6 +1786,7 @@ class AppLocalizations {
       'statementManualLinkFailed': '无法关联对账单项目。',
       'statementManualSaveFailed': '无法保存对账单交易。',
       'statementManualDispositionFailed': '无法更新对账单项目。',
+      'statementMerchantAmbiguous': '商户映射存在冲突，请选择商户后继续。',
       'statementLowConfidence': '请审核提取的明细后再导入此交易。',
       'statementConfirmExcluded': '已排除的项目：{count}',
       'statementConfirmImpact': '新增{direction}：{amount}',
@@ -2983,6 +2986,8 @@ class AppLocalizations {
           'No se pudo guardar la transacción del extracto.',
       'statementManualDispositionFailed':
           'No se pudo actualizar el elemento del extracto.',
+      'statementMerchantAmbiguous':
+          'Hay asignaciones de comercios en conflicto. Selecciona un comercio.',
       'statementLowConfidence':
           'Revisa los datos extraídos antes de importar esta transacción.',
       'statementConfirmExcluded': 'Elementos excluidos: {count}',

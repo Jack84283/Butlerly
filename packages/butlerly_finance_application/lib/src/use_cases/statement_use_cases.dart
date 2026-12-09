@@ -558,7 +558,7 @@ final class StatementServices {
       return _needsMatchReview('statementInvalidRow');
     }
     if (await _hasAmbiguousMerchant(row)) {
-      return _needsMatchReview('statementManualDispositionFailed');
+      return _needsMatchReview('statementMerchantAmbiguous');
     }
     if (repeated) return _needsMatchReview('statementDuplicateCandidate');
     try {
@@ -569,6 +569,7 @@ final class StatementServices {
     }
     if (row.status == StatementRowStatus.unresolved &&
         row.reviewReason != 'statementDuplicateCandidate' &&
+        row.reviewReason != 'statementMerchantAmbiguous' &&
         row.reviewReason != 'statementDuplicateCheckUnavailable') {
       return _needsMatchReview(row.reviewReason ?? 'statementInvalidRow');
     }
@@ -620,6 +621,7 @@ final class StatementServices {
       return _needsMatchReview('statementLowConfidence');
     }
     if (row.status == StatementRowStatus.unresolved &&
+        row.reviewReason != 'statementMerchantAmbiguous' &&
         row.reviewReason != 'statementDuplicateCheckUnavailable') {
       return _needsMatchReview('statementDuplicateCandidate');
     }
@@ -981,7 +983,7 @@ final class StatementServices {
             !_isPaymentRow(effectiveRow) &&
             await _hasAmbiguousMerchant(effectiveRow)) {
           needsReview++;
-          exceptionReasons[row.id] = 'statementManualDispositionFailed';
+          exceptionReasons[row.id] = 'statementMerchantAmbiguous';
           continue;
         }
         if (reviewedMatches != null) {
@@ -1059,6 +1061,7 @@ final class StatementServices {
         }
         if (effectiveRow.status == StatementRowStatus.unresolved &&
             effectiveRow.reviewReason != 'statementDuplicateCandidate' &&
+            effectiveRow.reviewReason != 'statementMerchantAmbiguous' &&
             !(reviewedMatches != null &&
                 effectiveRow.reviewReason ==
                     'statementDuplicateCheckUnavailable')) {
@@ -2466,8 +2469,7 @@ final class StatementServices {
     // as review assessment. This enriches only the transaction being created;
     // it never mutates prior canonical transactions.
     row = await _resolveMerchantForAssessment(row);
-    if (_hasPendingMerchantMapping(row) ||
-        await _hasAmbiguousMerchant(row)) {
+    if (_hasPendingMerchantMapping(row) || await _hasAmbiguousMerchant(row)) {
       throw const RepositoryException(
         RepositoryFailureCode.constraint,
         'complete merchant mapping before confirming statement row',

@@ -2085,6 +2085,87 @@ void main() {
     },
   );
 
+  test('retry repairs duplicate references after correction fails', () async {
+    final existing = _transaction('existing', amount: '12');
+    await transactions.save(existing);
+    final original = _row('correction-recovery');
+    await service.create(_statement(), [original]);
+    await service.importBatch(_statement(), [original], 'source');
+    expect(groups.values.values.single.statementRows, hasLength(1));
+
+    final corrected = _row(
+      'correction-recovery',
+      amount: '13',
+      status: StatementRowStatus.unresolved,
+      reviewReason: 'statementDuplicateCandidate',
+    );
+    groups.failLists = true;
+    expect(
+      await service.correct(corrected),
+      isA<ApplicationFailure<void>>(),
+    );
+    expect(statements.rows.single.amount, '13');
+    groups.failLists = false;
+    final restarted = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    expect(
+      await restarted.correct(statements.rows.single),
+      isA<ApplicationSuccess<void>>(),
+    );
+    expect(groups.values, isEmpty);
+    expect(await transactions.listAll(), [existing]);
+  });
+
+  test('ambiguous exact merchant blocks statement assessment and import',
+      () async {
+    final first = Merchant(
+      id: MerchantId('merchant.first'),
+      name: 'Shared merchant',
+    );
+    final second = Merchant(
+      id: MerchantId('merchant.second'),
+      name: 'Other merchant',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('alias.shared'),
+          merchantId: MerchantId('merchant.second'),
+          alias: 'Shared merchant',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final resolved = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([first, second]),
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final row = _row('ambiguous', description: 'Shared merchant');
+    await statements.saveRows([row]);
+    final result = await resolved.assessMatches([row], 'source');
+    final assessment =
+        (result as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+            .value[row.id]!;
+    expect(assessment.status, StatementMatchStatus.needsReview);
+    expect(assessment.reviewReason, 'statementMerchantAmbiguous');
+    final imported = await resolved.importBatch(_statement(), [row], 'source');
+    expect(
+      (imported as ApplicationSuccess<StatementImportSummary>).value.imported,
+      0,
+    );
+    expect(await transactions.listAll(), isEmpty);
+  });
+
   test('retry preserves corrections on an unresolved duplicate row', () async {
     transactions.values['existing'] = _transaction('existing', amount: '12');
     final sourceRow = _row('retry-correction', amount: '12');
