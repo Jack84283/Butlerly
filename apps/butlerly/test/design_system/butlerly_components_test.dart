@@ -532,8 +532,6 @@ void main() {
   testWidgets('loading status exposes live-region semantics in all themes', (
     tester,
   ) async {
-    final handle = tester.ensureSemantics();
-    addTearDown(handle.dispose);
     for (final theme in [AppTheme.light, AppTheme.navy, AppTheme.dark]) {
       for (final message in ['Loading', '正在加载', 'Cargando']) {
         await tester.pumpWidget(
