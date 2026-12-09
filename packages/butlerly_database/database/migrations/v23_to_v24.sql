@@ -6,7 +6,9 @@ CREATE TRIGGER IF NOT EXISTS merchant_alias_integrity_insert
 BEFORE INSERT ON merchant_aliases
 WHEN (EXISTS (
   SELECT 1 FROM merchant_aliases a
-  WHERE a.id = NEW.id AND a.merchant_id <> NEW.merchant_id
+  WHERE (a.id = NEW.id AND a.merchant_id <> NEW.merchant_id)
+     OR (a.id <> NEW.id AND a.merchant_id = NEW.merchant_id
+         AND a.normalized_alias = NEW.normalized_alias)
 ) OR (NEW.status = 'active' AND (
   EXISTS (
     SELECT 1 FROM merchant_aliases a
