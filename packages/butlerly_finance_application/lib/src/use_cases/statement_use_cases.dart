@@ -557,6 +557,9 @@ final class StatementServices {
             row.paymentSourceId != paymentSourceId)) {
       return _needsMatchReview('statementInvalidRow');
     }
+    if (await _hasAmbiguousMerchant(row)) {
+      return _needsMatchReview('statementManualDispositionFailed');
+    }
     if (repeated) return _needsMatchReview('statementDuplicateCandidate');
     try {
       DecimalValue.parse(row.amount!);
@@ -709,6 +712,15 @@ final class StatementServices {
     return List.unmodifiable([
       for (final row in requested) ?persisted[(row.statementId, row.id)],
     ]);
+  }
+
+  Future<bool> _hasAmbiguousMerchant(StatementRow row) async {
+    if (merchants == null || _merchantExplicitlySelected(row)) return false;
+    final descriptor = _merchantDescriptor(row);
+    return hasAmbiguousMerchantOwnership(
+      await merchants!.listAll(),
+      descriptor.isEmpty ? row.description : descriptor,
+    );
   }
 
   Future<StatementRow> _resolveMerchantForAssessment(
@@ -963,6 +975,13 @@ final class StatementServices {
             (effectiveRow.status == StatementRowStatus.pending ||
                 effectiveRow.status == StatementRowStatus.unresolved)) {
           needsReview++;
+          continue;
+        }
+        if (_merchantRecognitionEligible(effectiveRow) &&
+            !_isPaymentRow(effectiveRow) &&
+            await _hasAmbiguousMerchant(effectiveRow)) {
+          needsReview++;
+          exceptionReasons[row.id] = 'statementManualDispositionFailed';
           continue;
         }
         if (reviewedMatches != null) {
@@ -1865,8 +1884,43 @@ final class StatementServices {
     final currentKey = currentHasDuplicateFacts
         ? _duplicateKeyForRow(row)
         : null;
-    if (previousKey == currentKey) return;
-    if (previousKey != null) {
+    // The persisted group is durable recovery evidence even when a prior
+    // attempt already wrote the corrected row before duplicate repair failed.
+    for (final group in await duplicateGroups.list()) {
+      if (group.duplicateKey == currentKey ||
+          !group.statementRows.any(
+            (value) =>
+                value.statementId == row.statementId && value.rowId == row.id,
+          )) {
+        continue;
+      }
+      final remaining = group.statementRows
+          .where(
+            (value) =>
+                value.statementId != row.statementId || value.rowId != row.id,
+          )
+          .toList();
+      if (remaining.isEmpty &&
+          group.transactionIds.length < 2 &&
+          group.isUnresolved) {
+        await duplicateGroups.remove(group.id);
+      } else {
+        await duplicateGroups.save(
+          DuplicateCandidateGroup(
+            id: group.id,
+            transactionIds: group.transactionIds,
+            duplicateKey: group.duplicateKey,
+            status: group.status,
+            selectedTransactionId: group.selectedTransactionId,
+            statementRows: remaining,
+            integrityIssue: group.integrityIssue,
+            createdAt: group.createdAt,
+            updatedAt: clock.now(),
+          ),
+        );
+      }
+    }
+    if (previousKey != null && previousKey != currentKey) {
       await _repairDuplicateReview(previous, removeStatementReference: true);
     }
     if (currentKey != null && row.status == StatementRowStatus.unresolved) {
@@ -2412,7 +2466,8 @@ final class StatementServices {
     // as review assessment. This enriches only the transaction being created;
     // it never mutates prior canonical transactions.
     row = await _resolveMerchantForAssessment(row);
-    if (_hasPendingMerchantMapping(row)) {
+    if (_hasPendingMerchantMapping(row) ||
+        await _hasAmbiguousMerchant(row)) {
       throw const RepositoryException(
         RepositoryFailureCode.constraint,
         'complete merchant mapping before confirming statement row',

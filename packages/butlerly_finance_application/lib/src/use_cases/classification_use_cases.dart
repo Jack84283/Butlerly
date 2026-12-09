@@ -101,18 +101,10 @@ final class ProposeTransactionClassification {
   });
 }
 
-/// Resolves a merchant only through Butlerly's deterministic canonical,
-/// alias, and normalization-pattern matching rules.
-Merchant? resolveMerchantFromEvidence(
-  Iterable<Merchant> values,
-  String? text, {
-  Merchant? Function()? fallback,
-}) {
+/// Exact ownership conflicts must not fall through to text reconciliation.
+bool hasAmbiguousMerchantOwnership(Iterable<Merchant> values, String? text) {
   final normalized = normalizeMerchantName(text ?? '');
-  if (normalized.isEmpty) return null;
-  // Restored historical or merged mappings can be ambiguous. Never rank an
-  // exact alias above a conflicting canonical name or ignore a reserved alias
-  // merely because its owner is archived.
+  if (normalized.isEmpty) return false;
   final exactOwners = <MerchantId>{
     for (final merchant in values)
       if ((merchant.status == MerchantStatus.active &&
@@ -124,15 +116,25 @@ Merchant? resolveMerchantFromEvidence(
           ))
         merchant.id,
   };
-  if (exactOwners.length > 1) return null;
-  if (exactOwners.length == 1 &&
-      !values.any(
-        (merchant) =>
-            merchant.id == exactOwners.single &&
-            merchant.status == MerchantStatus.active,
-      )) {
-    return null;
-  }
+  return exactOwners.length > 1 ||
+      (exactOwners.length == 1 &&
+          !values.any(
+            (merchant) =>
+                merchant.id == exactOwners.single &&
+                merchant.status == MerchantStatus.active,
+          ));
+}
+
+/// Resolves a merchant only through Butlerly's deterministic canonical,
+/// alias, and normalization-pattern matching rules.
+Merchant? resolveMerchantFromEvidence(
+  Iterable<Merchant> values,
+  String? text, {
+  Merchant? Function()? fallback,
+}) {
+  final normalized = normalizeMerchantName(text ?? '');
+  if (normalized.isEmpty) return null;
+  if (hasAmbiguousMerchantOwnership(values, text)) return null;
   final matches = <_MerchantMatch>[];
   for (final merchant in values.where(
     (value) => value.status == MerchantStatus.active,
