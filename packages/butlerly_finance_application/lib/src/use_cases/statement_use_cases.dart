@@ -1701,7 +1701,8 @@ final class StatementServices {
             throw const DomainValidationException(
               code: DomainErrorCode.invalidState,
               field: 'merchantAlias',
-              message: 'Select an active merchant before remembering a mapping.',
+              message:
+                  'Select an active merchant before remembering a mapping.',
             );
           }
           final canonicalCollision = allMerchants
