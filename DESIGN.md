@@ -348,7 +348,7 @@ See the source audit in `docs/ui/ui-consistency-audit.md` and issue #469.
 | Component | Source/anatomy | Variants/responsive behavior | Accessibility, localization, restrictions |
 | --- | --- | --- | --- |
 | Bottom navigation | `app/shell/shared/primary_bottom_navigation.dart` (`PrimaryBottomNavigation`): five labelled destinations, icon, selected frame | Compact/medium; 56px nominal and grows | Selected uses color plus frame/semantics; labels visible/localized |
-| Desktop rail | `features/desktop/presentation/desktop_primary_shell.dart`: brand, destinations, collapse | Wide; 188px expanded/72px collapsed | Keyboard reachable; selected announced; legacy `app/shell/wide/wide_primary_shell.dart` is not active pattern |
+| Desktop rail | `features/desktop/presentation/desktop_primary_shell.dart`: brand, destinations, collapse | Wide; 188px expanded/72px collapsed | Keyboard reachable; selected announced |
 | Desktop detail panel | Header/close, independently scrolling body, fixed action footer | `butlerly_desktop_panel_footer.dart` and shared close/header | Focus enters predictably and returns on close |
 | Bottom sheet | Handle/header/body/actions/safe-area container | `butlerly_modal_sheet.dart`; selection/filter/form/confirmation | Title, escape path, keyboard insets, labelled controls required |
 | Dialog | Theme-owned modal title/content/actions | Flutter dialog theme and confirmation helpers | **Gap:** no universal Butlerly wrapper; prefer existing confirmation/sheet patterns |
