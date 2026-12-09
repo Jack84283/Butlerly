@@ -540,9 +540,7 @@ void main() {
           MaterialApp(
             theme: theme,
             themeAnimationDuration: Duration.zero,
-            home: Scaffold(
-              body: ButlerlyLoadingState(message: message),
-            ),
+            home: Scaffold(body: ButlerlyLoadingState(message: message)),
           ),
         );
         final finder = find.descendant(
