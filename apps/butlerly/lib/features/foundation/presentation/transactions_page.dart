@@ -1174,7 +1174,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionEditorCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.payments_outlined,
                     title: context.l10n.text('amount'),
                   ),
@@ -1229,7 +1229,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionEditorCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.receipt_long_outlined,
                     title: context.l10n.text('transactionDetail'),
                   ),
@@ -1298,7 +1298,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionEditorCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.calendar_month_outlined,
                     title: context.l10n.text('date'),
                   ),
@@ -1345,7 +1345,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionEditorCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.notes_rounded,
                     title: context.l10n.text('notes'),
                   ),
@@ -1568,8 +1568,8 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
 Color _transactionCardIconColor(BuildContext context) =>
     Theme.of(context).colorScheme.primary;
 
-class _TransactionEditorCardHeader extends StatelessWidget {
-  const _TransactionEditorCardHeader({required this.icon, required this.title});
+class _TransactionCardHeader extends StatelessWidget {
+  const _TransactionCardHeader({required this.icon, required this.title});
 
   final IconData icon;
   final String title;
@@ -1986,7 +1986,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _TransactionDetailCardHeader(
+                    _TransactionCardHeader(
                       icon: Icons.credit_card_outlined,
                       title: context.l10n.text('transactionDetail'),
                     ),
@@ -2022,7 +2022,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionDetailCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.payments_outlined,
                     title: context.l10n.text('amount'),
                   ),
@@ -2067,7 +2067,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionDetailCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.calendar_month_outlined,
                     title: context.l10n.text('date'),
                   ),
@@ -2090,7 +2090,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionDetailCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.notes_rounded,
                     title: context.l10n.text('notesAndTags'),
                   ),
@@ -2124,7 +2124,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TransactionDetailCardHeader(
+                  _TransactionCardHeader(
                     icon: Icons.info_outline_rounded,
                     title: context.l10n.text('status'),
                   ),
@@ -2452,7 +2452,7 @@ class _EvidenceSectionState extends State<_EvidenceSection> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _TransactionDetailCardHeader(
+            _TransactionCardHeader(
               icon: Icons.image_outlined,
               title: context.l10n.text('evidence'),
             ),
@@ -2784,29 +2784,6 @@ class _DetailItemStack extends StatelessWidget {
             color: Theme.of(context).colorScheme.outlineVariant,
           ),
       ],
-    ],
-  );
-}
-
-class _TransactionDetailCardHeader extends StatelessWidget {
-  const _TransactionDetailCardHeader({required this.icon, required this.title});
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, size: 22, color: _transactionCardIconColor(context)),
-      const SizedBox(width: ButlerlySpacing.compact),
-      Expanded(
-        child: Text(
-          title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ),
     ],
   );
 }
