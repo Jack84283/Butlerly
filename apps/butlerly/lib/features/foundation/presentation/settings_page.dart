@@ -1,3 +1,4 @@
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'dart:async';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
@@ -532,9 +533,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             _SettingsRow(
               icon: Icons.person_outline_rounded,
               title: context.l10n.text('displayName'),
-              titleStyle: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w400),
+              titleStyle: ButlerlyTypography.pageIntro(
+                Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
+              ),
               subtitle: preference?.displayName.isNotEmpty == true
                   ? preference!.displayName
                   : context.l10n.text('displayNameNotSet'),
@@ -785,9 +786,9 @@ class _DesktopMoreCard extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: ButlerlyTypography.settingTitle(
+                Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
+              ),
               ),
             ),
           ],
