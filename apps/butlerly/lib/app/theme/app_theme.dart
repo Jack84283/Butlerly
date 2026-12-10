@@ -112,7 +112,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colors.subtleSurface,
+        fillColor: colors.inputSurface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: ButlerlySpacing.standard,
           vertical: ButlerlySpacing.standard,
@@ -141,7 +141,7 @@ abstract final class AppTheme {
         ),
       ),
       searchBarTheme: SearchBarThemeData(
-        backgroundColor: WidgetStatePropertyAll(colors.subtleSurface),
+        backgroundColor: WidgetStatePropertyAll(colors.inputSurface),
         elevation: const WidgetStatePropertyAll(0),
         side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
         hintStyle: WidgetStatePropertyAll(
@@ -230,7 +230,7 @@ abstract final class AppTheme {
           iconSize: ButlerlyButtonTokens.iconSize,
           padding: const EdgeInsets.all(7),
           tapTargetSize: MaterialTapTargetSize.padded,
-          backgroundColor: colors.subtleSurface,
+          backgroundColor: colors.tertiaryActionSurface,
           shape: const CircleBorder(),
           foregroundColor: colors.primaryText,
           disabledForegroundColor: colors.tertiaryText,
