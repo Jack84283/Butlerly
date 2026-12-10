@@ -1094,6 +1094,10 @@ class ButlerlyDestructiveButton extends StatelessWidget {
       side: BorderSide(color: palette.destructiveBorder),
       disabledBackgroundColor: colors.error.withValues(alpha: 0.08),
       disabledForegroundColor: colors.tertiaryText,
+      alignment: Alignment.center,
+      textStyle: ButlerlyTypography.buttonLabel(
+        Theme.of(context).textTheme.labelLarge!,
+      ),
     );
     return icon == null
         ? FilledButton(onPressed: onPressed, style: style, child: child)

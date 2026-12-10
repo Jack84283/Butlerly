@@ -43,6 +43,7 @@ abstract final class AppTheme {
       bodySmallText: colors.secondaryText,
     );
 
+    final buttonLabel = ButlerlyTypography.buttonLabel(textTheme.labelLarge!);
     final buttons = ButlerlyButtonPalette.resolve(
       colors: colors,
       brightness: brightness,
@@ -182,7 +183,9 @@ abstract final class AppTheme {
             ButlerlyButtonTokens.height,
           ),
           elevation: 0,
-          textStyle: textTheme.labelLarge,
+          textStyle: buttonLabel,
+          alignment: Alignment.center,
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -203,7 +206,9 @@ abstract final class AppTheme {
           ),
           disabledForegroundColor: colors.tertiaryText,
           side: BorderSide(color: buttons.secondaryBorder),
-          textStyle: textTheme.labelLarge,
+          textStyle: buttonLabel,
+          alignment: Alignment.center,
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -224,7 +229,15 @@ abstract final class AppTheme {
           disabledForegroundColor: colors.tertiaryText,
           shape: buttonShape,
           side: BorderSide.none,
-          textStyle: textTheme.labelLarge,
+          textStyle: buttonLabel,
+          alignment: Alignment.center,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          textStyle: WidgetStatePropertyAll(buttonLabel),
+          alignment: Alignment.center,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(

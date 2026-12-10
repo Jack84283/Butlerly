@@ -25,7 +25,7 @@ void main() {
   });
 
   test('button styles use capsule geometry and theme-aware role surfaces', () {
-    for (final theme in [AppTheme.light, AppTheme.dark]) {
+    for (final theme in [AppTheme.light, AppTheme.navy, AppTheme.dark]) {
       final colors = theme.extension<ButlerlySemanticColors>()!;
       final palette = ButlerlyButtonPalette.resolve(
         colors: colors,
@@ -49,7 +49,13 @@ void main() {
           buttonStyle.padding?.resolve({}),
           const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         );
-        expect(buttonStyle.textStyle?.resolve({})?.fontSize, 14);
+        final label = buttonStyle.textStyle?.resolve({});
+        expect(label?.fontSize, 14);
+        expect(label?.fontWeight, FontWeight.w500);
+        expect(label?.height, 1);
+        expect(label?.leadingDistribution, TextLeadingDistribution.even);
+        expect(buttonStyle.alignment, Alignment.center);
+        expect(buttonStyle.tapTargetSize, MaterialTapTargetSize.padded);
       }
       expect(
         theme.iconButtonTheme.style?.minimumSize?.resolve({}),

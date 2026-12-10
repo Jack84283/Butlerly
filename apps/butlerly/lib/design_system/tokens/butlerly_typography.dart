@@ -114,6 +114,16 @@ abstract final class ButlerlyTypography {
   static TextStyle cardSubtitle(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w400);
 
+  /// Centered control labels use a single-line typographic box. Other
+  /// labels retain their reading line height and navigation styling.
+  static TextStyle buttonLabel(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
+  ).copyWith(leadingDistribution: TextLeadingDistribution.even);
+
   static TextStyle cardAction(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w600);
 
