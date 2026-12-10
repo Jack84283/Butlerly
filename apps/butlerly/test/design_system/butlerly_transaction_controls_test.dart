@@ -251,6 +251,45 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('search input and icons share a vertical center', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await pumpAtWidth(
+      tester,
+      390,
+      ButlerlyTransactionSearchControls(
+        controller: controller,
+        activeFilterCount: 0,
+        onSearch: () {},
+        onChanged: (_) {},
+        onClear: controller.clear,
+        onFilter: () {},
+      ),
+    );
+    final bar = find.byType(SearchBar);
+    final editable = find.descendant(
+      of: bar,
+      matching: find.byType(EditableText),
+    );
+    final submit = find.byKey(const ValueKey('search-submit'));
+    void expectCentered() {
+      final center = tester.getCenter(bar).dy;
+      expect(tester.getCenter(editable).dy, closeTo(center, 1));
+      expect(tester.getCenter(submit).dy, closeTo(center, 1));
+      expect(tester.takeException(), isNull);
+    }
+
+    expectCentered();
+    await tester.enterText(editable, 'coffee');
+    await tester.pumpAndSettle();
+    expectCentered();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('full SearchBar remains usable at mobile and desktop widths', (
     tester,
   ) async {
