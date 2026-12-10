@@ -308,7 +308,7 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
               currentFinancialMonth,
             );
         final largeTextToolbar =
-            MediaQuery.textScalerOf(context).scale(14) >= 21;
+            ButlerlyTypography.extraLargeText(context);
         return Column(
           children: [
             Container(
@@ -348,9 +348,10 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                           maxLines: 1,
                           textAlign: TextAlign.start,
                           style:
-                              (theme.appBarTheme.titleTextStyle ??
-                                      theme.textTheme.titleMedium)
-                                  ?.copyWith(fontSize: 18),
+                              ButlerlyTypography.cardTitle(
+                                theme.appBarTheme.titleTextStyle ??
+                                    theme.textTheme.titleMedium ?? const TextStyle(),
+                              ),
                         ),
                       ),
                       IconButton(
@@ -512,9 +513,8 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                         children: [
                           Text(
                             context.l10n.text('desktopFinancialOverview'),
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
+                            style: ButlerlyTypography.overviewHeading(
+                              theme.textTheme.headlineMedium ?? const TextStyle(),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -1239,8 +1239,8 @@ class _DesktopCategorySummaryRow extends StatelessWidget {
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          style: ButlerlyTypography.denseRowTitle(
+                            theme.textTheme.bodyMedium ?? const TextStyle(),
                           ),
                         ),
                       ),
@@ -1252,8 +1252,8 @@ class _DesktopCategorySummaryRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.end,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          style: ButlerlyTypography.denseRowAmount(
+                            theme.textTheme.bodyMedium ?? const TextStyle(),
                           ),
                         ),
                       ),
@@ -1395,11 +1395,8 @@ const double _desktopHomeTrendAxisLabelWidth = 72;
 
 double _desktopTrendChartHeight(BuildContext context, int gridLevels) {
   final bodySmall = Theme.of(context).textTheme.bodySmall ?? const TextStyle();
-  final labelStyle = ButlerlyTypography.badgeLabel(bodySmall);
-  final fontSize = labelStyle.fontSize ?? 12;
-  final lineHeight = labelStyle.height ?? 1.2;
-  final textScale = MediaQuery.textScalerOf(context).scale(1);
-  final labelHeight = textScale * fontSize * lineHeight;
+  final labelStyle = ButlerlyTypography.chartAxisLabel(bodySmall, selected: false);
+  final labelHeight = ButlerlyTypography.chartLabelHeight(context, labelStyle);
   final requiredHeight =
       gridLevels * labelHeight + (gridLevels - 1) * ButlerlySpacing.micro;
   // Keep ordinary charts bounded while allowing accessibility text to reserve
