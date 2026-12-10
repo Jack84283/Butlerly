@@ -1409,7 +1409,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                             ),
                         ],
                       ),
-                    if (showCategoryPill &&
+                    if (_usesCategoryPill(context) &&
                         categoryLabel?.trim().isNotEmpty == true)
                       Padding(
                         padding: const EdgeInsets.only(
@@ -1420,7 +1420,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                           child: _categoryPill(),
                         ),
                       ),
-                    if (_hasMetadata) ...[
+                    if (_hasMetadata(context)) ...[
                       const SizedBox(
                         height: ButlerlyTransactionItemTokens.headerSpacing,
                       ),
@@ -1430,8 +1430,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                       Padding(
                         padding: EdgeInsets.only(
                           top:
-                              _hasMetadata ||
-                                  (showCategoryPill &&
+                              _hasMetadata(context) ||
+                                  (_usesCategoryPill(context) &&
                                       categoryLabel?.trim().isNotEmpty == true)
                               ? ButlerlyTransactionItemTokens.metadataSpacing
                               : ButlerlyTransactionItemTokens.headerSpacing,
@@ -1681,7 +1681,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           Flexible(
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: _signedAmount(context),
+              child: _signedAmount(context, wrap: true),
             ),
           ),
           if (showNavigationIndicator) _navigationIndicator(context),
@@ -1699,6 +1699,11 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     ),
   );
 
+  // Compact rows always show the category badge, including at large text.
+  bool _usesCategoryPill(BuildContext context) =>
+      showCategoryPill ||
+      context.designTokens.mode == ButlerlyLayoutMode.compact;
+
   Widget _categoryPill() => ButlerlyCategoryBadge(
     categoryId: categoryId,
     customColorId: categoryColorId,
@@ -1706,7 +1711,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
   );
 
   Widget _metadataText(BuildContext context) {
-    final categoryDetails = _categoryMetadataParts.join(' · ');
+    final categoryDetails = _categoryMetadataParts(context).join(' · ');
     final sourceLabel = paymentSource?.trim();
     final hasSource = sourceLabel != null && sourceLabel.isNotEmpty;
 
@@ -1814,8 +1819,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
   );
 
-  List<String> get _categoryMetadataParts => [
-    if (!showCategoryPill &&
+  List<String> _categoryMetadataParts(BuildContext context) => [
+    if (!_usesCategoryPill(context) &&
         categoryLabel != null &&
         categoryLabel!.trim().isNotEmpty)
       categoryLabel!.trim(),
@@ -1824,8 +1829,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
       value.trim(),
   ];
 
-  bool get _hasMetadata =>
-      _categoryMetadataParts.isNotEmpty ||
+  bool _hasMetadata(BuildContext context) =>
+      _categoryMetadataParts(context).isNotEmpty ||
       paymentSource?.trim().isNotEmpty == true;
 
   List<String> get _visibleTags =>
