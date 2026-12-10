@@ -1807,12 +1807,22 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                   ButlerlyTransactionItemTokens.compactPaymentMarkRadius,
                 ),
               ),
-              child: ClipRect(
-                child: FittedBox(
-                  fit: mark == 'visa' || mark == 'discover'
-                      ? BoxFit.fitWidth
-                      : BoxFit.contain,
-                  child: icon,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal:
+                      ButlerlyTransactionItemTokens.compactPaymentMarkPadding(
+                        mark,
+                      ),
+                ),
+                child: ClipRect(
+                  child: FittedBox(
+                    fit: mark == 'visa' ||
+                            mark == 'discover' ||
+                            mark == 'mastercard'
+                        ? BoxFit.fitWidth
+                        : BoxFit.contain,
+                    child: icon,
+                  ),
                 ),
               ),
             )
@@ -1825,7 +1835,9 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (constraints.maxWidth >
-                ButlerlyTransactionItemTokens.compactPaymentMarkSize +
+                (trailing && branded
+                        ? ButlerlyTransactionItemTokens.compactPaymentMarkWidth
+                        : ButlerlyTransactionItemTokens.compactPaymentMarkSize) +
                     ButlerlySpacing.small) ...[
               visibleIcon,
               const SizedBox(width: ButlerlySpacing.micro),

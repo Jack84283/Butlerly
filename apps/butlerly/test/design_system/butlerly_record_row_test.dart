@@ -126,12 +126,16 @@ void main() {
     }
   });
 
-  testWidgets('compact card marks use a 28 by 16 background', (tester) async {
+  testWidgets('compact card marks use a 32 by 16 background', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 840);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    for (final mark in ['visa', 'discover']) {
+    for (final (mark, inset) in [
+      ('visa', 4.0),
+      ('discover', 2.0),
+      ('mastercard', 6.0),
+    ]) {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.navy,
@@ -151,10 +155,18 @@ void main() {
       final background = find.byKey(
         const ValueKey('transaction-row-card-mark-background'),
       );
-      expect(tester.getSize(background), const Size(28, 16));
+      expect(tester.getSize(background), const Size(32, 16));
       final decoration =
           tester.widget<Container>(background).decoration as BoxDecoration;
       expect(decoration.borderRadius, BorderRadius.circular(3));
+      final padding = find.descendant(
+        of: background,
+        matching: find.byType(Padding),
+      );
+      expect(
+        tester.widget<Padding>(padding).padding,
+        EdgeInsets.symmetric(horizontal: inset),
+      );
       expect(tester.takeException(), isNull);
     }
   });

@@ -17,9 +17,17 @@ abstract final class ButlerlyTransactionItemTokens {
   static const compactMinimumRowHeight = 80.0;
   static const compactVerticalPadding = ButlerlySpacing.compact;
   static const compactPaymentMarkSize = ButlerlySize.standardIcon;
-  static const compactPaymentMarkWidth = 28.0;
+  static const compactPaymentMarkWidth = 32.0;
   static const compactPaymentMarkHeight = 16.0;
   static const compactPaymentMarkRadius = 3.0;
+
+  static double compactPaymentMarkPadding(String mark) => switch (mark) {
+    'visa' => ButlerlySpacing.micro,
+    'discover' => ButlerlySpacing.xxs,
+    'mastercard' => 6.0,
+    _ => ButlerlySpacing.micro,
+  };
+
   static const compactDividerOpacity = 0.28;
   static const identityColumnFlex = 3;
   static const financialColumnFlex = 2;
