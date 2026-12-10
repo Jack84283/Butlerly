@@ -1691,9 +1691,12 @@ class _DesktopMetric extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     title,
-                    style: _desktopHomeCardTitleStyle(
-                      context,
-                    ).copyWith(color: foreground),
+                    style: context.designTokens.homeTypography
+                        .summaryLabelStyle(
+                          Theme.of(context).textTheme.labelLarge ??
+                              const TextStyle(),
+                        )
+                        .copyWith(color: foreground),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1711,7 +1714,6 @@ class _DesktopMetric extends StatelessWidget {
                 const SizedBox(height: 4),
                 SizedBox(
                   width: double.infinity,
-                  height: 16,
                   child: FittedBox(
                     alignment: Alignment.centerLeft,
                     fit: BoxFit.scaleDown,

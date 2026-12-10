@@ -203,7 +203,13 @@ abstract final class ButlerlyChartColors {
     return target;
   }
 
-  static List<Color> distinctSeriesColors(Iterable<Color?> requestedColors) {
+  static List<Color> distinctSeriesColors(
+    Iterable<Color?> requestedColors, {
+    Color? surface,
+  }) {
+    Color resolve(Color color) =>
+        surface == null ? color : forSurface(color, surface);
+    final palette = categoryPalette.map(resolve).toSet().toList();
     final resolved = <Color>[];
     final used = <Color>{};
 
@@ -212,18 +218,19 @@ abstract final class ButlerlyChartColors {
         used.every((color) => !_colorsTooClose(color, candidate));
 
     Color nextPaletteColor() {
-      for (final candidate in categoryPalette) {
+      for (final candidate in palette) {
         if (isSeparated(candidate)) return candidate;
       }
-      for (final candidate in categoryPalette) {
+      for (final candidate in palette) {
         if (!used.contains(candidate)) return candidate;
       }
-      return categoryPalette[resolved.length % categoryPalette.length];
+      return palette[resolved.length % palette.length];
     }
 
     for (final requested in requestedColors) {
-      final color = requested != null && isSeparated(requested)
-          ? requested
+      final candidate = requested == null ? null : resolve(requested);
+      final color = candidate != null && isSeparated(candidate)
+          ? candidate
           : nextPaletteColor();
       resolved.add(color);
       used.add(color);

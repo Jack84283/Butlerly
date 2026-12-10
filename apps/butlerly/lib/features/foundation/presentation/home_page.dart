@@ -1185,7 +1185,15 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
           SizedBox(height: geometry.iconLabelGap),
           SizedBox(
             width: double.infinity,
-            height: geometry.labelHeight,
+            height: math.max(
+              geometry.labelHeight,
+              ButlerlyTypography.chartLabelHeight(
+                context,
+                context.designTokens.homeTypography.summaryLabelStyle(
+                  const TextStyle(),
+                ),
+              ),
+            ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
@@ -1203,7 +1211,13 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
           SizedBox(height: geometry.labelValueGap),
           SizedBox(
             width: double.infinity,
-            height: geometry.valueHeight,
+            height: math.max(
+              geometry.valueHeight,
+              ButlerlyTypography.chartLabelHeight(
+                context,
+                ButlerlyTypography.metricValue(const TextStyle()),
+              ),
+            ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
@@ -1229,7 +1243,10 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
           else
             SizedBox(
               width: double.infinity,
-              height: geometry.comparisonHeight,
+              height: math.max(
+                geometry.comparisonHeight ?? 0.0,
+                ButlerlyTypography.chartLabelHeight(context, comparisonStyle),
+              ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(

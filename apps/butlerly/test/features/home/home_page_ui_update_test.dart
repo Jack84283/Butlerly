@@ -209,7 +209,7 @@ void main() {
         closeTo(tester.getCenter(brandIcon).dy, 1.1),
       );
       expect(tester.widget<Text>(greeting).style?.fontSize, 20);
-      expect(tester.widget<Text>(intro).style?.fontSize, 13);
+      expect(tester.widget<Text>(intro).style?.fontSize, 14);
       expect(
         tester.getTopLeft(intro).dy - tester.getBottomLeft(greeting).dy,
         closeTo(ButlerlySpacing.micro, 0.01),
@@ -512,7 +512,7 @@ void main() {
       final title = find.text('Monthly summary');
       final subtitle = find.text('vs previous period');
       final summaryTitle = tester.widget<Text>(title);
-      expect(summaryTitle.style?.fontSize, 16);
+      expect(summaryTitle.style?.fontSize, 18);
       expect(
         tester.getTopLeft(title).dx,
         closeTo(tester.getTopLeft(section).dx, 0.01),
@@ -866,7 +866,7 @@ void main() {
     expect(chart, findsOneWidget);
     expect(tester.getSize(chart).height, closeTo(112, 0.1));
     if (amount.evaluate().isNotEmpty) {
-      expect(tester.widget<Text>(amount).style?.fontSize, 20);
+      expect(tester.widget<Text>(amount).style?.fontSize, 24);
     }
     final baseline = find.byKey(
       const ValueKey('home-spending-trend-grid-line-4'),
