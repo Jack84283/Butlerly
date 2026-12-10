@@ -13,6 +13,10 @@ abstract final class ButlerlyTransactionItemTokens {
   static const bottomPadding = ButlerlySpacing.small;
   static const categoryIconLeadingInset = ButlerlySpacing.none;
   static const leadingIconSize = ButlerlySize.preferredTarget;
+  static const compactLeadingIconSize = ButlerlySize.categoryIconContainer;
+  static const compactMinimumRowHeight = 80.0;
+  static const identityColumnFlex = 3;
+  static const financialColumnFlex = 2;
   static const leadingIconGlyphSize = ButlerlySize.categoryIconGlyph;
   static const leadingIconTopInset = ButlerlySpacing.xxs;
   static const leadingToContentSpacing = ButlerlySpacing.compact;

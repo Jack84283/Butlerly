@@ -1328,7 +1328,9 @@ class ButlerlyTransactionListItem extends StatelessWidget {
 
   Widget _buildCanonical(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(
-      minHeight: context.designTokens.transactionGeometry.minimumRowHeight,
+      minHeight: context.designTokens.mode == ButlerlyLayoutMode.compact
+          ? ButlerlyTransactionItemTokens.compactMinimumRowHeight
+          : context.designTokens.transactionGeometry.minimumRowHeight,
     ),
     child: Material(
       type: MaterialType.transparency,
@@ -1351,7 +1353,9 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                         customColorId: categoryColorId,
                         semanticLabel: categoryLabel,
                         containerSize:
-                            ButlerlyTransactionItemTokens.leadingIconSize,
+                            context.designTokens.mode == ButlerlyLayoutMode.compact
+                            ? ButlerlyTransactionItemTokens.compactLeadingIconSize
+                            : ButlerlyTransactionItemTokens.leadingIconSize,
                         glyphSize:
                             ButlerlyTransactionItemTokens.leadingIconGlyphSize,
                       )
@@ -1365,7 +1369,13 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_dashboardReflows(context))
+                    if (context.designTokens.mode == ButlerlyLayoutMode.compact &&
+                        !ButlerlyTypography.largeText(context))
+                      _compactTwoColumnDetails(context)
+                    else ...[
+                    if (_dashboardReflows(context) ||
+                        (context.designTokens.mode == ButlerlyLayoutMode.compact &&
+                            ButlerlyTypography.largeText(context)))
                       _dashboardHeader(context)
                     else
                       Row(
@@ -1430,6 +1440,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                           style: context.transactionItemDate,
                         ),
                       ),
+                    ],
                     if (_visibleTags.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(
@@ -1462,6 +1473,86 @@ class ButlerlyTransactionListItem extends StatelessWidget {
         ),
       ),
     ),
+  );
+
+  /// Compact rows share one three-line grid. At large text scales the
+  /// original stacked layout remains available instead of squeezing amounts.
+  Widget _compactTwoColumnDetails(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final source = paymentSource?.trim();
+      final hasSource = source != null && source.isNotEmpty;
+      final category = categoryLabel?.trim();
+      final hasCategory = category != null && category.isNotEmpty;
+      final subcategory = subcategoryLabel?.trim();
+      final hasSubcategory = subcategory != null &&
+          subcategory.isNotEmpty &&
+          subcategory != category;
+      Widget line(Widget? left, Widget? right) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: ButlerlyTransactionItemTokens.identityColumnFlex,
+            child: left ?? const SizedBox.shrink(),
+          ),
+          const SizedBox(width: ButlerlyTransactionItemTokens.titleAmountSpacing),
+          Expanded(
+            flex: ButlerlyTransactionItemTokens.financialColumnFlex,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: right ?? const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      );
+
+      Widget metadata(String value, {bool trailing = false}) => Text(
+        value,
+        textAlign: trailing ? TextAlign.end : TextAlign.start,
+        softWrap: true,
+        style: context.transactionItemMetadata,
+        textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
+      );
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          line(
+            Text(
+              title,
+              softWrap: true,
+              style: context.transactionItemDescription,
+              textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: _signedAmount(context, wrap: true)),
+                if (showNavigationIndicator) _navigationIndicator(context),
+              ],
+            ),
+          ),
+          if (hasCategory || hasSource) ...[
+            const SizedBox(height: ButlerlyTransactionItemTokens.headerSpacing),
+            line(
+              hasCategory
+                  ? Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _categoryPill(),
+                    )
+                  : null,
+              hasSource ? _paymentSourceLine(context, source, trailing: true) : null,
+            ),
+          ],
+          if (hasSubcategory || (showDate && meta != null)) ...[
+            const SizedBox(height: ButlerlyTransactionItemTokens.metadataSpacing),
+            line(
+              hasSubcategory ? metadata(subcategory) : null,
+              showDate && meta != null ? metadata(meta!, trailing: true) : null,
+            ),
+          ],
+        ],
+      );
+    },
   );
 
   Widget _buildLegacy(BuildContext context) => ConstrainedBox(
@@ -1661,7 +1752,11 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
   );
 
-  Widget _paymentSourceLine(BuildContext context, String label) =>
+  Widget _paymentSourceLine(
+    BuildContext context,
+    String label, {
+    bool trailing = false,
+  }) =>
       LayoutBuilder(
         builder: (context, constraints) {
           final icon = ButlerlyPaymentMarkIcon(
@@ -1682,18 +1777,28 @@ class ButlerlyTransactionListItem extends StatelessWidget {
             children: [
               icon,
               const SizedBox(width: ButlerlySpacing.micro),
-              Flexible(child: _metadataLabel(context, label)),
+              Flexible(
+                child: trailing
+                    ? Text(
+                        label,
+                        softWrap: true,
+                        textAlign: TextAlign.end,
+                        style: context.transactionItemMetadata,
+                      )
+                    : _metadataLabel(context, label),
+              ),
             ],
           );
         },
       );
 
-  Widget _signedAmount(BuildContext context) => Text(
+  Widget _signedAmount(BuildContext context, {bool wrap = false}) => Text(
     amountIncludesCurrency
         ? '${isIncome ? '+' : '-'}$amount'
         : '${isIncome ? '+' : '−'}$amount $currency',
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
+    maxLines: wrap ? null : 1,
+    overflow: wrap ? TextOverflow.visible : TextOverflow.ellipsis,
+    softWrap: wrap,
     textAlign: TextAlign.end,
     style: context.transactionItemAmount.copyWith(
       color: isIncome
@@ -1765,7 +1870,9 @@ class _NeutralTransactionIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     key: const Key('transaction-leading-icon'),
-    dimension: ButlerlyTransactionItemTokens.leadingIconSize,
+    dimension: context.designTokens.mode == ButlerlyLayoutMode.compact
+        ? ButlerlyTransactionItemTokens.compactLeadingIconSize
+        : ButlerlyTransactionItemTokens.leadingIconSize,
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,

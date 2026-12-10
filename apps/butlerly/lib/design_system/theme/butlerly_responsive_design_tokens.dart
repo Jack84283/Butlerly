@@ -349,11 +349,11 @@ class ButlerlyTransactionTypographyTokens {
 
   static const compact = ButlerlyTransactionTypographyTokens(
     title: ButlerlyTypography.transactionTitleSize,
-    amount: ButlerlyTypography.transactionAmountSize,
-    metadata: 13,
+    amount: ButlerlyTypography.transactionTitleSize,
+    metadata: ButlerlyTypography.statusBadgeSize,
     badge: ButlerlyTypography.statusBadgeSize,
     primaryLineHeight: 1.33,
-    metadataLineHeight: 17 / 13,
+    metadataLineHeight: 16 / ButlerlyTypography.statusBadgeSize,
     badgeLineHeight: 16 / ButlerlyTypography.statusBadgeSize,
   );
 
