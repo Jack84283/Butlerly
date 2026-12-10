@@ -236,6 +236,9 @@ class ButlerlyHomeTypographyTokens {
   TextStyle sectionTitle(TextStyle base) =>
       ButlerlyTypography.compactCardTitle(base).copyWith(fontSize: cardTitle);
 
+  TextStyle summaryLabelStyle(TextStyle base) =>
+      ButlerlyTypography.metricLabel(base).copyWith(fontSize: summaryLabel);
+
   TextStyle trendValue(TextStyle base) =>
       ButlerlyTypography.metricValue(base).copyWith(fontSize: trendAmount);
 
