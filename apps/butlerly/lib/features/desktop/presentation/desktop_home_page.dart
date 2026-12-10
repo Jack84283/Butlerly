@@ -1380,10 +1380,10 @@ class _DesktopCategoryLeadingIcon extends StatelessWidget {
 
 // Applies to colored fills only; text and icons stay fully opaque for contrast.
 // Match device Home: the selected month is solid, other months are muted.
-const TextStyle _desktopHomeCardTitleStyle = TextStyle(
-  fontSize: 16,
-  fontWeight: FontWeight.w700,
-);
+TextStyle _desktopHomeCardTitleStyle(BuildContext context) =>
+    ButlerlyTypography.cardTitle(
+      Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+    );
 const double _desktopHomeCardTitleTopInset = 10;
 const double _desktopHomeBreakdownHeaderHeight = 32;
 const double _desktopHomeBreakdownCardHeight = 280;
@@ -1510,7 +1510,7 @@ class _DesktopUnavailableContent extends StatelessWidget {
               if (title != null) ...[
                 Text(
                   title!,
-                  style: _desktopHomeCardTitleStyle.copyWith(
+                  style: _desktopHomeCardTitleStyle(context).copyWith(
                     color: context.colors.primaryText,
                   ),
                 ),
@@ -1580,7 +1580,7 @@ class _DesktopPanel extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _desktopHomeCardTitleStyle.copyWith(
+                        style: _desktopHomeCardTitleStyle(context).copyWith(
                           color: context.colors.primaryText,
                         ),
                       ),
@@ -1685,7 +1685,7 @@ class _DesktopMetric extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     title,
-                    style: _desktopHomeCardTitleStyle.copyWith(
+                    style: _desktopHomeCardTitleStyle(context).copyWith(
                       color: foreground,
                     ),
                   ),
@@ -1696,12 +1696,9 @@ class _DesktopMetric extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     value,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: foreground,
-                      letterSpacing: -.7,
-                    ),
+                    style: ButlerlyTypography.metricValue(
+                      Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+                    ).copyWith(color: foreground),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1714,13 +1711,14 @@ class _DesktopMetric extends StatelessWidget {
                     child: Text(
                       comparisonText,
                       maxLines: 1,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      style: ButlerlyTypography.metricChange(
+                        Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
+                      ).copyWith(
                         color: context.designTokens.homeColors.performance(
                           percentValue,
                           isSpending: icon == Icons.arrow_downward,
                           isCount: isCount,
                         ),
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -1790,11 +1788,9 @@ class _DesktopAction extends StatelessWidget {
                     label,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: foreground,
-                    ),
+                    style: ButlerlyTypography.cardAction(
+                      Theme.of(context).textTheme.labelLarge ?? const TextStyle(),
+                    ).copyWith(color: foreground),
                   ),
                 ),
                 if (count != null && count! > 0)
@@ -1809,10 +1805,9 @@ class _DesktopAction extends StatelessWidget {
                     ),
                     child: Text(
                       '$count',
-                      style: TextStyle(
-                        color: foreground,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: ButlerlyTypography.actionCount(
+                        Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
+                      ).copyWith(color: foreground),
                     ),
                   ),
                 const SizedBox(width: 6),
