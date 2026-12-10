@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Compact Home type is reduced without changing Medium or Wide', () {
+  test('Home uses consistent financial and card typography across modes', () {
     final compact = ButlerlyHomeTypographyTokens.forMode(
       ButlerlyLayoutMode.compact,
     );
@@ -17,13 +17,13 @@ void main() {
 
     expect(compact.brand, 24);
     expect(compact.greeting, 20);
-    expect(compact.cardTitle, 16);
-    expect(compact.summaryAmount, 20);
+    expect(compact.cardTitle, 18);
+    expect(compact.summaryAmount, 24);
     expect(compact.categoryText, 13);
-    expect(compact.chartLabel, 12);
+    expect(compact.chartLabel, 13);
     expect(medium.brand, 32);
     expect(medium.greeting, 24);
-    expect(medium.cardTitle, 16);
+    expect(medium.cardTitle, 18);
     expect(medium.summaryAmount, 24);
     expect(wide.greeting, 16);
     expect(wide.cardTitle, medium.cardTitle);
@@ -58,7 +58,7 @@ void main() {
     expect(compact.labelValueGap, 0);
     expect(compact.valueComparisonGap, 0);
     expect(compact.labelHeight, 18);
-    expect(compact.valueHeight, 24);
+    expect(compact.valueHeight, 28);
     expect(compact.comparisonLineHeight, 1.1);
     expect(compact.comparisonHeight, isNull);
 
@@ -86,12 +86,12 @@ void main() {
         ButlerlyLayoutMode.wide,
       );
 
-      expect(compact.title, 14);
-      expect(compact.amount, 14);
+      expect(compact.title, 15);
+      expect(compact.amount, 16);
       expect(compact.metadata, 13);
-      expect(compact.badge, 11);
+      expect(compact.badge, 12);
       expect(medium.title, 15);
-      expect(medium.amount, 15);
+      expect(medium.amount, 16);
       expect(medium.metadata, 14);
       expect(medium.badge, 12);
       expect(wide.title, medium.title);
