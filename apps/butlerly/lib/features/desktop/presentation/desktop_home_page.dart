@@ -1135,6 +1135,7 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                               ),
                                               tintColor:
                                                   _desktopInsightGroupTint(
+                                                    context,
                                                     group.group,
                                                   ),
                                               onTap: canOpenAnalysis
