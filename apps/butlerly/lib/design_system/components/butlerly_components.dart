@@ -1789,7 +1789,6 @@ class ButlerlyTransactionListItem extends StatelessWidget {
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final mark = paymentSourceMark ?? 'other';
-      final branded = cardPaymentNetworkLabels.containsKey(mark);
       final visibleIcon = ButlerlyTransactionPaymentMark(
         mark: mark,
         size: trailing
@@ -1804,9 +1803,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (constraints.maxWidth >
-                (branded
-                        ? ButlerlyTransactionItemTokens.compactPaymentMarkWidth
-                        : ButlerlyTransactionItemTokens.compactPaymentMarkSize) +
+                ButlerlyTransactionItemTokens.compactPaymentMarkWidth +
                     ButlerlySpacing.small) ...[
               visibleIcon,
               const SizedBox(width: ButlerlySpacing.micro),

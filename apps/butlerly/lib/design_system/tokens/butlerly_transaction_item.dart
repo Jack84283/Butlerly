@@ -25,12 +25,15 @@ abstract final class ButlerlyTransactionItemTokens {
     'visa' => ButlerlySpacing.micro,
     'discover' => ButlerlySpacing.xxs,
     'mastercard' => 6.0,
-    'americanExpress' => 9.0,
+    'venmo' => 1.0,
+    'americanExpress' || 'paypal' || 'alipay' || 'wechatPay' => 9.0,
     _ => ButlerlySpacing.micro,
   };
 
   static double compactPaymentMarkVerticalPadding(String mark) =>
-      mark == 'americanExpress' ? 1.0 : 0.0;
+      const {'americanExpress', 'paypal', 'alipay', 'wechatPay'}.contains(mark)
+      ? 1.0
+      : 0.0;
 
   static const compactDividerOpacity = 0.28;
   static const identityColumnFlex = 3;

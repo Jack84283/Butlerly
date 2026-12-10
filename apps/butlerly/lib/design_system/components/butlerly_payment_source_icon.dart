@@ -120,7 +120,7 @@ Widget? paymentSourceIconForId(
   return null;
 }
 
-/// No icon background, shape, outline or shadow: brand artwork only.
+/// Standard payment source plate, including verified institution artwork.
 class ButlerlyPaymentSourceIcon extends StatelessWidget {
   const ButlerlyPaymentSourceIcon({
     required this.source,
@@ -157,15 +157,23 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
               ? issuerForName(source.name)
               : null);
       if (issuer != null) {
-        return ButlerlyIssuerIcon(issuer: issuer, size: size);
+        return _PaymentPlate(
+          compact: false,
+          mark: 'issuer',
+          child: ButlerlyIssuerIcon(issuer: issuer, size: size),
+        );
       }
       final customIssuer = source.issuer?.trim();
       if (customIssuer != null && customIssuer.isNotEmpty) {
-        return Icon(
-          Icons.account_balance_outlined,
-          size: size,
-          color: Theme.of(context).colorScheme.onSurface,
-          semanticLabel: customIssuer,
+        return _PaymentPlate(
+          compact: false,
+          mark: 'account',
+          child: Icon(
+            Icons.account_balance_outlined,
+            size: size,
+            color: _PaymentPlate.gold,
+            semanticLabel: customIssuer,
+          ),
         );
       }
     }
@@ -188,7 +196,7 @@ class ButlerlyIssuerIcon extends StatelessWidget {
       return Icon(
         Icons.account_balance_outlined,
         size: size,
-        color: Theme.of(context).colorScheme.onSurface,
+        color: _PaymentPlate.gold,
         semanticLabel: issuer.name,
       );
     }
@@ -207,11 +215,13 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
   const ButlerlyPaymentMarkIcon({
     required this.mark,
     this.size = 30,
+    this.compact = false,
     super.key,
   });
 
   final String mark;
   final double size;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +254,7 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
             fontSize: size * .75,
             height: 1,
             fontWeight: FontWeight.w700,
-            color: Theme.of(context).colorScheme.onSurface,
+            color: _PaymentPlate.gold,
           ),
         ),
       );
@@ -256,17 +266,20 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
           _ => Icons.credit_card_outlined,
         },
         size: size * .83,
-        color: Theme.of(context).colorScheme.onSurface,
+        color: _PaymentPlate.gold,
       );
     }
-    return ExcludeSemantics(
-      child: SizedBox.square(dimension: size, child: symbol),
+    return _PaymentPlate(
+      compact: compact,
+      mark: mark,
+      child: ExcludeSemantics(
+        child: SizedBox.square(dimension: size, child: symbol),
+      ),
     );
   }
 }
 
-/// Shared transaction-list and desktop-table payment mark. Other payment
-/// source controls retain their original icon presentation.
+/// Shared compact presentation for transaction lists and desktop tables.
 class ButlerlyTransactionPaymentMark extends StatelessWidget {
   const ButlerlyTransactionPaymentMark({
     required this.mark,
@@ -278,32 +291,70 @@ class ButlerlyTransactionPaymentMark extends StatelessWidget {
   final double size;
 
   @override
+  Widget build(BuildContext context) =>
+      ButlerlyPaymentMarkIcon(mark: mark, size: size, compact: true);
+}
+
+/// Shared white plate for every payment source, independent of appearance.
+class _PaymentPlate extends StatelessWidget {
+  const _PaymentPlate({
+    required this.compact,
+    required this.mark,
+    required this.child,
+  });
+
+  static const gold = Color(0xFF946B24);
+  static const standardWidth = 48.0;
+  static const standardHeight = 32.0;
+  static const standardRadius = 6.0;
+  static const _wideArtwork = {'visa', 'discover', 'mastercard', 'venmo'};
+
+  final bool compact;
+  final String mark;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
-    final icon = ButlerlyPaymentMarkIcon(mark: mark, size: size);
-    if (!cardPaymentNetworkLabels.containsKey(mark)) return icon;
-    final wideArtwork = const {'visa', 'discover', 'mastercard'}.contains(mark);
+    final horizontal = compact
+        ? ButlerlyTransactionItemTokens.compactPaymentMarkPadding(mark)
+        : switch (mark) {
+            'venmo' => 6.0,
+            'visa' || 'discover' => 4.0,
+            'mastercard' => 6.0,
+            _ => 10.0,
+          };
+    final vertical = compact
+        ? ButlerlyTransactionItemTokens.compactPaymentMarkVerticalPadding(mark)
+        : 2.0;
     return Container(
-      key: const ValueKey('transaction-row-card-mark-background'),
-      width: ButlerlyTransactionItemTokens.compactPaymentMarkWidth,
-      height: ButlerlyTransactionItemTokens.compactPaymentMarkHeight,
+      key: ValueKey(
+        compact
+            ? 'transaction-row-card-mark-background'
+            : 'payment-source-mark-background',
+      ),
+      width: compact
+          ? ButlerlyTransactionItemTokens.compactPaymentMarkWidth
+          : standardWidth,
+      height: compact
+          ? ButlerlyTransactionItemTokens.compactPaymentMarkHeight
+          : standardHeight,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(
-          ButlerlyTransactionItemTokens.compactPaymentMarkRadius,
+          compact
+              ? ButlerlyTransactionItemTokens.compactPaymentMarkRadius
+              : standardRadius,
         ),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: ButlerlyTransactionItemTokens.compactPaymentMarkPadding(
-            mark,
-          ),
-          vertical: ButlerlyTransactionItemTokens
-              .compactPaymentMarkVerticalPadding(mark),
+          horizontal: horizontal,
+          vertical: vertical,
         ),
         child: ClipRect(
           child: FittedBox(
-            fit: wideArtwork ? BoxFit.fitWidth : BoxFit.contain,
-            child: icon,
+            fit: _wideArtwork.contains(mark) ? BoxFit.fitWidth : BoxFit.contain,
+            child: child,
           ),
         ),
       ),

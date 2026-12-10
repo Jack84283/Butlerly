@@ -136,6 +136,14 @@ void main() {
       ('discover', 2.0),
       ('mastercard', 6.0),
       ('americanExpress', 9.0),
+      ('wechatPay', 9.0),
+      ('paypal', 9.0),
+      ('alipay', 9.0),
+      ('venmo', 1.0),
+      ('cash', 4.0),
+      ('account', 4.0),
+      ('wallet', 4.0),
+      ('other', 4.0),
     ]) {
       await tester.pumpWidget(
         MaterialApp(
@@ -168,7 +176,14 @@ void main() {
         tester.widget<Padding>(padding).padding,
         EdgeInsets.symmetric(
           horizontal: inset,
-          vertical: mark == 'americanExpress' ? 1 : 0,
+          vertical: const {
+            'americanExpress',
+            'wechatPay',
+            'paypal',
+            'alipay',
+          }.contains(mark)
+              ? 1
+              : 0,
         ),
       );
       expect(tester.takeException(), isNull);
