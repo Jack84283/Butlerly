@@ -104,8 +104,8 @@ class ButlerlyHomeSummaryGeometryTokens {
     labelValueGap: ButlerlySpacing.none,
     valueComparisonGap: ButlerlySpacing.none,
     labelHeight: 18,
-    valueHeight: 28,
-    comparisonLineHeight: 1.1,
+    valueHeight: 24,
+    comparisonLineHeight: 1.25,
   );
 
   static const standard = ButlerlyHomeSummaryGeometryTokens(
@@ -173,7 +173,7 @@ class ButlerlyHomeTypographyTokens {
     description: ButlerlyTypography.controlLabelSize,
     cardTitle: ButlerlyTypography.cardHeadingSize,
     summaryLabel: 14,
-    summaryAmount: ButlerlyTypography.metricSize,
+    summaryAmount: ButlerlyTypography.compactSummaryAmountSize,
     trendAmount: ButlerlyTypography.metricSize,
     trendChange: ButlerlyTypography.controlLabelSize,
     chartLabel: ButlerlyTypography.supportingSize,
@@ -238,6 +238,16 @@ class ButlerlyHomeTypographyTokens {
 
   TextStyle summaryLabelStyle(TextStyle base) =>
       ButlerlyTypography.metricLabel(base).copyWith(fontSize: summaryLabel);
+
+  TextStyle summaryAmountStyle(TextStyle base) =>
+      identical(this, compact)
+      ? ButlerlyTypography.compactSummaryAmount(base)
+      : ButlerlyTypography.metricValue(base);
+
+  TextStyle summaryComparisonStyle(TextStyle base) =>
+      identical(this, compact)
+      ? ButlerlyTypography.compactSummaryComparison(base)
+      : ButlerlyTypography.metricChange(base);
 
   TextStyle trendValue(TextStyle base) =>
       ButlerlyTypography.metricValue(base).copyWith(fontSize: trendAmount);

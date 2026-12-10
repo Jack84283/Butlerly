@@ -1,4 +1,5 @@
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
 
 /// Presentation only. The caller owns the controller and validation policy.
@@ -31,7 +32,10 @@ class ButlerlyAmountField extends StatelessWidget {
     decoration: decoration,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     validator: validator,
-    style: style,
+    style: ButlerlyTypography.formValue(
+      style ?? Theme.of(context).textTheme.bodyLarge ?? const TextStyle(),
+      financial: true,
+    ),
     readOnly: readOnly,
     enabled: enabled,
     focusNode: focusNode,
@@ -64,6 +68,9 @@ class ButlerlyCurrencyField extends StatelessWidget {
     key: fieldKey,
     controller: controller,
     decoration: decoration,
+    style: ButlerlyTypography.formValue(
+      Theme.of(context).textTheme.bodyLarge ?? const TextStyle(),
+    ),
     textCapitalization: TextCapitalization.characters,
     validator: validator,
     readOnly: readOnly,

@@ -64,7 +64,7 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
   final Color subtleSurface;
 
   /// Input and control surfaces are independent of floating overlays.
-  Color get inputSurface => secondaryActionSurface;
+  Color get inputSurface => subtleSurface;
   Color get tertiaryActionSurface => subtleSurface;
   Color get chipSurface => tertiaryActionSurface;
   Color get segmentSurface => surface;

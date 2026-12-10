@@ -113,6 +113,9 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colors.inputSurface,
+        constraints: const BoxConstraints(
+          minHeight: ButlerlySize.formFieldMinHeight,
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: ButlerlySpacing.standard,
           vertical: ButlerlySpacing.standard,
@@ -230,7 +233,7 @@ abstract final class AppTheme {
           iconSize: ButlerlyButtonTokens.iconSize,
           padding: const EdgeInsets.all(7),
           tapTargetSize: MaterialTapTargetSize.padded,
-          backgroundColor: colors.tertiaryActionSurface,
+          backgroundColor: Colors.transparent,
           shape: const CircleBorder(),
           foregroundColor: colors.primaryText,
           disabledForegroundColor: colors.tertiaryText,

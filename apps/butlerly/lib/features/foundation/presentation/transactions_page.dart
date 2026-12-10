@@ -1101,14 +1101,16 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
             ButlerlyLayoutMode.wide;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: ButlerlySize.pageToolbarHeight,
         leading: widget.onComplete == null
             ? ModalRoute.of(context)?.impliesAppBarDismissal == true
-                  ? ButlerlySemanticButton(
-                      label: MaterialLocalizations.of(
+                  ? ButlerlyTransparentIconButton(
+                      icon: Icons.arrow_back_ios_new,
+                      iconSize: ButlerlySize.formFieldIconSize,
+                      semanticLabel: MaterialLocalizations.of(
                         context,
                       ).backButtonTooltip,
                       onPressed: () => Navigator.maybePop(context),
-                      child: const BackButton(),
                     )
                   : null
             : ButlerlyPanelCloseButton(

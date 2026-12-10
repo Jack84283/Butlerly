@@ -1915,6 +1915,9 @@ class _ButlerlySelectFieldState<T> extends State<ButlerlySelectField<T>> {
           width: constraints.maxWidth,
           menuHeight: 192,
           label: Text(widget.label),
+          textStyle: ButlerlyTypography.formValue(
+            Theme.of(context).textTheme.bodyLarge ?? const TextStyle(),
+          ),
           trailingIcon: widget.onCreate == null && widget.onClear == null
               ? null
               : Row(
@@ -1924,6 +1927,7 @@ class _ButlerlySelectFieldState<T> extends State<ButlerlySelectField<T>> {
                       IconButton(
                         onPressed: widget.onCreate,
                         icon: const Icon(Icons.add_circle_outline),
+                        iconSize: ButlerlySize.formFieldIconSize,
                         tooltip: widget.createTooltip,
                       ),
                     if (widget.onClear != null)

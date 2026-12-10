@@ -1062,16 +1062,21 @@ class _HomeSummaryCard extends StatelessWidget {
                   color: metric.color,
                 ),
             ];
-            Widget metricRow(int start, int end) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var index = start; index < end; index++) ...[
-                  if (index > start)
-                    SizedBox(width: summaryGeometry.interTileGap),
-                  Expanded(child: cards[index]),
+            Widget metricRow(int start, int end) {
+              final row = Row(
+                crossAxisAlignment: compact
+                    ? CrossAxisAlignment.stretch
+                    : CrossAxisAlignment.start,
+                children: [
+                  for (var index = start; index < end; index++) ...[
+                    if (index > start)
+                      SizedBox(width: summaryGeometry.interTileGap),
+                    Expanded(child: cards[index]),
+                  ],
                 ],
-              ],
-            );
+              );
+              return compact ? IntrinsicHeight(child: row) : row;
+            }
             return compact
                 ? Column(
                     children: [
@@ -1157,7 +1162,7 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
     final geometry = context.designTokens.homeSummaryGeometry;
     final foreground = context.colors.primaryText;
     final comparisonStyle =
-        ButlerlyTypography.metricChange(
+        context.designTokens.homeTypography.summaryComparisonStyle(
           Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
         ).copyWith(
           color: context.designTokens.homeColors.performance(
@@ -1169,7 +1174,7 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(ButlerlyRadius.card),
       ),
       padding: geometry.tilePadding,
       child: Column(
@@ -1178,9 +1183,9 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           CircleAvatar(
-            radius: 16,
-            backgroundColor: color.withValues(alpha: .18),
-            child: Icon(icon, color: color, size: 18),
+            radius: ButlerlySize.compactSummaryIconRadius,
+            backgroundColor: color.withValues(alpha: ButlerlyOpacity.operationalTint),
+            child: Icon(icon, color: color, size: ButlerlySize.compactActionIconSize),
           ),
           SizedBox(height: geometry.iconLabelGap),
           SizedBox(
@@ -1215,7 +1220,9 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
               geometry.valueHeight,
               ButlerlyTypography.chartLabelHeight(
                 context,
-                ButlerlyTypography.metricValue(const TextStyle()),
+                context.designTokens.homeTypography.summaryAmountStyle(
+                  const TextStyle(),
+                ),
               ),
             ),
             child: FittedBox(
@@ -1223,16 +1230,24 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
               child: Text(
                 amount,
                 maxLines: 1,
-                style: ButlerlyTypography.metricValue(
-                  Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
-                ).copyWith(color: foreground),
+                style: context.designTokens.homeTypography
+                    .summaryAmountStyle(
+                      Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+                    )
+                    .copyWith(color: foreground),
               ),
             ),
           ),
           SizedBox(height: geometry.valueComparisonGap),
           if (compact)
-            SizedBox(
-              width: double.infinity,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: ButlerlyTypography.chartLabelHeight(
+                  context,
+                  comparisonStyle,
+                ) * 2,
+                minWidth: double.infinity,
+              ),
               child: Text(
                 comparisonText,
                 softWrap: true,

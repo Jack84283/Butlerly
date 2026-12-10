@@ -308,6 +308,9 @@ abstract final class ButlerlySize {
   static const categoryIconGlyph = 24.0;
   static const categoryIconContainer = 40.0;
   static const compactActionIconSize = 18.0;
+  static const compactSummaryIconRadius = 16.0;
+  static const formFieldMinHeight = 52.0;
+  static const formFieldIconSize = 20.0;
   static const navigationLabelGap = ButlerlySpacing.xxs;
   static const sourcePreviewWidth = 64.0;
   static const sourcePreviewHeight = 80.0;

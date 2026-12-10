@@ -15,6 +15,8 @@ abstract final class ButlerlyTypography {
   static const navigationLabelFontSize = 12.0;
   static const cardHeadingSize = 18.0;
   static const metricSize = 24.0;
+  static const compactSummaryAmountSize = 20.0;
+  static const compactSummaryComparisonSize = 12.0;
   static const standardBodySize = 15.0;
   static const supportingSize = 13.0;
   static const controlLabelSize = 14.0;
@@ -142,6 +144,31 @@ abstract final class ButlerlyTypography {
     letterSpacing: -0.35,
     fontFeatures: financialAmountFeatures,
   );
+
+  static TextStyle compactSummaryAmount(TextStyle base) => _systemSans(
+    base,
+    fontSize: compactSummaryAmountSize,
+    height: 1.1,
+    fontWeight: FontWeight.w600,
+    fontFeatures: financialAmountFeatures,
+  );
+
+  static TextStyle compactSummaryComparison(TextStyle base) => _systemSans(
+    base,
+    fontSize: compactSummaryComparisonSize,
+    height: 1.25,
+    fontWeight: FontWeight.w400,
+    fontFeatures: financialAmountFeatures,
+  );
+
+  static TextStyle formValue(TextStyle base, {bool financial = false}) =>
+      _systemSans(
+        base,
+        fontSize: standardBodySize,
+        height: 1.3,
+        fontWeight: FontWeight.w400,
+        fontFeatures: financial ? financialAmountFeatures : null,
+      );
 
   static TextStyle homeSummaryMetricValue(TextStyle base) => _systemSans(
     base,
