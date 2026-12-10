@@ -359,7 +359,9 @@ class ButlerlyDonutVisualization extends StatelessWidget {
 
     final colors = ButlerlyChartColors.distinctSeriesColors(
       usable.map((item) => item.color),
-    );
+    ).map((color) => ButlerlyChartColors.forSurface(
+      color, context.colors.cardSurface,
+    )).toList(growable: false);
     final size = switch (density) {
       ButlerlyVisualizationDensity.compact =>
         ButlerlyVisualizationTokens.compactDonutSize,
