@@ -1209,7 +1209,7 @@ class _DesktopCategorySummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final categoryId = analysisCategoryId(metric);
     final label = analysisDimension(context, metric, masterData);
-    final color = ButlerlyChartColors.category(categoryId);
+    final color = ButlerlyChartColors.categoryForSurface(categoryId, context.colors.cardSurface);
     final percentage = share == null
         ? null
         : analysisPercentageRatio(context, share!);
@@ -1358,7 +1358,7 @@ class _DesktopCategoryLeadingIcon extends StatelessWidget {
       );
     }
 
-    final color = ButlerlyChartColors.category(categoryId);
+    final color = ButlerlyChartColors.categoryForSurface(categoryId, context.colors.cardSurface);
     return SizedBox.square(
       dimension: ButlerlySize.categoryIconContainer,
       child: DecoratedBox(
