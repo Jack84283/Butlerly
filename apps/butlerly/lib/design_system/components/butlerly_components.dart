@@ -884,10 +884,9 @@ class ButlerlyStatusChip extends StatelessWidget {
             ],
             Text(
               label,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w600,
-              ),
+              style: ButlerlyTypography.cardAction(
+                Theme.of(context).textTheme.labelLarge ?? const TextStyle(),
+              ).copyWith(color: color),
             ),
           ],
         ),
@@ -1203,12 +1202,9 @@ class ButlerlyCategoryBadge extends StatelessWidget {
         child: Text(
           label,
           softWrap: true,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: foreground,
-            fontSize: context.designTokens.transactionTypography.badge,
-            height: context.designTokens.transactionTypography.badgeLineHeight,
-            fontWeight: FontWeight.w600,
-          ),
+          style: ButlerlyTypography.badgeLabel(
+                Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+              ).copyWith(color: foreground),
         ),
       ),
     );
