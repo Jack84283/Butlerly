@@ -45,7 +45,6 @@ void main() {
     expect(paymentSourceDisplayLabel(costco), 'Citi Costco •••• 9988');
   });
 
-
   test('credit-card display includes stored last four digits', () {
     final source = PaymentSource(
       id: PaymentSourceId('card-1'),

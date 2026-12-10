@@ -305,9 +305,7 @@ void main() {
     },
   );
 
-  testWidgets('long canonical titles wrap above date metadata', (
-    tester,
-  ) async {
+  testWidgets('long canonical titles wrap above date metadata', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,

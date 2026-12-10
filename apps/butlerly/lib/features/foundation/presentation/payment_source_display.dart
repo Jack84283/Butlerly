@@ -14,7 +14,6 @@ String paymentSourceDisplayLabel(PaymentSource source) {
 bool paymentSourceRequiresLastFour(PaymentSourceType type) =>
     type == PaymentSourceType.card;
 
-
 /// Shorten known issuer/product names only when the stored last four is
 /// available. Keep custom names intact and fall back on label collisions.
 Map<String, String> compactPaymentSourceLabels(List<PaymentSource> sources) {
@@ -29,9 +28,7 @@ Map<String, String> compactPaymentSourceLabels(List<PaymentSource> sources) {
       'discover card' => 'Discover',
       _ => identity,
     };
-    candidates[source.id.value] = lastFour == null
-        ? full
-        : '$short •$lastFour';
+    candidates[source.id.value] = lastFour == null ? full : '$short •$lastFour';
   }
   final counts = <String, int>{};
   for (final label in candidates.values) {
@@ -40,8 +37,7 @@ Map<String, String> compactPaymentSourceLabels(List<PaymentSource> sources) {
   }
   return {
     for (final source in sources)
-      source.id.value:
-          counts[candidates[source.id.value]!.toLowerCase()] == 1
+      source.id.value: counts[candidates[source.id.value]!.toLowerCase()] == 1
           ? candidates[source.id.value]!
           : paymentSourceDisplayLabel(source),
   };

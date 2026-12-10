@@ -46,8 +46,14 @@ void main() {
     expect(leadingIcon, findsOneWidget);
 
     final leadingSize = tester.getSize(leadingIcon);
-    expect(leadingSize.width, ButlerlyTransactionItemTokens.compactLeadingIconSize);
-    expect(leadingSize.height, ButlerlyTransactionItemTokens.compactLeadingIconSize);
+    expect(
+      leadingSize.width,
+      ButlerlyTransactionItemTokens.compactLeadingIconSize,
+    );
+    expect(
+      leadingSize.height,
+      ButlerlyTransactionItemTokens.compactLeadingIconSize,
+    );
 
     final titleText = tester.widget<Text>(title);
     final amountText = tester.widget<Text>(amount);

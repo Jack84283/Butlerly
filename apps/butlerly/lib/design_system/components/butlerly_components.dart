@@ -1561,11 +1561,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                     )
                   : null,
               hasSource
-                  ? _paymentSourceLine(
-                      context,
-                      source,
-                      trailing: true,
-                    )
+                  ? _paymentSourceLine(context, source, trailing: true)
                   : null,
               center: true,
             ),
@@ -1808,7 +1804,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: ButlerlyTransactionItemTokens.compactPaymentMarkInset,
+                  horizontal:
+                      ButlerlyTransactionItemTokens.compactPaymentMarkInset,
                 ),
                 child: icon,
               ),
