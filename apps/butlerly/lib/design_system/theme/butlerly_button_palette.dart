@@ -52,10 +52,10 @@ final class ButlerlyButtonPalette {
     // shared light/dark semantic palette.
     final primaryFill = colors.controlPrimary;
     final secondaryFill = colors.secondaryActionSurface;
-    final tertiaryFill = dark ? colors.elevatedSurface : colors.subtleSurface;
+    final tertiaryFill = colors.tertiaryActionSurface;
     final destructiveFill = Color.alphaBlend(
       colors.error.withValues(alpha: dark ? 0.2 : 0.09),
-      dark ? colors.elevatedSurface : colors.cardSurface,
+      colors.destructiveBaseSurface,
     );
 
     return ButlerlyButtonPalette(
@@ -71,9 +71,9 @@ final class ButlerlyButtonPalette {
       compactFill: colors.cardSurface,
       compactBorder: colors.border,
       compactText: colors.primaryText,
-      chipFill: tertiaryFill,
+      chipFill: colors.chipSurface,
       chipBorder: colors.border,
-      segmentFill: dark ? colors.surface : colors.subtleSurface,
+      segmentFill: colors.segmentSurface,
       segmentBorder: colors.border,
     );
   }
