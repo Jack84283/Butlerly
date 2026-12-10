@@ -19,7 +19,10 @@ void main() {
             body: Column(
               children: [
                 FilledButton(onPressed: () {}, child: const Text('Primary')),
-                OutlinedButton(onPressed: () {}, child: const Text('Secondary')),
+                OutlinedButton(
+                  onPressed: () {},
+                  child: const Text('Secondary'),
+                ),
                 TextButton(onPressed: () {}, child: const Text('Filters')),
               ],
             ),
@@ -28,10 +31,9 @@ void main() {
       );
       for (final label in ['Primary', 'Secondary', 'Filters']) {
         final text = find.text(label);
-        final material = find.ancestor(
-          of: text,
-          matching: find.byType(Material),
-        ).first;
+        final material = find
+            .ancestor(of: text, matching: find.byType(Material))
+            .first;
         expect(
           tester.getCenter(text).dy,
           closeTo(tester.getCenter(material).dy, 1),
@@ -41,7 +43,6 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
-
 
   test('all appearances share the approved typography baseline', () {
     for (final accent in ButlerlyColorTheme.values) {

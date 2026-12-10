@@ -251,9 +251,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('search input and icons share a vertical center', (
-    tester,
-  ) async {
+  testWidgets('search input and icons share a vertical center', (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final controller = TextEditingController();
