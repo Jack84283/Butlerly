@@ -3,6 +3,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('appearance-aware chart marks have minimum surface contrast', () {
+    for (final surface in [
+      const Color(0xFFF2F4F8),
+      const Color(0xFF1B2838),
+      const Color(0xFF202020),
+    ]) {
+      for (final id in ['category.food', 'category.housing', 'custom']) {
+        final color = ButlerlyChartColors.categoryForSurface(id, surface);
+        final a = color.computeLuminance();
+        final b = surface.computeLuminance();
+        final ratio = a > b ? (a + 0.05) / (b + 0.05)
+            : (b + 0.05) / (a + 0.05);
+        expect(ratio, greaterThanOrEqualTo(3));
+      }
+    }
+  });
+
   test('category colors are stable and use the predefined palette', () {
     final first = ButlerlyChartColors.category('food');
 
