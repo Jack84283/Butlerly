@@ -8,6 +8,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('button labels are centered in their rendered surfaces', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.light, AppTheme.navy, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                FilledButton(onPressed: () {}, child: const Text('Primary')),
+                OutlinedButton(onPressed: () {}, child: const Text('Secondary')),
+                TextButton(onPressed: () {}, child: const Text('Filters')),
+              ],
+            ),
+          ),
+        ),
+      );
+      for (final label in ['Primary', 'Secondary', 'Filters']) {
+        final text = find.text(label);
+        final material = find.ancestor(
+          of: text,
+          matching: find.byType(Material),
+        ).first;
+        expect(
+          tester.getCenter(text).dy,
+          closeTo(tester.getCenter(material).dy, 1),
+          reason: label,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+
   test('all appearances share the approved typography baseline', () {
     for (final accent in ButlerlyColorTheme.values) {
       for (final theme in [
