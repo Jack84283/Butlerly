@@ -12,6 +12,56 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('compact row aligns identity and financial columns', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: ButlerlyRecordRow(
+            title: 'ARCO',
+            amount: '65.00',
+            currency: 'USD',
+            categoryLabel: 'Transportation',
+            subcategoryLabel: 'Fuel',
+            paymentSource: 'Cash',
+            meta: 'Dec 8, 2026',
+            showDate: true,
+          ),
+        ),
+      ),
+    );
+    final amount = find.text('−65.00 USD');
+    final date = find.text('Dec 8, 2026');
+    expect(
+      tester.getTopRight(amount).dx,
+      closeTo(tester.getTopRight(date).dx, 1),
+    );
+    expect(
+      tester.getTopLeft(amount).dy,
+      closeTo(tester.getTopLeft(find.text('ARCO')).dy, 1),
+    );
+    expect(
+      tester.getTopLeft(date).dy,
+      closeTo(tester.getTopLeft(find.text('Fuel')).dy, 1),
+    );
+    expect(find.byType(ButlerlyCategoryBadge), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    tester.view.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(amount).maxLines, isNull);
+    expect(tester.widget<Text>(amount).softWrap, isTrue);
+    expect(find.byType(ButlerlyCategoryBadge), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+
   testWidgets('payment marks use responsive metadata lines', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -41,7 +91,7 @@ void main() {
       await tester.pumpAndSettle();
       final category = find.text(
         size.width < ButlerlySize.compactBreakpoint
-            ? 'Dining · Restaurants'
+            ? 'Dining'
             : 'Dining · Restaurants ·',
       );
       final payment = find.text('WeChat Pay');
@@ -62,7 +112,7 @@ void main() {
       if (size.width < ButlerlySize.compactBreakpoint) {
         expect(
           tester.getTopLeft(sourceRow).dy,
-          greaterThan(tester.getBottomLeft(category).dy),
+          closeTo(tester.getTopLeft(category).dy, 4),
         );
       } else {
         expect(
@@ -703,7 +753,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     for (final entry in [
-      (size: const Size(390, 844), title: 15.0, meta: 13.0, badge: 12.0),
+      (size: const Size(390, 844), title: 15.0, meta: 12.0, badge: 12.0),
       (size: const Size(900, 1200), title: 15.0, meta: 14.0, badge: 12.0),
       (size: const Size(1200, 800), title: 15.0, meta: 14.0, badge: 12.0),
     ]) {
@@ -731,7 +781,7 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.text('−20.00 USD')).style?.fontSize,
-        16.0,
+        entry.size.width < ButlerlySize.compactBreakpoint ? 15.0 : 16.0,
       );
       expect(
         tester.widget<Text>(find.text('Visa')).style?.fontSize,
