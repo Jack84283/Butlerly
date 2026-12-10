@@ -9,7 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   for (final reducedMotion in [false, true]) {
-    testWidgets('toast respects reduced motion: $reducedMotion', (tester) async {
+    testWidgets('toast respects reduced motion: $reducedMotion', (
+      tester,
+    ) async {
       tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
           FakeAccessibilityFeatures(disableAnimations: reducedMotion);
       addTearDown(
