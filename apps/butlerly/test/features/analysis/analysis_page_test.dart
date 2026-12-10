@@ -1562,6 +1562,115 @@ void main() {
     expect(find.text('Not available'), findsNothing);
   });
 
+  for (final compactDesktop in [false, true]) {
+    testWidgets('summary financial typography compact=$compactDesktop', (
+      tester,
+    ) async {
+      final context = AnalysisContext(
+        period: AnalysisPeriod(
+          startDate: '2026-08-01',
+          endDate: '2026-08-31',
+          timeZoneId: 'UTC',
+        ),
+        datasetMode: DatasetMode.allEligible,
+        currencyBasis: CurrencyBasis.baseCurrency,
+      );
+      AnalysisMetric metric(String id, String role, String value) {
+        final rule = AnalysisRuleDefinition(
+          identity: RuleIdentity(id),
+          version: RuleVersion('1.0.0'),
+          schemaVersion: '1.0.0',
+          type: AnalysisRuleType.metric,
+          nameKey: id,
+          descriptionKey: id,
+          enabled: true,
+          status: AnalysisRuleStatus.active,
+          period: 'selected_period',
+          measure: const RuleMeasure(
+            operation: RuleOperation.sum,
+            field: 'amount',
+          ),
+          grouping: RuleGrouping.none,
+          surface: AnalysisSurface.spending,
+          baseline: RuleBaseline.none,
+          condition: const RuleCondition(operator: 'none'),
+          severity: RuleSeverity.info,
+          role: role,
+          definitionHash: RuleDefinitionHash('1' * 64),
+        );
+        return AnalysisMetric(
+          id: id,
+          rule: rule,
+          context: context,
+          value: DecimalValue.parse(value),
+          currency: CurrencyCode('USD'),
+          availability: AnalysisDataAvailability.sufficient,
+          calculatedAt: DateTime.utc(2026, 8, 31),
+        );
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: AnalysisSummary(
+              compactDesktop: compactDesktop,
+              model: AnalysisOverview(
+                spending: metric(
+                  'ANL-R001',
+                  AnalysisSemanticRole.expenseTotal,
+                  '200',
+                ),
+                income: metric(
+                  'ANL-R002',
+                  AnalysisSemanticRole.incomeTotal,
+                  '750',
+                ),
+                net: metric(
+                  'ANL-R003',
+                  AnalysisSemanticRole.netCashFlow,
+                  '550',
+                ),
+                spendingComparison: AnalysisComparison(
+                  currentValue: DecimalValue.parse('200'),
+                  baselineValue: DecimalValue.parse('250'),
+                  absoluteChange: DecimalValue.parse('-50'),
+                  percentageChange: DecimalValue.parse('-20'),
+                  availability: AnalysisDataAvailability.sufficient,
+                ),
+                insightUnavailable: false,
+                trend: const [],
+                categories: const [],
+                qualityCount: 0,
+                qualityEvaluated: false,
+                qualityLimited: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final value in ['750.00 USD', '550.00 USD', '250.00 USD']) {
+        final amount = find.textContaining(value);
+        expect(amount, findsOneWidget);
+        expect(
+          tester.widget<Text>(amount).style?.fontFeatures,
+          ButlerlyTypography.financialAmountFeatures,
+          reason: value,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('category breakdown preserves unavailable categories', (
     tester,
   ) async {

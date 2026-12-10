@@ -484,6 +484,20 @@ void main() {
     expect(operational.left, closeTo(about.left, 1));
     expect(financial.top, greaterThan(about.top));
     expect(operational.top, greaterThan(financial.top));
+    final columns = find.ancestor(
+      of: find.text('Preferences'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Row &&
+            widget.children.length == 3 &&
+            widget.children.first is Expanded &&
+            widget.children.last is Expanded &&
+            widget.children[1] is SizedBox,
+      ),
+    );
+    expect(columns, findsOneWidget);
+    final gap = tester.widget<Row>(columns).children[1] as SizedBox;
+    expect(gap.width, ButlerlySpacing.cardGap);
     expect(tester.takeException(), isNull);
   });
 

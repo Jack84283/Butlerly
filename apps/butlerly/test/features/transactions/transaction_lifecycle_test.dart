@@ -24,6 +24,7 @@ import 'package:butlerly/design_system/components/butlerly_transaction_inner_car
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
+import 'package:butlerly/features/budgets/presentation/budgets_page.dart';
 import 'package:butlerly/features/foundation/presentation/add_page.dart';
 import 'package:butlerly/features/foundation/presentation/home_page.dart';
 import 'package:butlerly/features/foundation/presentation/master_data_page.dart';
@@ -64,6 +65,7 @@ void main() {
   late MemoryMerchantPatterns merchantPatterns;
   late MemoryMerchantMatchingConfiguration merchantMatchingConfiguration;
   late MemoryPaymentSettlements paymentSettlements;
+  late _MemoryBudgets budgets;
 
   setUp(() async {
     await services.reset();
@@ -82,6 +84,7 @@ void main() {
       merchantAliases,
       merchantPatterns,
     );
+    budgets = _MemoryBudgets();
     paymentSettlements = MemoryPaymentSettlements()
       ..transactionRepository = repository;
     services.registerSingleton<FinanceServices>(
@@ -99,11 +102,58 @@ void main() {
         merchantNormalizationPatterns: merchantPatterns,
         merchantMatchingConfiguration: merchantMatchingConfiguration,
         paymentSettlements: paymentSettlements,
+        budgetRepository: budgets,
       ),
     );
   });
 
   tearDown(() => services.reset());
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('budget amount uses tabular figures at $width', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await budgets.save(
+        const Budget(
+          id: 'typography-budget',
+          scope: 'overall',
+          scopeId: null,
+          currency: 'USD',
+          amount: '425.75',
+        ),
+      );
+      final router = GoRouter(
+        initialLocation: '/budgets',
+        routes: [
+          GoRoute(path: '/budgets', builder: (_, _) => const BudgetsPage()),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final amount = find.textContaining('USD 425.75');
+      expect(amount, findsOneWidget);
+      expect(
+        tester.widget<Text>(amount).style?.fontFeatures,
+        ButlerlyTypography.financialAmountFeatures,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final enabled in [false, true]) {
     for (final updating in [false, true]) {
@@ -6881,6 +6931,23 @@ final class MemoryPaymentSources implements PaymentSourceRepository {
       );
     }
     values[paymentSource.id.value] = paymentSource;
+  }
+}
+
+final class _MemoryBudgets implements BudgetRepository {
+  final _values = <String, Budget>{};
+
+  @override
+  Future<List<Budget>> list() async => _values.values.toList();
+
+  @override
+  Future<void> save(Budget budget) async {
+    _values[budget.id] = budget;
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    _values.remove(id);
   }
 }
 
