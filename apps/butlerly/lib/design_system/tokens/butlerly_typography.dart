@@ -119,7 +119,12 @@ abstract final class ButlerlyTypography {
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w500);
 
   static TextStyle homeSummaryMetricLabel(TextStyle base) =>
-      _systemSans(base, fontSize: controlLabelSize, height: 1.3, fontWeight: FontWeight.w500);
+      _systemSans(
+        base,
+        fontSize: controlLabelSize,
+        height: 1.3,
+        fontWeight: FontWeight.w500,
+      );
 
   static TextStyle metricValue(TextStyle base) => _systemSans(
     base,
@@ -149,10 +154,20 @@ abstract final class ButlerlyTypography {
   );
 
   static TextStyle compactMetricChange(TextStyle base) =>
-      _systemSans(base, fontSize: controlLabelSize, height: 1.3, fontWeight: FontWeight.w600);
+      _systemSans(
+        base,
+        fontSize: controlLabelSize,
+        height: 1.3,
+        fontWeight: FontWeight.w600,
+      );
 
   static TextStyle homeSummaryMetricChange(TextStyle base) =>
-      _systemSans(base, fontSize: controlLabelSize, height: 1.3, fontWeight: FontWeight.w600);
+      _systemSans(
+        base,
+        fontSize: controlLabelSize,
+        height: 1.3,
+        fontWeight: FontWeight.w600,
+      );
 
   static TextStyle metricChange(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w600);
@@ -222,7 +237,60 @@ abstract final class ButlerlyTypography {
   );
 
   static TextStyle badgeLabel(TextStyle base) =>
-      _systemSans(base, fontSize: statusBadgeSize, height: 1.2, fontWeight: FontWeight.w500);
+      _systemSans(
+        base,
+        fontSize: statusBadgeSize,
+        height: 1.2,
+        fontWeight: FontWeight.w500,
+      );
+
+  static TextStyle settingTitle(TextStyle base) => _systemSans(
+    base,
+    fontSize: 16,
+    height: 1.3,
+    fontWeight: FontWeight.w600,
+  );
+
+  static TextStyle settingDescription(TextStyle base) => _systemSans(
+    base,
+    fontSize: supportingSize,
+    height: 1.45,
+    fontWeight: FontWeight.w400,
+  );
+
+  static TextStyle tableHeading(TextStyle base) => cardAction(base);
+
+  static TextStyle evidenceText(TextStyle base) => _systemSans(
+    base,
+    fontSize: supportingSize,
+    height: 1.4,
+    fontWeight: FontWeight.w400,
+  ).copyWith(fontFamily: 'monospace');
+
+  static TextStyle chartAxisLabel(TextStyle base, {required bool selected}) =>
+      _systemSans(
+        base,
+        fontSize: supportingSize,
+        height: 1.2,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+      );
+
+  static TextStyle detailFieldValue(TextStyle base, {bool financial = false}) =>
+      _systemSans(
+        base,
+        fontSize: standardBodySize,
+        height: 1.45,
+        fontWeight: FontWeight.w500,
+        fontFeatures: financial ? financialAmountFeatures : null,
+      );
+
+  static TextStyle actionCount(TextStyle base) => _systemSans(
+    base,
+    fontSize: statusBadgeSize,
+    height: 1.2,
+    fontWeight: FontWeight.w700,
+    fontFeatures: financialAmountFeatures,
+  );
 
   static TextStyle _editorial(TextStyle? base) =>
       (base ?? const TextStyle()).copyWith(
