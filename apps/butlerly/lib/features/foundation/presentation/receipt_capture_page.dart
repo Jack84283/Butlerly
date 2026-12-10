@@ -1685,11 +1685,9 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
                         observations: _ocrResult!.observations,
                       ),
                       key: const ValueKey('receipt-ocr-layout-preview'),
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
+                      style: ButlerlyTypography.evidenceText(
+                Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+              ),
                     ),
                   ),
                 ),
