@@ -15,6 +15,10 @@ abstract final class ButlerlyTransactionItemTokens {
   static const leadingIconSize = ButlerlySize.preferredTarget;
   static const compactLeadingIconSize = ButlerlySize.categoryIconContainer;
   static const compactMinimumRowHeight = 80.0;
+  static const compactVerticalPadding = ButlerlySpacing.compact;
+  static const compactPaymentMarkSize = ButlerlySize.standardIcon;
+  static const compactPaymentMarkInset = ButlerlySpacing.xxs;
+  static const compactDividerOpacity = 0.28;
   static const identityColumnFlex = 3;
   static const financialColumnFlex = 2;
   static const leadingIconGlyphSize = ButlerlySize.categoryIconGlyph;
@@ -102,7 +106,15 @@ extension ButlerlyTransactionItemStyles on BuildContext {
 
   Color get transactionItemNavigationIcon => colors.secondaryText;
 
-  Color get transactionItemDivider => colors.cardDivider;
+  Color get transactionItemDivider =>
+      designTokens.mode == ButlerlyLayoutMode.compact
+      ? Color.alphaBlend(
+          colors.secondaryText.withValues(
+            alpha: ButlerlyTransactionItemTokens.compactDividerOpacity,
+          ),
+          colors.cardSurface,
+        )
+      : colors.cardDivider;
 }
 
 extension ButlerlyTransactionDetailStyles on BuildContext {

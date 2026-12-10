@@ -109,6 +109,9 @@ class TransactionRow extends StatelessWidget {
       categoryLabel: category ?? missingCategoryLabel ?? '',
       subcategoryLabel: subcategory,
       paymentSource: sourceLabel,
+      compactPaymentSource: masterData.compactPaymentSourceNames[
+        transaction.paymentSourceId
+      ],
       paymentSourceMark: sourceLabel == null
           ? null
           : masterData.paymentSourceMark(transaction.paymentSourceId),

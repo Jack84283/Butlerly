@@ -1241,6 +1241,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     this.categoryLabel,
     this.subcategoryLabel,
     this.paymentSource,
+    this.compactPaymentSource,
     this.paymentSourceMark,
     this.tags = const [],
     this.supportingContent,
@@ -1268,6 +1269,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
   final String? categoryLabel;
   final String? subcategoryLabel;
   final String? paymentSource;
+  final String? compactPaymentSource;
   final String? paymentSourceMark;
   final List<String> tags;
   final Widget? supportingContent;
@@ -1291,9 +1293,13 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     context.designTokens.transactionGeometry.horizontalInset,
     compactSpacing
         ? context.designTokens.transactionGeometry.compactFirstRowTopPadding
+        : context.designTokens.mode == ButlerlyLayoutMode.compact
+        ? ButlerlyTransactionItemTokens.compactVerticalPadding
         : context.designTokens.transactionGeometry.verticalPadding,
     context.designTokens.transactionGeometry.horizontalInset,
-    context.designTokens.transactionGeometry.verticalPadding,
+    context.designTokens.mode == ButlerlyLayoutMode.compact
+        ? ButlerlyTransactionItemTokens.compactVerticalPadding
+        : context.designTokens.transactionGeometry.verticalPadding,
   );
 
   @override
@@ -1320,8 +1326,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     if (subcategoryLabel?.trim().isNotEmpty == true) {
       values.add(subcategoryLabel!.trim());
     }
-    if (variant == ButlerlyTransactionRowVariant.dashboard &&
-        paymentSource?.trim().isNotEmpty == true) {
+    if (paymentSource?.trim().isNotEmpty == true) {
       values.add(paymentSource!.trim());
     }
     if (showDate && meta?.trim().isNotEmpty == true) {
@@ -1497,8 +1502,10 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           subcategory != null &&
           subcategory.isNotEmpty &&
           subcategory != category;
-      Widget line(Widget? left, Widget? right) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      Widget line(Widget? left, Widget? right, {bool center = false}) => Row(
+        crossAxisAlignment: center
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         children: [
           Expanded(
             flex: ButlerlyTransactionItemTokens.identityColumnFlex,
@@ -1554,8 +1561,13 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                     )
                   : null,
               hasSource
-                  ? _paymentSourceLine(context, source, trailing: true)
+                  ? _paymentSourceLine(
+                      context,
+                      source,
+                      trailing: true,
+                    )
                   : null,
+              center: true,
             ),
           ],
           if (hasSubcategory || (showDate && meta != null)) ...[
@@ -1780,35 +1792,53 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     bool trailing = false,
   }) => LayoutBuilder(
     builder: (context, constraints) {
+      final mark = paymentSourceMark ?? 'other';
       final icon = ButlerlyPaymentMarkIcon(
-        mark: paymentSourceMark ?? 'other',
-        size: 18,
+        mark: mark,
+        size: trailing
+            ? ButlerlyTransactionItemTokens.compactPaymentMarkSize
+            : ButlerlyTransactionItemTokens.directionIconSize,
       );
-      if (constraints.hasBoundedWidth && constraints.maxWidth <= 18) {
-        return SizedBox(
+      final branded = cardPaymentNetworkLabels.containsKey(mark);
+      final visibleIcon = trailing && branded
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(ButlerlyRadius.small),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ButlerlyTransactionItemTokens.compactPaymentMarkInset,
+                ),
+                child: icon,
+              ),
+            )
+          : icon;
+      final display = trailing ? compactPaymentSource ?? label : label;
+      return Tooltip(
+        message: label,
+        child: Row(
           key: const ValueKey('transaction-row-payment-source'),
-          width: 18,
-          height: 18,
-          child: icon,
-        );
-      }
-      return Row(
-        key: const ValueKey('transaction-row-payment-source'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          icon,
-          const SizedBox(width: ButlerlySpacing.micro),
-          Flexible(
-            child: trailing
-                ? Text(
-                    label,
-                    softWrap: true,
-                    textAlign: TextAlign.end,
-                    style: context.transactionItemMetadata,
-                  )
-                : _metadataLabel(context, label),
-          ),
-        ],
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (constraints.maxWidth >
+                ButlerlyTransactionItemTokens.compactPaymentMarkSize +
+                    ButlerlySpacing.small) ...[
+              visibleIcon,
+              const SizedBox(width: ButlerlySpacing.micro),
+            ],
+            Flexible(
+              child: trailing
+                  ? Text(
+                      display,
+                      softWrap: true,
+                      textAlign: TextAlign.end,
+                      style: context.transactionItemMetadata,
+                    )
+                  : _metadataLabel(context, label),
+            ),
+          ],
+        ),
       );
     },
   );
@@ -1938,6 +1968,7 @@ class ButlerlyRecordRow extends ButlerlyTransactionListItem {
     super.categoryLabel,
     super.subcategoryLabel,
     super.paymentSource,
+    super.compactPaymentSource,
     super.paymentSourceMark,
     super.tags,
     super.supportingContent,
