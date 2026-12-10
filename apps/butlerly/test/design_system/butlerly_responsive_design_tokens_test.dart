@@ -43,8 +43,10 @@ void main() {
     expect(compact.greeting, 20);
     expect(compact.cardTitle, 18);
     expect(compact.summaryAmount, 20);
-    expect(compact.summaryAmountStyle(const TextStyle()).fontWeight,
-        FontWeight.w600);
+    expect(
+      compact.summaryAmountStyle(const TextStyle()).fontWeight,
+      FontWeight.w600,
+    );
     expect(compact.summaryComparisonStyle(const TextStyle()).fontSize, 12);
     expect(compact.categoryText, 13);
     expect(compact.chartLabel, 13);
@@ -114,8 +116,8 @@ void main() {
       );
 
       expect(compact.title, 15);
-      expect(compact.amount, 16);
-      expect(compact.metadata, 13);
+      expect(compact.amount, 15);
+      expect(compact.metadata, 12);
       expect(compact.badge, 12);
       expect(medium.title, 15);
       expect(medium.amount, 16);
