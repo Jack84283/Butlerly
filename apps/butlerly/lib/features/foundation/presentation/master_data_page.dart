@@ -1,3 +1,4 @@
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -698,9 +699,9 @@ class _Row extends StatelessWidget {
           flex: 3,
           child: Text(
             title,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            style: ButlerlyTypography.denseRowTitle(
+                Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
+              ),
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
           ),
