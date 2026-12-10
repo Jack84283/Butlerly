@@ -135,6 +135,7 @@ void main() {
       ('visa', 4.0),
       ('discover', 2.0),
       ('mastercard', 6.0),
+      ('americanExpress', 9.0),
     ]) {
       await tester.pumpWidget(
         MaterialApp(
@@ -165,7 +166,10 @@ void main() {
       );
       expect(
         tester.widget<Padding>(padding).padding,
-        EdgeInsets.symmetric(horizontal: inset),
+        EdgeInsets.symmetric(
+          horizontal: inset,
+          vertical: mark == 'americanExpress' ? 1 : 0,
+        ),
       );
       expect(tester.takeException(), isNull);
     }

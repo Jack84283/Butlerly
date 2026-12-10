@@ -1813,6 +1813,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                       ButlerlyTransactionItemTokens.compactPaymentMarkPadding(
                         mark,
                       ),
+                  vertical: ButlerlyTransactionItemTokens
+                      .compactPaymentMarkVerticalPadding(mark),
                 ),
                 child: ClipRect(
                   child: FittedBox(
