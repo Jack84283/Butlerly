@@ -564,7 +564,7 @@ bool _homeHeaderShouldStackTopRow(
   // Keep the brand, month selector and Help together at normal device
   // widths. The tagline is below the entire toolbar, not part of the brand
   // width decision. Reserve stacking only for narrow or accessibility layouts.
-  return MediaQuery.textScalerOf(context).scale(14) > 18 ||
+  return ButlerlyTypography.moderatelyEnlarged(context) ||
       availableWidth < 280;
 }
 
@@ -806,7 +806,7 @@ class _HomeHeader extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
-        final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+        final largeText = ButlerlyTypography.moderatelyEnlarged(context);
         final stackedTopRow = _homeHeaderShouldStackTopRow(
           context,
           availableWidth: availableWidth,
@@ -1349,7 +1349,7 @@ class _SpendingTrend extends StatelessWidget {
       denseSurface: true,
       transparent: true,
     );
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final largeText = ButlerlyTypography.largeText(context);
     return ButlerlyCard(
       key: const ValueKey('home-trend-card'),
       variant: ButlerlyCardVariant.dashboard,
@@ -1792,8 +1792,7 @@ class _CategorySummaryItem extends StatelessWidget {
           '$label, ${metricUnavailable ? context.l10n.text('notAvailable') : _homeMetricMoney(context, metric)}${percentage == null ? '' : ', $percentage'}',
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final scaledBody = MediaQuery.textScalerOf(context).scale(14);
-          final stacked = scaledBody > 18 || constraints.maxWidth < 300;
+          final stacked = ButlerlyTypography.moderatelyEnlarged(context) || constraints.maxWidth < 300;
           final amount = Text(
             metricUnavailable ? '—' : _homeMetricMoney(context, metric),
             textAlign: TextAlign.end,
