@@ -1,5 +1,6 @@
 import 'package:butlerly/design_system/theme/butlerly_responsive_design_tokens.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
+import 'package:butlerly/design_system/tokens/butlerly_payment_source.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
@@ -17,23 +18,12 @@ abstract final class ButlerlyTransactionItemTokens {
   static const compactMinimumRowHeight = 80.0;
   static const compactVerticalPadding = ButlerlySpacing.compact;
   static const compactPaymentMarkSize = ButlerlySize.standardIcon;
-  static const compactPaymentMarkWidth = 32.0;
-  static const compactPaymentMarkHeight = 16.0;
-  static const compactPaymentMarkRadius = 3.0;
-
-  static double compactPaymentMarkPadding(String mark) => switch (mark) {
-    'visa' => ButlerlySpacing.micro,
-    'discover' => ButlerlySpacing.xxs,
-    'mastercard' => 6.0,
-    'venmo' => 1.0,
-    'americanExpress' || 'paypal' || 'alipay' || 'wechatPay' => 9.0,
-    _ => ButlerlySpacing.micro,
-  };
-
-  static double compactPaymentMarkVerticalPadding(String mark) =>
-      const {'americanExpress', 'paypal', 'alipay', 'wechatPay'}.contains(mark)
-      ? 1.0
-      : 0.0;
+  static const compactPaymentMarkWidth =
+      ButlerlyPaymentSourceTokens.compactWidth;
+  static const compactPaymentMarkHeight =
+      ButlerlyPaymentSourceTokens.compactHeight;
+  static const compactPaymentMarkRadius =
+      ButlerlyPaymentSourceTokens.compactRadius;
 
   static const compactDividerOpacity = 0.28;
   static const identityColumnFlex = 3;

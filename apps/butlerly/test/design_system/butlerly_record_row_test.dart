@@ -176,12 +176,13 @@ void main() {
         tester.widget<Padding>(padding).padding,
         EdgeInsets.symmetric(
           horizontal: inset,
-          vertical: const {
-            'americanExpress',
-            'wechatPay',
-            'paypal',
-            'alipay',
-          }.contains(mark)
+          vertical:
+              const {
+                'americanExpress',
+                'wechatPay',
+                'paypal',
+                'alipay',
+              }.contains(mark)
               ? 1
               : 0,
         ),

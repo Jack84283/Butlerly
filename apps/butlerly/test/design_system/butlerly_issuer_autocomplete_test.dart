@@ -184,7 +184,17 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(tester.getSize(find.byType(SvgPicture)), Size.square(size));
+        expect(
+          tester.getSize(find.byType(SvgPicture)),
+          Size.square(size),
+        );
+        final plates = find.byKey(
+          const ValueKey('payment-source-mark-background'),
+        );
+        expect(plates, findsNWidgets(2));
+        for (final plate in tester.widgetList<Container>(plates)) {
+          expect((plate.decoration! as BoxDecoration).color, Colors.white);
+        }
         expect(
           tester.getSize(find.byIcon(Icons.account_balance_outlined)),
           Size.square(size),

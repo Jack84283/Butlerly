@@ -1,5 +1,5 @@
 import 'package:butlerly/design_system/components/butlerly_issuer_catalog.dart';
-import 'package:butlerly/design_system/tokens/butlerly_transaction_item.dart';
+import 'package:butlerly/design_system/tokens/butlerly_payment_source.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -157,11 +157,7 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
               ? issuerForName(source.name)
               : null);
       if (issuer != null) {
-        return _PaymentPlate(
-          compact: false,
-          mark: 'issuer',
-          child: ButlerlyIssuerIcon(issuer: issuer, size: size),
-        );
+        return ButlerlyIssuerIcon(issuer: issuer, size: size);
       }
       final customIssuer = source.issuer?.trim();
       if (customIssuer != null && customIssuer.isNotEmpty) {
@@ -171,7 +167,7 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
           child: Icon(
             Icons.account_balance_outlined,
             size: size,
-            color: _PaymentPlate.gold,
+            color: ButlerlyPaymentSourceTokens.genericGold,
             semanticLabel: customIssuer,
           ),
         );
@@ -193,19 +189,27 @@ class ButlerlyIssuerIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = issuer.assetPath;
     if (path == null) {
-      return Icon(
-        Icons.account_balance_outlined,
-        size: size,
-        color: _PaymentPlate.gold,
-        semanticLabel: issuer.name,
+      return _PaymentPlate(
+        compact: false,
+        mark: 'issuer',
+        child: Icon(
+          Icons.account_balance_outlined,
+          size: size,
+          color: ButlerlyPaymentSourceTokens.genericGold,
+          semanticLabel: issuer.name,
+        ),
       );
     }
     return Semantics(
       label: issuer.name,
       image: true,
-      child: SizedBox.square(
-        dimension: size,
-        child: SvgPicture.asset(path, fit: BoxFit.contain),
+      child: _PaymentPlate(
+        compact: false,
+        mark: 'issuer',
+        child: SizedBox.square(
+          dimension: size,
+          child: SvgPicture.asset(path, fit: BoxFit.contain),
+        ),
       ),
     );
   }
@@ -254,7 +258,7 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
             fontSize: size * .75,
             height: 1,
             fontWeight: FontWeight.w700,
-            color: _PaymentPlate.gold,
+            color: ButlerlyPaymentSourceTokens.genericGold,
           ),
         ),
       );
@@ -266,7 +270,7 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
           _ => Icons.credit_card_outlined,
         },
         size: size * .83,
-        color: _PaymentPlate.gold,
+        color: ButlerlyPaymentSourceTokens.genericGold,
       );
     }
     return _PaymentPlate(
@@ -303,58 +307,56 @@ class _PaymentPlate extends StatelessWidget {
     required this.child,
   });
 
-  static const gold = Color(0xFF946B24);
-  static const standardWidth = 48.0;
-  static const standardHeight = 32.0;
-  static const standardRadius = 6.0;
-  static const _wideArtwork = {'visa', 'discover', 'mastercard', 'venmo'};
-
   final bool compact;
   final String mark;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final horizontal = compact
-        ? ButlerlyTransactionItemTokens.compactPaymentMarkPadding(mark)
-        : switch (mark) {
-            'venmo' => 6.0,
-            'visa' || 'discover' => 4.0,
-            'mastercard' => 6.0,
-            _ => 10.0,
-          };
-    final vertical = compact
-        ? ButlerlyTransactionItemTokens.compactPaymentMarkVerticalPadding(mark)
-        : 2.0;
-    return Container(
-      key: ValueKey(
-        compact
-            ? 'transaction-row-card-mark-background'
-            : 'payment-source-mark-background',
-      ),
-      width: compact
-          ? ButlerlyTransactionItemTokens.compactPaymentMarkWidth
-          : standardWidth,
-      height: compact
-          ? ButlerlyTransactionItemTokens.compactPaymentMarkHeight
-          : standardHeight,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(
+    final horizontal = ButlerlyPaymentSourceTokens.horizontalPadding(
+      mark,
+      compact: compact,
+    );
+    final vertical = ButlerlyPaymentSourceTokens.verticalPadding(
+      mark,
+      compact: compact,
+    );
+    // Scale the complete plate, not its individual dimensions, if a host
+    // imposes tighter constraints (for example a dense form prefix).
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Container(
+        key: ValueKey(
           compact
-              ? ButlerlyTransactionItemTokens.compactPaymentMarkRadius
-              : standardRadius,
+              ? 'transaction-row-card-mark-background'
+              : 'payment-source-mark-background',
         ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: horizontal,
-          vertical: vertical,
+        width: compact
+            ? ButlerlyPaymentSourceTokens.compactWidth
+            : ButlerlyPaymentSourceTokens.standardWidth,
+        height: compact
+            ? ButlerlyPaymentSourceTokens.compactHeight
+            : ButlerlyPaymentSourceTokens.standardHeight,
+        decoration: BoxDecoration(
+          color: ButlerlyPaymentSourceTokens.background,
+          borderRadius: BorderRadius.circular(
+            compact
+                ? ButlerlyPaymentSourceTokens.compactRadius
+                : ButlerlyPaymentSourceTokens.standardRadius,
+          ),
         ),
-        child: ClipRect(
-          child: FittedBox(
-            fit: _wideArtwork.contains(mark) ? BoxFit.fitWidth : BoxFit.contain,
-            child: child,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontal,
+            vertical: vertical,
+          ),
+          child: ClipRect(
+            child: FittedBox(
+              fit: ButlerlyPaymentSourceTokens.wideArtwork.contains(mark)
+                  ? BoxFit.fitWidth
+                  : BoxFit.contain,
+              child: child,
+            ),
           ),
         ),
       ),
