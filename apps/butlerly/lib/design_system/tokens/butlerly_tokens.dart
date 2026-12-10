@@ -1,3 +1,5 @@
+import 'package:butlerly/design_system/category/butlerly_category_identity.dart';
+import 'package:butlerly/design_system/tokens/butlerly_category_colors.dart';
 import 'package:flutter/material.dart';
 
 abstract final class ButlerlySpacing {
@@ -138,6 +140,34 @@ abstract final class ButlerlyChartColors {
 
   static Color category(String categoryId) {
     return categoryPalette[_paletteIndex(categoryId)];
+  }
+
+  /// Known categories keep their identity hue; unknown categories keep their
+  /// deterministic series assignment and receive a contrasted presentation.
+  static Color categoryForSurface(String categoryId, Color surface) {
+    final identity = ButlerlyCategoryIdentity.forBuiltInId(categoryId);
+    if (identity != null) {
+      return forSurface(
+        ButlerlyCategoryColors.chartColor(identity.categoryColorId, surface),
+        surface,
+      );
+    }
+    return forSurface(category(categoryId), surface);
+  }
+
+  static Color forSurface(Color color, Color surface) {
+    final background = surface.computeLuminance();
+    final target = background > 0.5 ? Colors.black : Colors.white;
+    var result = color;
+    for (var step = 0; step <= 20; step++) {
+      final luminance = result.computeLuminance();
+      final ratio = luminance > background
+          ? (luminance + 0.05) / (background + 0.05)
+          : (background + 0.05) / (luminance + 0.05);
+      if (ratio >= 3) return result;
+      result = Color.lerp(color, target, (step + 1).clamp(0, 20) / 20)!;
+    }
+    return target;
   }
 
   static List<Color> distinctSeriesColors(Iterable<Color?> requestedColors) {
