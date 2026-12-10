@@ -12,7 +12,15 @@ abstract final class ButlerlyTypography {
   static const editorialFontFamily = 'Times New Roman';
   static const editorialFontFallback = <String>['Times', 'Noto Serif', 'serif'];
   static const financialAmountFeatures = [FontFeature.tabularFigures()];
-  static const navigationLabelFontSize = 10.5;
+  static const navigationLabelFontSize = 12.0;
+  static const cardHeadingSize = 18.0;
+  static const metricSize = 24.0;
+  static const standardBodySize = 15.0;
+  static const supportingSize = 13.0;
+  static const controlLabelSize = 14.0;
+  static const transactionTitleSize = 15.0;
+  static const transactionAmountSize = 16.0;
+  static const statusBadgeSize = 12.0;
 
   // Mild typography lift inside DesktopPrimaryShell only. In particular,
   // leave the compact/medium device scale, text scaling preferences, colors,
@@ -87,18 +95,18 @@ abstract final class ButlerlyTypography {
 
   static TextStyle cardTitle(TextStyle base) => _systemSans(
     base,
-    fontSize: 18,
+    fontSize: cardHeadingSize,
     height: 1.2,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     letterSpacing: -0.1,
   );
 
   /// Canonical compact title role for cards across Butlerly.
   static TextStyle compactCardTitle(TextStyle base) => _systemSans(
     base,
-    fontSize: 16,
+    fontSize: cardHeadingSize,
     height: 1.25,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
   );
 
   static TextStyle cardSubtitle(TextStyle base) =>
@@ -111,11 +119,11 @@ abstract final class ButlerlyTypography {
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w500);
 
   static TextStyle homeSummaryMetricLabel(TextStyle base) =>
-      _systemSans(base, fontSize: 13, height: 1.3, fontWeight: FontWeight.w500);
+      _systemSans(base, fontSize: controlLabelSize, height: 1.3, fontWeight: FontWeight.w500);
 
   static TextStyle metricValue(TextStyle base) => _systemSans(
     base,
-    fontSize: 24,
+    fontSize: metricSize,
     height: 1.08,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.25,
@@ -133,7 +141,7 @@ abstract final class ButlerlyTypography {
 
   static TextStyle homeSummaryMetricValue(TextStyle base) => _systemSans(
     base,
-    fontSize: 14,
+    fontSize: metricSize,
     height: 1.08,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.35,
@@ -141,10 +149,10 @@ abstract final class ButlerlyTypography {
   );
 
   static TextStyle compactMetricChange(TextStyle base) =>
-      _systemSans(base, fontSize: 12, height: 1.3, fontWeight: FontWeight.w600);
+      _systemSans(base, fontSize: controlLabelSize, height: 1.3, fontWeight: FontWeight.w600);
 
   static TextStyle homeSummaryMetricChange(TextStyle base) =>
-      _systemSans(base, fontSize: 11, height: 1.3, fontWeight: FontWeight.w600);
+      _systemSans(base, fontSize: controlLabelSize, height: 1.3, fontWeight: FontWeight.w600);
 
   static TextStyle metricChange(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w600);
@@ -173,15 +181,15 @@ abstract final class ButlerlyTypography {
   /// scale used when several records share a card.
   static TextStyle denseRowTitle(TextStyle base) => _systemSans(
     base,
-    fontSize: 15,
+    fontSize: transactionTitleSize,
     height: 20 / 15,
     fontWeight: FontWeight.w600,
   );
 
   static TextStyle denseRowAmount(TextStyle base) => _systemSans(
     base,
-    fontSize: 15,
-    height: 20 / 15,
+    fontSize: transactionAmountSize,
+    height: 20 / transactionAmountSize,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.1,
     fontFeatures: financialAmountFeatures,
@@ -214,7 +222,7 @@ abstract final class ButlerlyTypography {
   );
 
   static TextStyle badgeLabel(TextStyle base) =>
-      _systemSans(base, fontSize: 13, height: 1.2, fontWeight: FontWeight.w500);
+      _systemSans(base, fontSize: statusBadgeSize, height: 1.2, fontWeight: FontWeight.w500);
 
   static TextStyle _editorial(TextStyle? base) =>
       (base ?? const TextStyle()).copyWith(
@@ -276,13 +284,13 @@ abstract final class ButlerlyTypography {
       color: primaryText,
     ),
     bodyMedium: base.bodyMedium?.copyWith(
-      fontSize: 14,
+      fontSize: standardBodySize,
       height: 1.45,
       color: secondaryText,
     ),
     bodySmall: base.bodySmall?.copyWith(
-      fontSize: 12,
-      height: 17 / 12,
+      fontSize: supportingSize,
+      height: 1.45,
       color: bodySmallText,
     ),
     labelLarge: base.labelLarge?.copyWith(
