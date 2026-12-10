@@ -143,3 +143,14 @@ Before adding a UI primitive:
 5. Verify appearances, relevant accents, Compact/Medium/Wide, English/Chinese/Spanish, large text, focus/keyboard, semantics, and loading/empty/error/unavailable states in proportion to impact.
 
 Do not infer implementation completeness from the existence of a widget. Actual adoption and rendered parity are tracked in `docs/ui/ui-consistency-audit.md`.
+
+
+### Payment-source identity
+
+- `ButlerlyPaymentSourceTokens`: canonical compact/standard plate geometry,
+  white background, generic gold and network-specific insets.
+- `ButlerlyPaymentMarkIcon`, `ButlerlyPaymentSourceIcon`,
+  `ButlerlyIssuerIcon` and `ButlerlyTransactionPaymentMark`: shared plate
+  rendering for network, source, issuer and transaction contexts.
+- New payment-source displays must consume these components rather than
+  reproduce their colors or geometry.

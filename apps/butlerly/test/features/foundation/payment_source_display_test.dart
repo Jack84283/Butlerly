@@ -449,7 +449,7 @@ void main() {
     }
   });
 
-  testWidgets('renders transparent marks, cash and unknown fallback', (
+  testWidgets('renders white plates, cash and unknown fallback', (
     tester,
   ) async {
     final visa = PaymentSource(
@@ -484,6 +484,17 @@ void main() {
     expect(find.byType(SvgPicture), findsOneWidget);
     expect(find.text(r'$'), findsOneWidget);
     expect(find.byIcon(Icons.credit_card_outlined), findsOneWidget);
+    final plates = find.byKey(
+      const ValueKey('payment-source-mark-background'),
+    );
+    expect(plates, findsNWidgets(3));
+    for (final plate in tester.widgetList<Container>(plates)) {
+      expect((plate.decoration! as BoxDecoration).color, Colors.white);
+    }
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.credit_card_outlined)).color,
+      const Color(0xFF946B24),
+    );
     expect(tester.takeException(), isNull);
   });
 }
