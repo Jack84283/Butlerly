@@ -1,3 +1,4 @@
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'dart:io';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
@@ -1409,8 +1410,9 @@ class _DesktopPrivacyCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    style: ButlerlyTypography.settingTitle(
+                Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
+              ).copyWith(
                       color: danger
                           ? Theme.of(context).colorScheme.error
                           : null,
@@ -1479,8 +1481,9 @@ class _DesktopPrivacyAction extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    style: ButlerlyTypography.cardAction(
+                Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
+              ).copyWith(
                       color: danger
                           ? Theme.of(context).colorScheme.error
                           : null,
