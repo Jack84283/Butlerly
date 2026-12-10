@@ -1,4 +1,5 @@
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
+import 'package:butlerly/design_system/tokens/butlerly_category_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
@@ -51,7 +52,7 @@ class ButlerlyResponsiveDesignTokens {
     colors: colors,
     homeTypography: ButlerlyHomeTypographyTokens.forMode(mode),
     homeSummaryGeometry: ButlerlyHomeSummaryGeometryTokens.forMode(mode),
-    homeColors: ButlerlyHomeColorTokens.forMode(mode),
+    homeColors: ButlerlyHomeColorTokens.forColors(colors),
     transactionTypography: ButlerlyTransactionTypographyTokens.forMode(mode),
     transactionGeometry: ButlerlyTransactionGeometryTokens.forMode(mode),
     geometry: ButlerlyGeometryTokens.forMode(mode),
@@ -265,9 +266,7 @@ class ButlerlyHomeTypographyTokens {
   ).copyWith(fontSize: attentionSubtitle);
 }
 
-/// Shared Home financial accent and on-tint colors. The same semantic
-/// accents work in light and dark themes; surface/text colors come from the
-/// current ButlerlySemanticColors palette in the resolved design tokens.
+/// Appearance-aware, accent-independent financial metric presentation.
 @immutable
 class ButlerlyHomeColorTokens {
   const ButlerlyHomeColorTokens({
@@ -286,19 +285,29 @@ class ButlerlyHomeColorTokens {
   final Color onMetric;
   final Color onMetricMuted;
 
-  static const standard = ButlerlyHomeColorTokens(
-    // Home uses these only as restrained icon/status accents. The metric
-    // surfaces stay neutral so the summary reads as a ledger, not an alert
-    // board. These values align with the stable semantic palette.
-    income: Color(0xFF287A52),
-    spending: Color(0xFFB5444C),
-    transactions: Color(0xFF4B5563),
-    net: Color(0xFF356F9F),
-    onMetric: Colors.white,
-    onMetricMuted: Colors.white70,
-  );
+  static ButlerlyHomeColorTokens forColors(ButlerlySemanticColors colors) =>
+      ButlerlyHomeColorTokens(
+        income: colors.success,
+        spending: colors.error,
+        transactions: colors.background.computeLuminance() > 0.5
+            ? ButlerlyCategoryColors.color(ButlerlyCategoryColorId.slate)
+            : colors.secondaryText,
+        net: colors.info,
+        onMetric: colors.primaryText,
+        onMetricMuted: colors.secondaryText,
+      );
 
-  static ButlerlyHomeColorTokens forMode(ButlerlyLayoutMode mode) => standard;
+  /// Financial outcome is independent of mathematical sign and brand accent.
+  /// Missing, zero and transaction-count comparisons are neutral.
+  Color performance(double? change, {
+    bool isSpending = false,
+    bool isCount = false,
+  }) {
+    if (change == null || !change.isFinite || change == 0 || isCount) {
+      return onMetricMuted;
+    }
+    return (change > 0) != isSpending ? income : spending;
+  }
 }
 
 /// Typography for the *shared* transaction row across Home, Transactions,
