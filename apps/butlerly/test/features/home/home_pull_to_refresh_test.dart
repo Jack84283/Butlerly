@@ -247,7 +247,7 @@ void main() {
                   ButlerlyTransactionItemTokens.horizontalInset,
                   ButlerlySpacing.micro,
                   ButlerlyTransactionItemTokens.horizontalInset,
-                  ButlerlyTransactionItemTokens.bottomPadding,
+                  ButlerlyTransactionItemTokens.compactVerticalPadding,
                 ),
       ),
     );

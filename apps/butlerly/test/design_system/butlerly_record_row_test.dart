@@ -126,6 +126,39 @@ void main() {
     }
   });
 
+  testWidgets('compact card marks use a 28 by 16 background', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 840);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final mark in ['visa', 'discover']) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.navy,
+          home: Scaffold(
+            body: ButlerlyRecordRow(
+              title: 'Costco',
+              amount: '35.00',
+              currency: 'USD',
+              categoryLabel: 'Dining',
+              paymentSource: 'Card',
+              paymentSourceMark: mark,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final background = find.byKey(
+        const ValueKey('transaction-row-card-mark-background'),
+      );
+      expect(tester.getSize(background), const Size(28, 16));
+      final decoration = tester.widget<Container>(background).decoration
+          as BoxDecoration;
+      expect(decoration.borderRadius, BorderRadius.circular(3));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('payment icon is absent without a payment source', (
     tester,
   ) async {

@@ -1797,17 +1797,23 @@ class ButlerlyTransactionListItem extends StatelessWidget {
       );
       final branded = cardPaymentNetworkLabels.containsKey(mark);
       final visibleIcon = trailing && branded
-          ? DecoratedBox(
+          ? Container(
+              key: const ValueKey('transaction-row-card-mark-background'),
+              width: ButlerlyTransactionItemTokens.compactPaymentMarkWidth,
+              height: ButlerlyTransactionItemTokens.compactPaymentMarkHeight,
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(ButlerlyRadius.small),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal:
-                      ButlerlyTransactionItemTokens.compactPaymentMarkInset,
+                borderRadius: BorderRadius.circular(
+                  ButlerlyTransactionItemTokens.compactPaymentMarkRadius,
                 ),
-                child: icon,
+              ),
+              child: ClipRect(
+                child: FittedBox(
+                  fit: mark == 'visa' || mark == 'discover'
+                      ? BoxFit.fitWidth
+                      : BoxFit.contain,
+                  child: icon,
+                ),
               ),
             )
           : icon;
