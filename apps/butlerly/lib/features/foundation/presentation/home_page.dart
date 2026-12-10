@@ -555,9 +555,7 @@ Widget _homeEllipsisAction({
 // gold on light canvases. Keep this device Home-only: other warning colors
 // communicate state and should not change with the branding adjustment.
 Color _homeBrandTaglineColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-    ? const Color(0xFFFFE3A3)
-    : const Color(0xFF784B0B);
+    ButlerlyGoldColors.tagline(Theme.of(context).brightness);
 
 bool _homeHeaderShouldStackTopRow(
   BuildContext context, {
