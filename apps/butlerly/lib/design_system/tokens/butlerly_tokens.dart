@@ -2,6 +2,47 @@ import 'package:butlerly/design_system/category/butlerly_category_identity.dart'
 import 'package:butlerly/design_system/tokens/butlerly_category_colors.dart';
 import 'package:flutter/material.dart';
 
+/// Gold is a permanent Butlerly identity, not a selectable brand accent or
+/// a financial warning. Preserve both navigation stops in every appearance.
+abstract final class ButlerlyGoldColors {
+  static const navigationStart = Color(0xFFC0974C);
+  static const navigationEnd = Color(0xFFF3C670);
+  static const navigationGradient = [navigationStart, navigationEnd];
+  static const taglineLight = Color(0xFF784B0B);
+  static const taglineDark = Color(0xFFFFE3A3);
+
+  static Color tagline(Brightness brightness) =>
+      brightness == Brightness.dark ? taglineDark : taglineLight;
+}
+
+/// Operational identity colors, separate from financial outcome and selection.
+abstract final class ButlerlyOperationalColors {
+  static Color unusual(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFFE64A4F), surface,
+  );
+  static Color importSource(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFF216FE8), surface,
+  );
+  static Color payment(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFF159D72), surface,
+  );
+  static Color other(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFF8560D4), surface,
+  );
+  static Color largePurchase(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFFC65D00), surface,
+  );
+  static Color subcategory(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFF2878B5), surface,
+  );
+  static Color tag(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFF007C83), surface,
+  );
+  static Color merchant(Color surface) => ButlerlyChartColors.forSurface(
+    const Color(0xFF8A6411), surface,
+  );
+}
+
 abstract final class ButlerlySpacing {
   static const none = 0.0;
   static const xxs = 2.0;
@@ -288,6 +329,8 @@ abstract final class ButlerlySize {
 abstract final class ButlerlyOpacity {
   static const primaryNavigationSurface = 1.0;
   static const primaryNavigationBorder = 1.0;
+  static const operationalTint = 0.18;
+  static const operationalHighlight = 0.20;
 }
 
 enum ButlerlyLayoutMode { compact, medium, wide }
