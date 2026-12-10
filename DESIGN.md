@@ -11,9 +11,9 @@ sourceOfTruth:
   geometry: apps/butlerly/lib/design_system/tokens/butlerly_tokens.dart
   responsive: apps/butlerly/lib/design_system/theme/butlerly_responsive_design_tokens.dart
 appearances:
-  light: {background: "#F2F3F7", card: "#FFFFFF", elevated: "#FFFFFF", text: "#151E2B", border: "#D5DEE9"}
-  navy: {background: "#0C1118", card: "#17212E", elevated: "#202D3B", text: "#E8EEF6", border: "#2B394B"}
-  dark: {background: "#0D0D0D", card: "#181818", elevated: "#292B2D", text: "#FFFFFF", border: "#282C30"}
+  light: {background: "#E2E7EF", card: "#F2F4F8", elevated: "#FFFFFF", text: "#151E2B", border: "#D5DEE9"}
+  navy: {background: "#0C1118", card: "#1B2838", elevated: "#34465A", text: "#E8EEF6", border: "#2B394B"}
+  dark: {background: "#0D0D0D", card: "#202020", elevated: "#404040", text: "#F2F2F2", border: "#282C30"}
   system: Follows the operating system Light or Dark preference; never selects Navy.
 accents: {butlerRed: "#7A1E3A", skyBlue: "#315B82", green: "#246B57"}
 typography:
@@ -61,20 +61,20 @@ The implementation authority is `apps/butlerly/lib/design_system/theme/butlerly_
 
 | Semantic role | Light | Navy | Dark |
 | --- | --- | --- | --- |
-| Page background | `#F2F3F7` | `#0C1118` | `#0D0D0D` |
-| Card/general surface | `#FFFFFF` | `#17212E` | `#181818` |
-| Inner-card/subtle surface | `#EBEFF5` | `#101722` | `#222222` |
-| Elevated surface | `#FFFFFF` | `#202D3B` | `#292B2D` |
-| Navigation/footer surface | `#F2F3F7` | `#17212E` | `#181818` |
-| Dialog/bottom-sheet surface | `#FFFFFF` | `#202D3B` | `#222222` |
-| Primary text | `#151E2B` | `#E8EEF6` | `#FFFFFF` |
-| Secondary text | `#516278` | `#A5B4C7` | `#B4B4B4` |
-| Tertiary text | `#516278` | `#8498AE` | `#9A9A9A` |
+| Page background | `#E2E7EF` | `#0C1118` | `#0D0D0D` |
+| Card/general surface | `#F2F4F8` | `#1B2838` | `#202020` |
+| Inner-card/subtle surface | `#FFFFFF` | `#2A394B` | `#333333` |
+| Elevated surface | `#FFFFFF` | `#34465A` | `#404040` |
+| Navigation/footer surface | `#E2E7EF` | `#1B2838` | `#202020` |
+| Dialog/bottom-sheet surface | `#FFFFFF` | `#34465A` | `#404040` |
+| Primary text | `#151E2B` | `#E8EEF6` | `#F2F2F2` |
+| Secondary text | `#516278` | `#B4C4D6` | `#B4B4B4` |
+| Tertiary text | `#59697F` | `#AABBD0` | `#ACACAC` |
 | Border/divider | `#D5DEE9` | `#2B394B` | `#282C30` |
-| Input border | `#A8BACD` | `#436B92` | `#282C30` |
-| Secondary control surface | `#E3EBF6` | `#202F46` | `#181818` |
+| Input border | `#748294` | `#7899B9` | `#858585` |
+| Secondary control surface | `#E3EBF6` | `#202F46` | `#222222` |
 
-Cards, navigation, dialogs, and sheets use their named semantic surface even when two roles currently share a value. This allows a role to evolve centrally without changing page composition.
+Background (L0), card (L1), inner card (L2), and elevated overlay (L3) follow increasing luminance; Light shares white between L2 and L3 and uses borders/elevation to distinguish overlays. Inputs, tertiary actions, chips, segmented controls and destructive controls resolve their dedicated semantic roles instead of using elevated surfaces. Cards, navigation, dialogs, and sheets use their named semantic surface even when two roles currently share a value. This allows a role to evolve centrally without changing page composition.
 
 ### 2.3 Accent combinations
 
@@ -92,26 +92,26 @@ These are exact resolved roles from `ButlerlySemanticColors`. “Primary/seconda
 
 | Accent | Brand / deep | Interactive / strong | Focus | Nav selected | Primary control | Secondary control | Selection | Review |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Butler Red | `#7A1E3A` / `#541127` | `#CF7F9A` / `#D58DA5` | `#CF7F9A` | `#CF7F9A` | `#813353` / `#FFFFFF` | `#202F46` / `#E8EEF6` | `#2F1723` | `#DBE9FF` |
-| Sky Blue | `#315B82` / `#1E3E5C` | `#7DB7E8` / `#4F82AF` | `#8CC1FF` | `#6686A3` | `#1E3E5C` / `#DBE9FF` | `#202F46` / `#E8EEF6` | `#111F2B` | `#A9D5FF` |
-| Green | `#246B57` / `#16483B` | `#66C7A0` / `#3B8E73` | `#8CC1FF` | `#618B7C` | `#16483B` / `#DBE9FF` | `#202F46` / `#E8EEF6` | `#10251F` | `#A0E8C8` |
+| Butler Red | `#7A1E3A` / `#541127` | `#E6A4B9` / `#F0B5C8` | `#E6A4B9` | `#E6A4B9` | `#813353` / `#FFFFFF` | `#202F46` / `#E8EEF6` | `#2F1723` | `#DBE9FF` |
+| Sky Blue | `#315B82` / `#1E3E5C` | `#7DB7E8` / `#8CC1FF` | `#8CC1FF` | `#6686A3` | `#1E3E5C` / `#DBE9FF` | `#202F46` / `#E8EEF6` | `#111F2B` | `#A9D5FF` |
+| Green | `#246B57` / `#16483B` | `#66C7A0` / `#81D9B5` | `#8CC1FF` | `#618B7C` | `#16483B` / `#DBE9FF` | `#202F46` / `#E8EEF6` | `#10251F` | `#A0E8C8` |
 
 #### Dark
 
 | Accent | Brand / deep | Interactive / strong | Focus | Nav selected | Primary control | Secondary control | Selection | Review |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Butler Red | `#7A1E3A` / `#541127` | `#CF7F9A` / `#D58DA5` | `#CF7F9A` | `#CF7F9A` | `#C76F8B` / `#000000` | `#181818` / `#FFFFFF` | `#24141A` | `#FFFFFF` |
-| Sky Blue | `#315B82` / `#1E3E5C` | `#7DB7E8` / `#4F82AF` | `#7DB7E8` | `#6686A3` | `#1E3E5C` / `#FFFFFF` | `#181818` / `#FFFFFF` | `#111F2B` | `#A9D5FF` |
-| Green | `#246B57` / `#16483B` | `#66C7A0` / `#3B8E73` | `#66C7A0` | `#618B7C` | `#16483B` / `#FFFFFF` | `#181818` / `#FFFFFF` | `#10251F` | `#A0E8C8` |
+| Butler Red | `#7A1E3A` / `#541127` | `#E6A4B9` / `#F0B5C8` | `#E6A4B9` | `#E6A4B9` | `#C76F8B` / `#000000` | `#222222` / `#F2F2F2` | `#24141A` | `#FFFFFF` |
+| Sky Blue | `#315B82` / `#1E3E5C` | `#7DB7E8` / `#8CC1FF` | `#7DB7E8` | `#6686A3` | `#1E3E5C` / `#FFFFFF` | `#222222` / `#F2F2F2` | `#111F2B` | `#A9D5FF` |
+| Green | `#246B57` / `#16483B` | `#66C7A0` / `#81D9B5` | `#66C7A0` | `#618B7C` | `#16483B` / `#FFFFFF` | `#222222` / `#F2F2F2` | `#10251F` | `#A0E8C8` |
 
 ### 2.4 Status, disabled, and financial roles
 
 | Role | Light | Navy | Dark | Meaning |
 | --- | --- | --- | --- | --- |
-| Success | `#287A52` | `#4DBA7A` | `#4DBA7A` | Completed or healthy |
-| Warning | `#916814` | `#D4A85B` | `#D4A85B` | Attention without failure |
-| Error | `#B5444C` | `#E16C72` | `#E16C72` | Failure, destructive, or invalid |
-| Information | `#356F9F` | `#8CC1FF` | `#6DA7D8` | Neutral guidance/information |
+| Success | `#226D48` | `#62CD90` | `#62CD90` | Completed or healthy |
+| Warning | `#805B10` | `#DFB76C` | `#D4A85B` | Attention without failure |
+| Error | `#A53C45` | `#F49DA1` | `#F49DA1` | Failure, destructive, or invalid |
+| Information | `#2D638F` | `#8CC1FF` | `#82B9E8` | Neutral guidance/information |
 
 Disabled control backgrounds use tertiary text at 16% alpha in Light and 24% in Navy/Dark. Disabled foregrounds remain opaque tertiary text; component borders follow the implemented disabled style. A disabled control must remain distinct without implying selection.
 
