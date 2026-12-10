@@ -292,6 +292,42 @@ abstract final class ButlerlyTypography {
     fontFeatures: financialAmountFeatures,
   );
 
+  // Reflow thresholds preserve existing layout behavior; these do not cap
+  // the user's system text scale.
+  static bool moderatelyEnlarged(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(controlLabelSize) > 18;
+
+  static bool largeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(controlLabelSize) > 20;
+
+  static bool extraLargeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(controlLabelSize) >= 21;
+
+  static double chartLabelHeight(BuildContext context, TextStyle style) =>
+      MediaQuery.textScalerOf(context).scale(style.fontSize ?? supportingSize) *
+      (style.height ?? 1.2);
+
+  static TextStyle overviewHeading(TextStyle base) => _editorial(base).copyWith(
+    fontSize: 24,
+    height: 1.25,
+    fontWeight: FontWeight.w500,
+  );
+
+  static TextStyle transactionDetailTitle(TextStyle base) =>
+      _editorial(base).copyWith(
+        fontSize: 20,
+        height: 1.3,
+        fontWeight: FontWeight.w500,
+      );
+
+  static TextStyle supportingFinancialValue(TextStyle base) => _systemSans(
+    base,
+    fontSize: supportingSize,
+    height: 1.45,
+    fontWeight: FontWeight.w400,
+    fontFeatures: financialAmountFeatures,
+  );
+
   static TextStyle _editorial(TextStyle? base) =>
       (base ?? const TextStyle()).copyWith(
         fontFamily: editorialFontFamily,
