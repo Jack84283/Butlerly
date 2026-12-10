@@ -92,7 +92,10 @@ class AnalysisSpendingBreakdown extends StatelessWidget {
         ButlerlyChartDatum(
           label: slice.label,
           value: slice.value,
-          color: ButlerlyChartColors.category(slice.categoryId),
+          color: ButlerlyChartColors.categoryForSurface(
+            slice.categoryId,
+            Theme.of(context).cardColor,
+          ),
           valueLabel:
               '${localizedDecimal(context, slice.value.toString())} ${slice.currency ?? ''}'
                   .trim(),
