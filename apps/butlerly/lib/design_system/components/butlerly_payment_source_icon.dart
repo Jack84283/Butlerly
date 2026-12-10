@@ -1,4 +1,5 @@
 import 'package:butlerly/design_system/components/butlerly_issuer_catalog.dart';
+import 'package:butlerly/design_system/tokens/butlerly_transaction_item.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -260,6 +261,52 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
     }
     return ExcludeSemantics(
       child: SizedBox.square(dimension: size, child: symbol),
+    );
+  }
+}
+
+/// Shared transaction-list and desktop-table payment mark. Other payment
+/// source controls retain their original icon presentation.
+class ButlerlyTransactionPaymentMark extends StatelessWidget {
+  const ButlerlyTransactionPaymentMark({
+    required this.mark,
+    required this.size,
+    super.key,
+  });
+
+  final String mark;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = ButlerlyPaymentMarkIcon(mark: mark, size: size);
+    if (!cardPaymentNetworkLabels.containsKey(mark)) return icon;
+    final wideArtwork = const {'visa', 'discover', 'mastercard'}.contains(mark);
+    return Container(
+      key: const ValueKey('transaction-row-card-mark-background'),
+      width: ButlerlyTransactionItemTokens.compactPaymentMarkWidth,
+      height: ButlerlyTransactionItemTokens.compactPaymentMarkHeight,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(
+          ButlerlyTransactionItemTokens.compactPaymentMarkRadius,
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: ButlerlyTransactionItemTokens.compactPaymentMarkPadding(
+            mark,
+          ),
+          vertical: ButlerlyTransactionItemTokens
+              .compactPaymentMarkVerticalPadding(mark),
+        ),
+        child: ClipRect(
+          child: FittedBox(
+            fit: wideArtwork ? BoxFit.fitWidth : BoxFit.contain,
+            child: icon,
+          ),
+        ),
+      ),
     );
   }
 }

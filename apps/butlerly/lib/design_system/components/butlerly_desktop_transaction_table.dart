@@ -461,7 +461,7 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
       child: Row(
         children: [
           if (showSource) ...[
-            ButlerlyPaymentMarkIcon(
+            ButlerlyTransactionPaymentMark(
               mark:
                   masterData.paymentSourceMark(transaction.paymentSourceId) ??
                   'other',

@@ -147,6 +147,11 @@ void main() {
       expect(find.text('Dining'), findsOneWidget);
       expect(find.text('Travel Visa •••• 8421'), findsOneWidget);
       expect(find.byType(ButlerlyPaymentMarkIcon), findsOneWidget);
+      final cardMark = find.byKey(
+        const ValueKey('transaction-row-card-mark-background'),
+      );
+      expect(cardMark, findsOneWidget);
+      expect(tester.getSize(cardMark), const Size(32, 16));
       expect(find.text('September cafe'), findsNothing);
 
       await tester.tap(

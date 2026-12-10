@@ -1789,46 +1789,13 @@ class ButlerlyTransactionListItem extends StatelessWidget {
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final mark = paymentSourceMark ?? 'other';
-      final icon = ButlerlyPaymentMarkIcon(
+      final branded = cardPaymentNetworkLabels.containsKey(mark);
+      final visibleIcon = ButlerlyTransactionPaymentMark(
         mark: mark,
         size: trailing
             ? ButlerlyTransactionItemTokens.compactPaymentMarkSize
             : ButlerlyTransactionItemTokens.directionIconSize,
       );
-      final branded = cardPaymentNetworkLabels.containsKey(mark);
-      final visibleIcon = trailing && branded
-          ? Container(
-              key: const ValueKey('transaction-row-card-mark-background'),
-              width: ButlerlyTransactionItemTokens.compactPaymentMarkWidth,
-              height: ButlerlyTransactionItemTokens.compactPaymentMarkHeight,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(
-                  ButlerlyTransactionItemTokens.compactPaymentMarkRadius,
-                ),
-              ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal:
-                      ButlerlyTransactionItemTokens.compactPaymentMarkPadding(
-                        mark,
-                      ),
-                  vertical: ButlerlyTransactionItemTokens
-                      .compactPaymentMarkVerticalPadding(mark),
-                ),
-                child: ClipRect(
-                  child: FittedBox(
-                    fit: mark == 'visa' ||
-                            mark == 'discover' ||
-                            mark == 'mastercard'
-                        ? BoxFit.fitWidth
-                        : BoxFit.contain,
-                    child: icon,
-                  ),
-                ),
-              ),
-            )
-          : icon;
       final display = trailing ? compactPaymentSource ?? label : label;
       return Tooltip(
         message: label,
@@ -1837,7 +1804,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (constraints.maxWidth >
-                (trailing && branded
+                (branded
                         ? ButlerlyTransactionItemTokens.compactPaymentMarkWidth
                         : ButlerlyTransactionItemTokens.compactPaymentMarkSize) +
                     ButlerlySpacing.small) ...[
