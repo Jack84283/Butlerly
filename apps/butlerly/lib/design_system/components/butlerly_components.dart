@@ -349,7 +349,7 @@ class ButlerlyCardHeader extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final stacked =
-          MediaQuery.textScalerOf(context).scale(14) > 20 ||
+          ButlerlyTypography.largeText(context) ||
           (!keepActionInlineAtCompactWidth && constraints.maxWidth < 280) ||
           // Inactive branches can briefly receive a very narrow layout while
           // an adaptive route is being rebuilt. Keep the action reachable
@@ -799,9 +799,9 @@ class ButlerlyKeyValueRow extends StatelessWidget {
                   value!,
                   textAlign: TextAlign.right,
                   style: financialAmount
-                      ? const TextStyle(
-                          fontFeatures:
-                              ButlerlyTypography.financialAmountFeatures,
+                      ? ButlerlyTypography.detailFieldValue(
+                          DefaultTextStyle.of(context).style,
+                          financial: true,
                         )
                       : null,
                 ),
@@ -1572,7 +1572,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
 
   bool _dashboardReflows(BuildContext context) =>
       variant == ButlerlyTransactionRowVariant.dashboard &&
-      MediaQuery.textScalerOf(context).scale(14) > 20;
+      ButlerlyTypography.largeText(context);
 
   Widget _titleInHeader(BuildContext context) => _title(context);
 
