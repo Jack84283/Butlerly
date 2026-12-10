@@ -6,6 +6,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('financial metrics and performance follow appearance, not accent', () {
+    for (final accent in ButlerlyColorTheme.values) {
+      for (final theme in [
+        AppTheme.lightFor(accent),
+        AppTheme.navyFor(accent),
+        AppTheme.darkFor(accent),
+      ]) {
+        final colors = theme.extension<ButlerlySemanticColors>()!;
+        final metrics = ButlerlyHomeColorTokens.forColors(colors);
+        expect(metrics.income, colors.success);
+        expect(metrics.spending, colors.error);
+        expect(metrics.net, colors.info);
+        expect(metrics.onMetric, colors.primaryText);
+        expect(metrics.performance(10), metrics.income);
+        expect(metrics.performance(-10), metrics.spending);
+        expect(metrics.performance(10, isSpending: true), metrics.spending);
+        expect(metrics.performance(-10, isSpending: true), metrics.income);
+        expect(metrics.performance(10, isCount: true), colors.secondaryText);
+        expect(metrics.performance(0), colors.secondaryText);
+        expect(metrics.performance(null), colors.secondaryText);
+      }
+    }
+  });
+
   test('Home uses consistent financial and card typography across modes', () {
     final compact = ButlerlyHomeTypographyTokens.forMode(
       ButlerlyLayoutMode.compact,
@@ -128,7 +152,7 @@ void main() {
       expect(design?.colors.background, colors.background);
       expect(design?.colors.primaryText, colors.primaryText);
       expect(design?.colors.interactive, colors.interactive);
-      expect(design?.homeColors.onMetric, Colors.white);
+      expect(design?.homeColors.onMetric, colors.primaryText);
       expect(design?.geometry.cardGap, ButlerlySpacing.cardGap);
     }
   });
