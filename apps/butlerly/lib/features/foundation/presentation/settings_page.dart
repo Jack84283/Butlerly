@@ -1,4 +1,3 @@
-import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'dart:async';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
@@ -11,6 +10,7 @@ import 'package:butlerly/design_system/components/butlerly_local_protection_bann
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/legal_licenses_page.dart';
 import 'package:butlerly/features/foundation/presentation/time_zone_catalog.dart';
 import 'package:butlerly/features/help/presentation/help_copy.dart';

@@ -1,6 +1,6 @@
-import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
 
 /// Local protection status shown on the desktop More and Privacy pages.
