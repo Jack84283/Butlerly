@@ -1767,7 +1767,7 @@ class _CategorySummaryItem extends StatelessWidget {
     final categoryId = analysisCategoryId(metric);
     final label = analysisDimension(context, metric, masterData);
     final identity = ButlerlyCategoryIdentity.forBuiltInId(categoryId);
-    final color = ButlerlyChartColors.category(categoryId);
+    final color = ButlerlyChartColors.categoryForSurface(categoryId, context.colors.cardSurface);
     final icon = identity == null
         ? Container(
             width: ButlerlySize.categoryIconContainer,
