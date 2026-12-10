@@ -41,7 +41,7 @@ void main() {
       );
       expect(
         theme.iconButtonTheme.style?.backgroundColor?.resolve({}),
-        colors.subtleSurface,
+        colors.tertiaryActionSurface,
       );
       expect(
         theme.iconButtonTheme.style?.tapTargetSize,
@@ -122,7 +122,7 @@ void main() {
   });
 
   test('Butler Red uses red accents in Light, Dark and Navy', () {
-    const selectedRed = Color(0xFFCF7F9A);
+    const selectedRed = Color(0xFFE6A4B9);
     final light = AppTheme.lightFor(ButlerlyColorTheme.butlerRed);
     final dark = AppTheme.darkFor(ButlerlyColorTheme.butlerRed);
     final navy = AppTheme.navyFor(ButlerlyColorTheme.butlerRed);
