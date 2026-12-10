@@ -8,6 +8,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('all appearances share the approved typography baseline', () {
+    for (final accent in ButlerlyColorTheme.values) {
+      for (final theme in [
+        AppTheme.lightFor(accent),
+        AppTheme.navyFor(accent),
+        AppTheme.darkFor(accent),
+      ]) {
+        expect(theme.textTheme.bodyMedium!.fontSize, 15);
+        expect(theme.textTheme.bodySmall!.fontSize, 13);
+        expect(theme.textTheme.bodyLarge!.fontSize, 16);
+        expect(theme.textTheme.labelLarge!.fontSize, 14);
+        expect(ButlerlyTypography.navigationLabelFontSize, 12);
+      }
+    }
+  });
+
   test('button styles use capsule geometry and theme-aware role surfaces', () {
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       final colors = theme.extension<ButlerlySemanticColors>()!;
@@ -232,32 +248,32 @@ void main() {
         (role: ButlerlyTypography.pageIntro(base.bodyLarge!), size: 16),
         (role: ButlerlyTypography.brandTitle(base.headlineLarge!), size: 20),
         (role: ButlerlyTypography.cardTitle(base.titleLarge!), size: 18),
-        (role: ButlerlyTypography.compactCardTitle(base.titleLarge!), size: 16),
+        (role: ButlerlyTypography.compactCardTitle(base.titleLarge!), size: 18),
         (role: ButlerlyTypography.cardSubtitle(base.bodySmall!), size: 14),
         (role: ButlerlyTypography.cardAction(base.labelLarge!), size: 14),
         (role: ButlerlyTypography.metricLabel(base.labelLarge!), size: 14),
         (
           role: ButlerlyTypography.homeSummaryMetricLabel(base.labelLarge!),
-          size: 13,
+          size: 14,
         ),
         (role: ButlerlyTypography.metricValue(base.titleLarge!), size: 24),
         (
           role: ButlerlyTypography.homeSummaryMetricValue(base.titleLarge!),
-          size: 14,
+          size: 24,
         ),
         (role: ButlerlyTypography.metricChange(base.bodySmall!), size: 14),
         (
           role: ButlerlyTypography.compactMetricChange(base.bodySmall!),
-          size: 12,
+          size: 14,
         ),
         (
           role: ButlerlyTypography.homeSummaryMetricChange(base.bodySmall!),
-          size: 11,
+          size: 14,
         ),
         (role: ButlerlyTypography.rowTitle(base.bodyLarge!), size: 16),
         (role: ButlerlyTypography.rowMetadata(base.bodySmall!), size: 14),
         (role: ButlerlyTypography.rowAmount(base.titleMedium!), size: 16),
-        (role: ButlerlyTypography.badgeLabel(base.bodySmall!), size: 13),
+        (role: ButlerlyTypography.badgeLabel(base.bodySmall!), size: 12),
       ];
       for (final spec in roleSizes) {
         expect(spec.role.fontSize, spec.size);
@@ -273,7 +289,7 @@ void main() {
       expect(ButlerlyTypography.cardTitle(base.titleLarge!).fontSize, 18);
       expect(
         ButlerlyTypography.compactCardTitle(base.titleLarge!).fontSize,
-        16,
+        18,
       );
       expect(
         ButlerlyTypography.compactMetricValue(base.titleLarge!).fontSize,
