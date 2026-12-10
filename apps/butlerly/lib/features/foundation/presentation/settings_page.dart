@@ -787,8 +787,8 @@ class _DesktopMoreCard extends StatelessWidget {
               child: Text(
                 title,
                 style: ButlerlyTypography.settingTitle(
-                Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
-              ),
+                  Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
+                ),
               ),
             ),
           ],

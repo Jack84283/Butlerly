@@ -1410,13 +1410,15 @@ class _DesktopPrivacyCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: ButlerlyTypography.settingTitle(
-                Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
-              ).copyWith(
-                      color: danger
-                          ? Theme.of(context).colorScheme.error
-                          : null,
-                    ),
+                    style:
+                        ButlerlyTypography.settingTitle(
+                          Theme.of(context).textTheme.titleMedium ??
+                              const TextStyle(),
+                        ).copyWith(
+                          color: danger
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
                   ),
                   const SizedBox(height: ButlerlySpacing.xxs),
                   Text(description, style: _subtitleStyle(context)),
@@ -1481,13 +1483,15 @@ class _DesktopPrivacyAction extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: ButlerlyTypography.cardAction(
-                Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
-              ).copyWith(
-                      color: danger
-                          ? Theme.of(context).colorScheme.error
-                          : null,
-                    ),
+                    style:
+                        ButlerlyTypography.cardAction(
+                          Theme.of(context).textTheme.bodyMedium ??
+                              const TextStyle(),
+                        ).copyWith(
+                          color: danger
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
                   ),
                   const SizedBox(height: ButlerlySpacing.xxs),
                   Text(description, style: _subtitleStyle(context)),

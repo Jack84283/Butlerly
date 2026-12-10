@@ -518,8 +518,8 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
           Text(
             context.l10n.text('paymentSources'),
             style: ButlerlyTypography.cardTitle(
-                Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
-              ).copyWith(color: context.colors.primaryText),
+              Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+            ).copyWith(color: context.colors.primaryText),
           ),
           const SizedBox(height: ButlerlySpacing.compact),
           ButlerlyDesktopInnerCard(

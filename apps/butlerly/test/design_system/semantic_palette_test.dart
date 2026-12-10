@@ -14,25 +14,41 @@ void main() {
         AppTheme.darkFor(accent),
       ]) {
         final colors = theme.extension<ButlerlySemanticColors>()!;
-        expect(colors.cardSurface.computeLuminance(),
-            greaterThan(colors.background.computeLuminance()));
-        expect(colors.subtleSurface.computeLuminance(),
-            greaterThan(colors.cardSurface.computeLuminance()));
-        expect(colors.elevatedSurface.computeLuminance(),
-            greaterThanOrEqualTo(colors.subtleSurface.computeLuminance()));
+        expect(
+          colors.cardSurface.computeLuminance(),
+          greaterThan(colors.background.computeLuminance()),
+        );
+        expect(
+          colors.subtleSurface.computeLuminance(),
+          greaterThan(colors.cardSurface.computeLuminance()),
+        );
+        expect(
+          colors.elevatedSurface.computeLuminance(),
+          greaterThanOrEqualTo(colors.subtleSurface.computeLuminance()),
+        );
         for (final surface in [
-          colors.background, colors.cardSurface, colors.subtleSurface,
-          colors.elevatedSurface, colors.inputSurface,
+          colors.background,
+          colors.cardSurface,
+          colors.subtleSurface,
+          colors.elevatedSurface,
+          colors.inputSurface,
         ]) {
           for (final text in [
-            colors.primaryText, colors.secondaryText, colors.tertiaryText,
-            colors.success, colors.error, colors.warning, colors.info,
+            colors.primaryText,
+            colors.secondaryText,
+            colors.tertiaryText,
+            colors.success,
+            colors.error,
+            colors.warning,
+            colors.info,
           ]) {
             expect(_contrast(text, surface), greaterThanOrEqualTo(4.5));
           }
         }
-        expect(_contrast(colors.inputBorder, colors.inputSurface),
-            greaterThanOrEqualTo(3));
+        expect(
+          _contrast(colors.inputBorder, colors.inputSurface),
+          greaterThanOrEqualTo(3),
+        );
       }
     }
   });
@@ -112,16 +128,10 @@ void main() {
         expect(buttons.secondaryFill, colors.secondaryActionSurface);
         expect(buttons.secondaryBorder, colors.border);
         expect(buttons.secondaryText, colors.primaryText);
-        expect(
-          buttons.tertiaryFill,
-          colors.tertiaryActionSurface,
-        );
+        expect(buttons.tertiaryFill, colors.tertiaryActionSurface);
         expect(buttons.chipFill, buttons.tertiaryFill);
         expect(buttons.chipBorder, colors.border);
-        expect(
-          buttons.segmentFill,
-          colors.segmentSurface,
-        );
+        expect(buttons.segmentFill, colors.segmentSurface);
         expect(buttons.segmentBorder, colors.border);
         expect(
           _contrast(theme.colorScheme.primary, theme.colorScheme.onPrimary),

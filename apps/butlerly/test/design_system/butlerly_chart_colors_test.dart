@@ -22,8 +22,7 @@ void main() {
       for (final color in colors) {
         final a = color.computeLuminance();
         final b = surface.computeLuminance();
-        final ratio = a > b ? (a + 0.05) / (b + 0.05)
-            : (b + 0.05) / (a + 0.05);
+        final ratio = a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
         expect(ratio, greaterThanOrEqualTo(3));
       }
     }
@@ -39,8 +38,7 @@ void main() {
         final color = ButlerlyChartColors.categoryForSurface(id, surface);
         final a = color.computeLuminance();
         final b = surface.computeLuminance();
-        final ratio = a > b ? (a + 0.05) / (b + 0.05)
-            : (b + 0.05) / (a + 0.05);
+        final ratio = a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
         expect(ratio, greaterThanOrEqualTo(3));
       }
     }

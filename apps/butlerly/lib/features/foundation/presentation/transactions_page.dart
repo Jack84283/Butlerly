@@ -549,9 +549,15 @@ class _TransactionsPageState extends State<TransactionsPage> {
                             child: Text(
                               _transactionsTotalAmount(context, visible),
                               textAlign: TextAlign.end,
-                              style: ButlerlyTypography.supportingFinancialValue(
-                                  Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
-                                ).copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                              style:
+                                  ButlerlyTypography.supportingFinancialValue(
+                                    Theme.of(context).textTheme.bodySmall ??
+                                        const TextStyle(),
+                                  ).copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
                             ),
                           ),
                         ),
@@ -1871,7 +1877,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final stackSummary =
-                      constraints.maxWidth < 320 || ButlerlyTypography.largeText(context);
+                      constraints.maxWidth < 320 ||
+                      ButlerlyTypography.largeText(context);
                   final identity = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -1882,7 +1889,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: ButlerlyTypography.transactionDetailTitle(
-                          Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+                          Theme.of(context).textTheme.titleLarge ??
+                              const TextStyle(),
                         ),
                       ),
                       const SizedBox(height: ButlerlySpacing.micro),
@@ -1909,7 +1917,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                               transaction.amount,
                             ),
                             style: ButlerlyTypography.metricValue(
-                              Theme.of(context).textTheme.headlineSmall ?? const TextStyle(),
+                              Theme.of(context).textTheme.headlineSmall ??
+                                  const TextStyle(),
                             ),
                           ),
                         ),
@@ -2177,8 +2186,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   Widget _detailActions(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final stackActions =
-          constraints.maxWidth < 360 ||
-          ButlerlyTypography.largeText(context);
+          constraints.maxWidth < 360 || ButlerlyTypography.largeText(context);
       final editButton = OutlinedButton.icon(
         key: const ValueKey('transaction-detail-edit-button'),
         onPressed: _editTransaction,
