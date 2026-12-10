@@ -180,7 +180,7 @@ void main() {
       final intro = find.byKey(const ValueKey('home-intro'));
       expect(tester.widget<Text>(brand).style?.fontSize, 24);
       final taglineText = tester.widget<Text>(brandTagline);
-      expect(taglineText.style?.fontSize, 13);
+      expect(taglineText.style?.fontSize, 14);
       expect(taglineText.style?.color, const Color(0xFF784B0B));
       expect(
         taglineText.style?.fontFamily,

@@ -61,21 +61,21 @@ void main() {
     final colors = AppTheme.dark.extension<ButlerlySemanticColors>()!;
 
     expect(colors.background, const Color(0xFF0D0D0D));
-    expect(colors.subtleSurface, const Color(0xFF222222));
-    expect(colors.surface, const Color(0xFF181818));
-    expect(colors.dashboardSurface, const Color(0xFF181818));
-    expect(colors.elevatedSurface, const Color(0xFF292B2D));
+    expect(colors.subtleSurface, const Color(0xFF333333));
+    expect(colors.surface, const Color(0xFF202020));
+    expect(colors.dashboardSurface, const Color(0xFF202020));
+    expect(colors.elevatedSurface, const Color(0xFF404040));
     expect(colors.secondaryText, const Color(0xFFB4B4B4));
-    expect(colors.primaryText, const Color(0xFFFFFFFF));
+    expect(colors.primaryText, const Color(0xFFF2F2F2));
   });
 
   test('light theme uses the approved off-white surface palette', () {
     final colors = AppTheme.light.extension<ButlerlySemanticColors>()!;
 
-    expect(colors.background, const Color(0xFFF2F3F7));
-    expect(colors.surface, const Color(0xFFFFFFFF));
-    expect(colors.subtleSurface, const Color(0xFFEBEFF5));
-    expect(colors.dashboardSurface, const Color(0xFFFFFFFF));
+    expect(colors.background, const Color(0xFFE2E7EF));
+    expect(colors.surface, const Color(0xFFF2F4F8));
+    expect(colors.subtleSurface, const Color(0xFFFFFFFF));
+    expect(colors.dashboardSurface, const Color(0xFFF2F4F8));
     expect(colors.elevatedSurface, const Color(0xFFFFFFFF));
     expect(colors.cardDivider, const Color(0xFFD5DEE9));
     expect(colors.border, const Color(0xFFD5DEE9));

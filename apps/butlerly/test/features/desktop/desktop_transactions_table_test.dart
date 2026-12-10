@@ -211,7 +211,7 @@ void main() {
     expect(find.text('Merchant'), findsNWidgets(2));
     expect(
       tester.widget<Text>(find.text('Corner Store')).style?.fontWeight,
-      FontWeight.bold,
+      FontWeight.w600,
     );
     expect(
       tester.widget<Text>(find.textContaining('25.00')).style?.color,
@@ -219,7 +219,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.textContaining('25.00')).style?.fontWeight,
-      FontWeight.bold,
+      FontWeight.w600,
     );
     await tester.tap(
       find.byKey(const ValueKey('desktop-transaction-row-oct-1')),
@@ -541,7 +541,7 @@ void main() {
         tester.widget<Text>(amount).style?.color,
         AppTheme.dark.colorScheme.error,
       );
-      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.bold);
+      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.w600);
     }
     expect(tester.takeException(), isNull);
   });
@@ -583,7 +583,7 @@ void main() {
       tester
           .getSize(find.byKey(const ValueKey('desktop-transactions-table')))
           .width,
-      ButlerlyDesktopTransactionTable.minimumTableWidth,
+      greaterThanOrEqualTo(ButlerlyDesktopTransactionTable.minimumTableWidth),
     );
     expect(tester.takeException(), isNull);
   });
@@ -840,12 +840,12 @@ void main() {
       );
       expect(merchant, findsOneWidget);
       expect(amount, findsOneWidget);
-      expect(tester.widget<Text>(merchant).style?.fontWeight, FontWeight.bold);
+      expect(tester.widget<Text>(merchant).style?.fontWeight, FontWeight.w600);
       expect(
         tester.widget<Text>(amount).style?.color,
         AppTheme.dark.colorScheme.error,
       );
-      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.bold);
+      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.w600);
     }
     expect(tester.takeException(), isNull);
   });

@@ -703,7 +703,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     for (final entry in [
-      (size: const Size(390, 844), title: 14.0, meta: 13.0, badge: 11.0),
+      (size: const Size(390, 844), title: 15.0, meta: 13.0, badge: 12.0),
       (size: const Size(900, 1200), title: 15.0, meta: 14.0, badge: 12.0),
       (size: const Size(1200, 800), title: 15.0, meta: 14.0, badge: 12.0),
     ]) {
@@ -731,7 +731,7 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.text('−20.00 USD')).style?.fontSize,
-        entry.title,
+        16.0,
       );
       expect(
         tester.widget<Text>(find.text('Visa')).style?.fontSize,

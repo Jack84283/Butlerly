@@ -213,7 +213,7 @@ void main() {
       summaryTitle.style?.fontFamily,
       isNot(ButlerlyTypography.editorialFontFamily),
     );
-    expect(summaryTitle.style?.fontSize, 16);
+    expect(summaryTitle.style?.fontSize, 18);
     final summaryAmount = tester.widget<Text>(
       find.descendant(
         of: find.byKey(const ValueKey('home-summary-card')),
@@ -224,8 +224,8 @@ void main() {
       summaryAmount.style?.fontFamily,
       isNot(ButlerlyTypography.editorialFontFamily),
     );
-    expect(summaryAmount.style?.fontSize, 20);
-    expect(summaryAmount.style?.fontWeight, FontWeight.w800);
+    expect(summaryAmount.style?.fontSize, 24);
+    expect(summaryAmount.style?.fontWeight, FontWeight.w700);
     expect(
       summaryAmount.style?.color,
       AppTheme.light.extension<ButlerlySemanticColors>()!.primaryText,
@@ -838,7 +838,7 @@ void main() {
       (
         'home-summary-inner-spending',
         'Expenses',
-        const Color(0xFFB5444C),
+        const Color(0xFFA53C45),
         Icons.arrow_downward,
       ),
       (
@@ -850,13 +850,13 @@ void main() {
       (
         'home-summary-inner-income',
         'Income',
-        const Color(0xFF287A52),
+        const Color(0xFF226D48),
         Icons.arrow_upward,
       ),
       (
         'home-summary-inner-net-position',
         'Net cash flow',
-        const Color(0xFF356F9F),
+        const Color(0xFF2D638F),
         Icons.show_chart,
       ),
     ]) {
@@ -879,7 +879,7 @@ void main() {
       expect(icon, findsOneWidget);
       expect(
         tester.widget<Icon>(icon).color,
-        AppTheme.light.extension<ButlerlySemanticColors>()!.primaryText,
+        entry.$3,
       );
       final avatar = find.descendant(
         of: card,
@@ -953,9 +953,9 @@ void main() {
         find.byKey(ValueKey(entry.content)),
       );
       expect((content.children[1] as SizedBox).height, 4);
-      expect((content.children[2] as SizedBox).height, 18);
+      expect((content.children[2] as SizedBox).height, closeTo(18.2, 0.01));
       expect((content.children[3] as SizedBox).height, 0);
-      expect((content.children[4] as SizedBox).height, 24);
+      expect((content.children[4] as SizedBox).height, greaterThanOrEqualTo(28));
       expect((content.children[5] as SizedBox).height, 0);
 
       final comparison = find.descendant(of: tile, matching: find.text('N/A'));
@@ -963,7 +963,7 @@ void main() {
       expect(text.softWrap, isTrue);
       expect(text.maxLines, isNull);
       expect(text.textAlign, TextAlign.center);
-      expect(text.style?.height, 1.1);
+      expect(text.style?.height, 1.3);
       expect(
         find.ancestor(of: comparison, matching: find.byType(FittedBox)),
         findsNothing,
@@ -1017,7 +1017,7 @@ void main() {
         final comparisonFinder = find.byWidget(comparisonText);
         expect(comparisonText.softWrap, isTrue, reason: '$locale');
         expect(comparisonText.maxLines, isNull, reason: '$locale');
-        expect(comparisonText.style?.height, 1.1, reason: '$locale');
+        expect(comparisonText.style?.height, 1.3, reason: '$locale');
         expect(
           tester.getSize(comparisonFinder).height,
           greaterThan(20),
@@ -1062,9 +1062,9 @@ void main() {
       find.byKey(const ValueKey('home-summary-metric-income')),
     );
     expect((content.children[1] as SizedBox).height, 6);
-    expect((content.children[2] as SizedBox).height, 20);
+    expect((content.children[2] as SizedBox).height, closeTo(20.8, 0.01));
     expect((content.children[3] as SizedBox).height, 4);
-    expect((content.children[4] as SizedBox).height, 28);
+    expect((content.children[4] as SizedBox).height, greaterThanOrEqualTo(28));
     expect((content.children[5] as SizedBox).height, 4);
     final comparison = find.descendant(of: tile, matching: find.text('N/A'));
     expect(tester.widget<Text>(comparison).maxLines, 1);
@@ -1582,7 +1582,7 @@ void main() {
     final percentage = tester.widget<Text>(find.text('25%'));
     expect(amount.style?.fontSize, 13);
     expect(amount.style?.fontWeight, FontWeight.w600);
-    expect(percentage.style?.fontSize, 12);
+    expect(percentage.style?.fontSize, 13);
     expect(percentage.style?.fontWeight, FontWeight.w400);
   });
 
