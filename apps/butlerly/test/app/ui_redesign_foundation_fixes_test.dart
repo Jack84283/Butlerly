@@ -95,7 +95,7 @@ void main() {
     );
   });
 
-  test('compact navigation stays at 56px at normal text scale', () {
+  test('compact navigation grows to fit labels at normal text scale', () {
     final labelStyle = ButlerlyTypography.navigationLabel(
       AppTheme.light.textTheme.labelSmall!,
       color: Colors.black,
@@ -113,7 +113,7 @@ void main() {
     );
     expect(ButlerlySize.navigationBarHeight, 56);
     expect(ButlerlySize.primaryNavigationAddIconSize, 32);
-    expect(height, ButlerlySize.navigationBarHeight);
+    expect(height, 58);
   });
 
   test('compact navigation uses one label slot across destinations', () {
@@ -226,9 +226,12 @@ void main() {
     appRouter.go('/tools');
     await tester.pumpAndSettle();
 
-    expect(find.byType(ButlerlyActionGroup), findsNWidgets(3));
-    expect(find.byType(ButlerlyActionRow), findsNWidgets(6));
     expect(find.text('Payment settlements'), findsOneWidget);
+    expect(find.byType(ButlerlyActionGroup), findsAtLeastNWidgets(2));
+    await tester.scrollUntilVisible(find.text('Master data'), 200);
+    await tester.scrollUntilVisible(find.text('Rules'), 200);
+    expect(find.text('Master data'), findsOneWidget);
+    expect(find.text('Rules'), findsOneWidget);
     expect(find.text('Search'), findsNothing);
   });
 

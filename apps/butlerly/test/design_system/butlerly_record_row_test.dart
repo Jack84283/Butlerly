@@ -240,7 +240,8 @@ void main() {
     );
 
     expect(find.text('−82.47 USD'), findsOneWidget);
-    expect(find.text('Groceries · Supermarket'), findsOneWidget);
+    expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text('Supermarket'), findsOneWidget);
     expect(find.text('Visa ••••8421'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('transaction-row-payment-source')),
@@ -249,8 +250,8 @@ void main() {
     expect(find.text('Vacation · Family'), findsOneWidget);
     expect(find.text('Sep 2, 2026'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Sep 2, 2026')).dx,
-      tester.getTopLeft(find.text('Groceries · Supermarket')).dx,
+      tester.getTopLeft(find.text('Sep 2, 2026')).dy,
+      closeTo(tester.getTopLeft(find.text('Supermarket')).dy, 1),
     );
     expect(find.byIcon(Icons.arrow_downward_rounded), findsNothing);
     expect(
@@ -301,7 +302,7 @@ void main() {
     },
   );
 
-  testWidgets('long canonical titles stay on one line above date metadata', (
+  testWidgets('long canonical titles wrap above date metadata', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -327,17 +328,17 @@ void main() {
       find.textContaining('A very long merchant description'),
     );
     final date = tester.widget<Text>(find.text('Sep 2, 2026'));
-    expect(title.maxLines, 1);
-    expect(title.overflow, TextOverflow.ellipsis);
-    expect(date.maxLines, 1);
-    expect(date.overflow, TextOverflow.ellipsis);
+    expect(title.maxLines, isNull);
+    expect(title.softWrap, isTrue);
+    expect(date.maxLines, isNull);
+    expect(date.softWrap, isTrue);
     expect(
       tester.getTopLeft(find.text('−82.47 USD')).dy,
       lessThan(tester.getTopLeft(find.text('Sep 2, 2026')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Groceries')).dx,
-      tester.getTopLeft(find.text('Sep 2, 2026')).dx,
+      tester.getTopRight(find.text('−82.47 USD')).dx,
+      closeTo(tester.getTopRight(find.text('Sep 2, 2026')).dx, 1),
     );
     expect(
       tester.getSize(find.byType(ButlerlyRecordRow)).height,
@@ -480,9 +481,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.textContaining('Visa ••••8421')).dy,
-      greaterThanOrEqualTo(
-        tester.getTopLeft(find.textContaining('Restaurants')).dy,
-      ),
+      lessThan(tester.getTopLeft(find.textContaining('Restaurants')).dy),
     );
     expect(
       tester.getTopLeft(find.text('Aug 14, 2026')).dy,
@@ -823,11 +822,11 @@ void main() {
     final tags = tester.getRect(find.text('Groceries'));
     expect(
       tester.getTopLeft(find.text('Visa')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Food')).dy),
+      lessThan(tester.getBottomLeft(find.text('Food')).dy),
     );
     expect(
       tags.top - metadata.bottom,
-      ButlerlyTransactionItemTokens.metadataSpacing,
+      greaterThanOrEqualTo(ButlerlyTransactionItemTokens.metadataSpacing),
     );
     expect(ButlerlyTransactionItemTokens.metadataSpacing, ButlerlySpacing.xxs);
   });

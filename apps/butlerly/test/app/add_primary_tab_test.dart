@@ -141,6 +141,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Tools'));
     await tester.pumpAndSettle();
     expect(find.text('Review'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Master data'), 200);
+    await tester.scrollUntilVisible(find.text('Rules'), 200);
     expect(find.text('Master data'), findsOneWidget);
     expect(find.text('Rules'), findsOneWidget);
 
