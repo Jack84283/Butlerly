@@ -17,17 +17,18 @@ void main() {
         final dark = AppTheme.darkFor(
           accent,
         ).extension<ButlerlySemanticColors>()!;
-        expect(light.success, const Color(0xFF287A52));
-        expect(light.warning, const Color(0xFF916814));
-        expect(light.error, const Color(0xFFB5444C));
-        expect(light.info, const Color(0xFF356F9F));
+        expect(light.success, const Color(0xFF226D48));
+        expect(light.warning, const Color(0xFF805B10));
+        expect(light.error, const Color(0xFFA53C45));
+        expect(light.info, const Color(0xFF2D638F));
         for (final colors in [navy, dark]) {
-          expect(colors.success, const Color(0xFF4DBA7A));
-          expect(colors.warning, const Color(0xFFD4A85B));
-          expect(colors.error, const Color(0xFFE16C72));
+          expect(colors.success, const Color(0xFF62CD90));
+          expect(colors.error, const Color(0xFFF49DA1));
         }
+        expect(navy.warning, const Color(0xFFDFB76C));
+        expect(dark.warning, const Color(0xFFD4A85B));
         expect(navy.info, const Color(0xFF8CC1FF));
-        expect(dark.info, const Color(0xFF6DA7D8));
+        expect(dark.info, const Color(0xFF82B9E8));
       }
     },
   );
