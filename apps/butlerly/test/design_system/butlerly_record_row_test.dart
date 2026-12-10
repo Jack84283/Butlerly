@@ -107,11 +107,14 @@ void main() {
         ),
       );
       expect(paymentIcon.mark, 'wechatPay');
-      expect(paymentIcon.size, 18);
+      expect(
+        paymentIcon.size,
+        size.width < ButlerlySize.compactBreakpoint ? 24 : 18,
+      );
       if (size.width < ButlerlySize.compactBreakpoint) {
         expect(
-          tester.getTopLeft(sourceRow).dy,
-          closeTo(tester.getTopLeft(category).dy, 4),
+          tester.getCenter(sourceRow).dy,
+          closeTo(tester.getCenter(category).dy, 4),
         );
       } else {
         expect(

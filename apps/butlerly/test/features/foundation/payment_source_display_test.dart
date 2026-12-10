@@ -9,6 +9,43 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('compact labels preserve digits and avoid ambiguous abbreviations', () {
+    final costco = PaymentSource(
+      id: PaymentSourceId('costco'),
+      name: 'Citi Costco',
+      type: PaymentSourceType.card,
+      lastFour: '9988',
+    );
+    final discover = PaymentSource(
+      id: PaymentSourceId('discover'),
+      name: 'Discover Card',
+      type: PaymentSourceType.card,
+      lastFour: '7951',
+    );
+    final cash = PaymentSource(
+      id: PaymentSourceId('cash'),
+      name: 'Cash',
+      type: PaymentSourceType.cash,
+    );
+    expect(compactPaymentSourceLabels([costco, discover, cash]), {
+      'costco': 'Citi •9988',
+      'discover': 'Discover •7951',
+      'cash': 'Cash',
+    });
+    final other = PaymentSource(
+      id: PaymentSourceId('other'),
+      name: 'Citi',
+      type: PaymentSourceType.card,
+      lastFour: '9988',
+    );
+    expect(
+      compactPaymentSourceLabels([costco, other])['costco'],
+      paymentSourceDisplayLabel(costco),
+    );
+    expect(paymentSourceDisplayLabel(costco), 'Citi Costco •••• 9988');
+  });
+
+
   test('credit-card display includes stored last four digits', () {
     final source = PaymentSource(
       id: PaymentSourceId('card-1'),

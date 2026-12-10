@@ -127,9 +127,9 @@ void main() {
           widget.padding ==
               EdgeInsets.fromLTRB(
                 ButlerlyTransactionItemTokens.horizontalInset,
-                ButlerlyTransactionItemTokens.topPadding,
+                ButlerlyTransactionItemTokens.compactVerticalPadding,
                 ButlerlyTransactionItemTokens.horizontalInset,
-                ButlerlyTransactionItemTokens.bottomPadding,
+                ButlerlyTransactionItemTokens.compactVerticalPadding,
               ),
     );
     expect(rowPadding, findsOneWidget);
