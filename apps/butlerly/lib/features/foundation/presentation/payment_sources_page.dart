@@ -1,3 +1,4 @@
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/core/evidence/local_ocr_service.dart';
@@ -516,11 +517,9 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
         children: [
           Text(
             context.l10n.text('paymentSources'),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: context.colors.primaryText,
-            ),
+            style: ButlerlyTypography.cardTitle(
+                Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+              ).copyWith(color: context.colors.primaryText),
           ),
           const SizedBox(height: ButlerlySpacing.compact),
           ButlerlyDesktopInnerCard(
