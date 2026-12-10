@@ -1379,7 +1379,6 @@ class _DesktopCategoryLeadingIcon extends StatelessWidget {
 
 // Applies to colored fills only; text and icons stay fully opaque for contrast.
 // Match device Home: the selected month is solid, other months are muted.
-const double _desktopHomeActionTintOpacity = 0.18;
 const TextStyle _desktopHomeCardTitleStyle = TextStyle(
   fontSize: 16,
   fontWeight: FontWeight.w700,
@@ -1753,12 +1752,12 @@ class _DesktopAction extends StatelessWidget {
     final tint =
         tintColor ??
         (icon == Icons.fact_check_outlined || icon == Icons.copy_outlined
-            ? const Color(0xFFE64A4F)
+            ? ButlerlyOperationalColors.unusual(context.colors.cardSurface)
             : icon == Icons.upload_file_outlined
-            ? const Color(0xFF216FE8)
+            ? ButlerlyOperationalColors.importSource(context.colors.cardSurface)
             : icon == Icons.payments_outlined
-            ? const Color(0xFF159D72)
-            : const Color(0xFF8560D4));
+            ? ButlerlyOperationalColors.payment(context.colors.cardSurface)
+            : ButlerlyOperationalColors.other(context.colors.cardSurface));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = isDark
         ? Colors.white
@@ -1767,7 +1766,7 @@ class _DesktopAction extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
-        color: tint.withValues(alpha: _desktopHomeActionTintOpacity),
+        color: tint.withValues(alpha: ButlerlyOpacity.operationalTint),
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -2186,16 +2185,16 @@ IconData _desktopInsightGroupIcon(InsightPresentationGroup group) =>
       InsightPresentationGroup.other => Icons.insights_outlined,
     };
 
-Color _desktopInsightGroupTint(InsightPresentationGroup group) =>
+Color _desktopInsightGroupTint(BuildContext context, InsightPresentationGroup group) =>
     switch (group) {
-      InsightPresentationGroup.unusual => const Color(0xFFE64A4F),
-      InsightPresentationGroup.largePurchase => const Color(0xFFC65D00),
-      InsightPresentationGroup.category => const Color(0xFF8560D4),
-      InsightPresentationGroup.subcategory => const Color(0xFF2878B5),
-      InsightPresentationGroup.tag => const Color(0xFF007C83),
-      InsightPresentationGroup.merchant => const Color(0xFF8A6411),
-      InsightPresentationGroup.paymentSource => const Color(0xFF216FE8),
-      InsightPresentationGroup.other => const Color(0xFF8560D4),
+      InsightPresentationGroup.unusual => ButlerlyOperationalColors.unusual(context.colors.cardSurface),
+      InsightPresentationGroup.largePurchase => ButlerlyOperationalColors.largePurchase(context.colors.cardSurface),
+      InsightPresentationGroup.category => ButlerlyOperationalColors.other(context.colors.cardSurface),
+      InsightPresentationGroup.subcategory => ButlerlyOperationalColors.subcategory(context.colors.cardSurface),
+      InsightPresentationGroup.tag => ButlerlyOperationalColors.tag(context.colors.cardSurface),
+      InsightPresentationGroup.merchant => ButlerlyOperationalColors.merchant(context.colors.cardSurface),
+      InsightPresentationGroup.paymentSource => ButlerlyOperationalColors.importSource(context.colors.cardSurface),
+      InsightPresentationGroup.other => ButlerlyOperationalColors.other(context.colors.cardSurface),
     };
 
 DateTime _monthStart(DateTime value) => DateTime(value.year, value.month);
