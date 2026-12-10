@@ -65,7 +65,10 @@ class InsightGroupVisualizations extends StatelessWidget {
               label: _dimensionLabel(context, entry),
               value: double.tryParse(entry.currentValue.toString()) ?? 0,
               color: entry.rule.grouping == RuleGrouping.category
-                  ? ButlerlyChartColors.category(_rawDimension(entry))
+                  ? ButlerlyChartColors.categoryForSurface(
+                      _rawDimension(entry),
+                      Theme.of(context).cardColor,
+                    )
                   : null,
               valueLabel: type == InsightVisualizationType.pie
                   ? pieValueLabel?.call(entry)
