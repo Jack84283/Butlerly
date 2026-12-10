@@ -877,10 +877,7 @@ void main() {
       );
       final icon = find.descendant(of: card, matching: find.byIcon(entry.$4));
       expect(icon, findsOneWidget);
-      expect(
-        tester.widget<Icon>(icon).color,
-        entry.$3,
-      );
+      expect(tester.widget<Icon>(icon).color, entry.$3);
       final avatar = find.descendant(
         of: card,
         matching: find.byType(CircleAvatar),

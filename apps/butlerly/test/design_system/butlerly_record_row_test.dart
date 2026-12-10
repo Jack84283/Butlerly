@@ -61,7 +61,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-
   testWidgets('payment marks use responsive metadata lines', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

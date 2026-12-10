@@ -239,13 +239,11 @@ class ButlerlyHomeTypographyTokens {
   TextStyle summaryLabelStyle(TextStyle base) =>
       ButlerlyTypography.metricLabel(base).copyWith(fontSize: summaryLabel);
 
-  TextStyle summaryAmountStyle(TextStyle base) =>
-      identical(this, compact)
+  TextStyle summaryAmountStyle(TextStyle base) => identical(this, compact)
       ? ButlerlyTypography.compactSummaryAmount(base)
       : ButlerlyTypography.metricValue(base);
 
-  TextStyle summaryComparisonStyle(TextStyle base) =>
-      identical(this, compact)
+  TextStyle summaryComparisonStyle(TextStyle base) => identical(this, compact)
       ? ButlerlyTypography.compactSummaryComparison(base)
       : ButlerlyTypography.metricChange(base);
 

@@ -1077,6 +1077,7 @@ class _HomeSummaryCard extends StatelessWidget {
               );
               return compact ? IntrinsicHeight(child: row) : row;
             }
+
             return compact
                 ? Column(
                     children: [
@@ -1161,10 +1162,11 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
     final compact = context.designTokens.mode == ButlerlyLayoutMode.compact;
     final geometry = context.designTokens.homeSummaryGeometry;
     final foreground = context.colors.primaryText;
-    final comparisonStyle =
-        context.designTokens.homeTypography.summaryComparisonStyle(
+    final comparisonStyle = context.designTokens.homeTypography
+        .summaryComparisonStyle(
           Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
-        ).copyWith(
+        )
+        .copyWith(
           color: context.designTokens.homeColors.performance(
             percentValue,
             isSpending: icon == Icons.arrow_downward,
@@ -1257,10 +1259,12 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
           if (compact)
             ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: ButlerlyTypography.chartLabelHeight(
-                  context,
-                  comparisonStyle,
-                ) * 2,
+                minHeight:
+                    ButlerlyTypography.chartLabelHeight(
+                      context,
+                      comparisonStyle,
+                    ) *
+                    2,
                 minWidth: double.infinity,
               ),
               child: Text(

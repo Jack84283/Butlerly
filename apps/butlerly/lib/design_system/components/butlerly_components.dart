@@ -1357,8 +1357,10 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                         customColorId: categoryColorId,
                         semanticLabel: categoryLabel,
                         containerSize:
-                            context.designTokens.mode == ButlerlyLayoutMode.compact
-                            ? ButlerlyTransactionItemTokens.compactLeadingIconSize
+                            context.designTokens.mode ==
+                                ButlerlyLayoutMode.compact
+                            ? ButlerlyTransactionItemTokens
+                                  .compactLeadingIconSize
                             : ButlerlyTransactionItemTokens.leadingIconSize,
                         glyphSize:
                             ButlerlyTransactionItemTokens.leadingIconGlyphSize,
@@ -1373,77 +1375,80 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (context.designTokens.mode == ButlerlyLayoutMode.compact &&
+                    if (context.designTokens.mode ==
+                            ButlerlyLayoutMode.compact &&
                         !ButlerlyTypography.largeText(context))
                       _compactTwoColumnDetails(context)
                     else ...[
-                    if (_dashboardReflows(context) ||
-                        (context.designTokens.mode == ButlerlyLayoutMode.compact &&
-                            ButlerlyTypography.largeText(context)))
-                      _dashboardHeader(context)
-                    else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _titleInHeader(context)),
-                          const SizedBox(
-                            width: ButlerlyTransactionItemTokens
-                                .titleAmountSpacing,
-                          ),
-                          Flexible(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: _signedAmount(context),
+                      if (_dashboardReflows(context) ||
+                          (context.designTokens.mode ==
+                                  ButlerlyLayoutMode.compact &&
+                              ButlerlyTypography.largeText(context)))
+                        _dashboardHeader(context)
+                      else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: _titleInHeader(context)),
+                            const SizedBox(
+                              width: ButlerlyTransactionItemTokens
+                                  .titleAmountSpacing,
                             ),
-                          ),
-                          if (showNavigationIndicator)
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                start: ButlerlySpacing.compact,
-                              ),
-                              child: Icon(
-                                Icons.chevron_right_rounded,
-                                size: 20,
-                                color: context.colors.tertiaryText,
+                            Flexible(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: _signedAmount(context),
                               ),
                             ),
-                        ],
-                      ),
-                    if (_usesCategoryPill(context) &&
-                        categoryLabel?.trim().isNotEmpty == true)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          top: ButlerlyTransactionItemTokens.headerSpacing,
+                            if (showNavigationIndicator)
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  start: ButlerlySpacing.compact,
+                                ),
+                                child: Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: context.colors.tertiaryText,
+                                ),
+                              ),
+                          ],
                         ),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: _categoryPill(),
+                      if (_usesCategoryPill(context) &&
+                          categoryLabel?.trim().isNotEmpty == true)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: ButlerlyTransactionItemTokens.headerSpacing,
+                          ),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _categoryPill(),
+                          ),
                         ),
-                      ),
-                    if (_hasMetadata(context)) ...[
-                      const SizedBox(
-                        height: ButlerlyTransactionItemTokens.headerSpacing,
-                      ),
-                      _metadataText(context),
-                    ],
-                    if (showDate && meta != null)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          top:
-                              _hasMetadata(context) ||
-                                  (_usesCategoryPill(context) &&
-                                      categoryLabel?.trim().isNotEmpty == true)
-                              ? ButlerlyTransactionItemTokens.metadataSpacing
-                              : ButlerlyTransactionItemTokens.headerSpacing,
+                      if (_hasMetadata(context)) ...[
+                        const SizedBox(
+                          height: ButlerlyTransactionItemTokens.headerSpacing,
                         ),
-                        child: Text(
-                          meta!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.start,
-                          style: context.transactionItemDate,
+                        _metadataText(context),
+                      ],
+                      if (showDate && meta != null)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top:
+                                _hasMetadata(context) ||
+                                    (_usesCategoryPill(context) &&
+                                        categoryLabel?.trim().isNotEmpty ==
+                                            true)
+                                ? ButlerlyTransactionItemTokens.metadataSpacing
+                                : ButlerlyTransactionItemTokens.headerSpacing,
+                          ),
+                          child: Text(
+                            meta!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.start,
+                            style: context.transactionItemDate,
+                          ),
                         ),
-                      ),
                     ],
                     if (_visibleTags.isNotEmpty)
                       Padding(
@@ -1488,7 +1493,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
       final category = categoryLabel?.trim();
       final hasCategory = category != null && category.isNotEmpty;
       final subcategory = subcategoryLabel?.trim();
-      final hasSubcategory = subcategory != null &&
+      final hasSubcategory =
+          subcategory != null &&
           subcategory.isNotEmpty &&
           subcategory != category;
       Widget line(Widget? left, Widget? right) => Row(
@@ -1498,7 +1504,9 @@ class ButlerlyTransactionListItem extends StatelessWidget {
             flex: ButlerlyTransactionItemTokens.identityColumnFlex,
             child: left ?? const SizedBox.shrink(),
           ),
-          const SizedBox(width: ButlerlyTransactionItemTokens.titleAmountSpacing),
+          const SizedBox(
+            width: ButlerlyTransactionItemTokens.titleAmountSpacing,
+          ),
           Expanded(
             flex: ButlerlyTransactionItemTokens.financialColumnFlex,
             child: Align(
@@ -1525,7 +1533,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               title,
               softWrap: true,
               style: context.transactionItemDescription,
-              textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
+              textHeightBehavior:
+                  ButlerlyTransactionItemTokens.textHeightBehavior,
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -1544,11 +1553,15 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                       child: _categoryPill(),
                     )
                   : null,
-              hasSource ? _paymentSourceLine(context, source, trailing: true) : null,
+              hasSource
+                  ? _paymentSourceLine(context, source, trailing: true)
+                  : null,
             ),
           ],
           if (hasSubcategory || (showDate && meta != null)) ...[
-            const SizedBox(height: ButlerlyTransactionItemTokens.metadataSpacing),
+            const SizedBox(
+              height: ButlerlyTransactionItemTokens.metadataSpacing,
+            ),
             line(
               hasSubcategory ? metadata(subcategory) : null,
               showDate && meta != null ? metadata(meta!, trailing: true) : null,
@@ -1765,41 +1778,40 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     BuildContext context,
     String label, {
     bool trailing = false,
-  }) =>
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final icon = ButlerlyPaymentMarkIcon(
-            mark: paymentSourceMark ?? 'other',
-            size: 18,
-          );
-          if (constraints.hasBoundedWidth && constraints.maxWidth <= 18) {
-            return SizedBox(
-              key: const ValueKey('transaction-row-payment-source'),
-              width: 18,
-              height: 18,
-              child: icon,
-            );
-          }
-          return Row(
-            key: const ValueKey('transaction-row-payment-source'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              icon,
-              const SizedBox(width: ButlerlySpacing.micro),
-              Flexible(
-                child: trailing
-                    ? Text(
-                        label,
-                        softWrap: true,
-                        textAlign: TextAlign.end,
-                        style: context.transactionItemMetadata,
-                      )
-                    : _metadataLabel(context, label),
-              ),
-            ],
-          );
-        },
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final icon = ButlerlyPaymentMarkIcon(
+        mark: paymentSourceMark ?? 'other',
+        size: 18,
       );
+      if (constraints.hasBoundedWidth && constraints.maxWidth <= 18) {
+        return SizedBox(
+          key: const ValueKey('transaction-row-payment-source'),
+          width: 18,
+          height: 18,
+          child: icon,
+        );
+      }
+      return Row(
+        key: const ValueKey('transaction-row-payment-source'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon,
+          const SizedBox(width: ButlerlySpacing.micro),
+          Flexible(
+            child: trailing
+                ? Text(
+                    label,
+                    softWrap: true,
+                    textAlign: TextAlign.end,
+                    style: context.transactionItemMetadata,
+                  )
+                : _metadataLabel(context, label),
+          ),
+        ],
+      );
+    },
+  );
 
   Widget _signedAmount(BuildContext context, {bool wrap = false}) => Text(
     amountIncludesCurrency
