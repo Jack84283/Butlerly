@@ -1645,7 +1645,6 @@ class _DesktopMetric extends StatelessWidget {
     final color = accentColor ?? context.designTokens.homeColors.net;
     final fill = context.colors.subtleSurface;
     final foreground = context.colors.primaryText;
-    final mutedForeground = context.colors.secondaryText;
     final percent = comparison?.percentageChange;
     final usable =
         comparison?.availability == AnalysisDataAvailability.sufficient &&
@@ -1674,7 +1673,7 @@ class _DesktopMetric extends StatelessWidget {
           CircleAvatar(
             radius: 20,
             backgroundColor: color.withValues(alpha: .18),
-            child: Icon(icon, color: foreground, size: 22),
+            child: Icon(icon, color: color, size: 22),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1716,9 +1715,11 @@ class _DesktopMetric extends StatelessWidget {
                       comparisonText,
                       maxLines: 1,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: percentValue == null
-                            ? mutedForeground
-                            : foreground,
+                        color: context.designTokens.homeColors.performance(
+                          percentValue,
+                          isSpending: icon == Icons.arrow_downward,
+                          isCount: isCount,
+                        ),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
