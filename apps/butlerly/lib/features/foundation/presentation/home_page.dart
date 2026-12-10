@@ -1159,9 +1159,12 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
     final compact = context.designTokens.mode == ButlerlyLayoutMode.compact;
     final geometry = context.designTokens.homeSummaryGeometry;
     final foreground = context.colors.primaryText;
-    final mutedForeground = context.colors.secondaryText;
     final comparisonStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: percentValue == null ? mutedForeground : foreground,
+      color: context.designTokens.homeColors.performance(
+        percentValue,
+        isSpending: icon == Icons.arrow_downward,
+        isCount: isCount,
+      ),
       fontWeight: FontWeight.w600,
       height: compact ? geometry.comparisonLineHeight : null,
     );
@@ -1179,7 +1182,7 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
           CircleAvatar(
             radius: 16,
             backgroundColor: color.withValues(alpha: .18),
-            child: Icon(icon, color: foreground, size: 18),
+            child: Icon(icon, color: color, size: 18),
           ),
           SizedBox(height: geometry.iconLabelGap),
           SizedBox(
@@ -1434,7 +1437,14 @@ class _SpendingTrend extends StatelessWidget {
                                     Theme.of(context).textTheme.bodySmall ??
                                         const TextStyle(),
                                   )
-                                  .copyWith(color: context.colors.interactive),
+                                  .copyWith(
+                                    color: context.designTokens.homeColors.performance(
+                                      comparison?.availability == AnalysisDataAvailability.sufficient
+                                          ? double.tryParse(comparison?.percentageChange?.toString() ?? '')
+                                          : null,
+                                      isSpending: true,
+                                    ),
+                                  ),
                             ),
                         ],
                       ),
