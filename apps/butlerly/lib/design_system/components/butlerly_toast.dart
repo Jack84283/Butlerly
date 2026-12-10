@@ -392,6 +392,10 @@ abstract final class ButlerlyToast {
     );
     final controller = messenger.showSnackBar(
       _buildSnackBar(messenger, toast, duration),
+      snackBarAnimationStyle:
+          MediaQuery.maybeOf(messenger.context)?.disableAnimations == true
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(),
     );
     unawaited(
       controller.closed.then((_) {

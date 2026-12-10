@@ -8,6 +8,44 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final reducedMotion in [false, true]) {
+    testWidgets('toast respects reduced motion: $reducedMotion', (
+      tester,
+    ) async {
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reducedMotion);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      late BuildContext toastContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                toastContext = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+      expect(MediaQuery.disableAnimationsOf(toastContext), reducedMotion);
+      ButlerlyToast.success(toastContext, 'Saved locally');
+      await tester.pump();
+
+      final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackbar.animation!.value, reducedMotion ? 1.0 : 0.0);
+      expect(snackbar.duration, ButlerlyToast.transientDuration);
+      await tester.pumpAndSettle();
+      expect(find.text('Saved locally'), findsOneWidget);
+
+      await tester.pump(ButlerlyToast.transientDuration);
+      await tester.pumpAndSettle();
+      expect(find.text('Saved locally'), findsNothing);
+    });
+  }
+
   testWidgets('success toast uses green and expires after five seconds', (
     tester,
   ) async {
