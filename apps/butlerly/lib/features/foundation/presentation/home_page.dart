@@ -564,8 +564,7 @@ bool _homeHeaderShouldStackTopRow(
   // Keep the brand, month selector and Help together at normal device
   // widths. The tagline is below the entire toolbar, not part of the brand
   // width decision. Reserve stacking only for narrow or accessibility layouts.
-  return ButlerlyTypography.moderatelyEnlarged(context) ||
-      availableWidth < 280;
+  return ButlerlyTypography.moderatelyEnlarged(context) || availableWidth < 280;
 }
 
 double _homeHeaderExtent(
@@ -1157,15 +1156,16 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
     final compact = context.designTokens.mode == ButlerlyLayoutMode.compact;
     final geometry = context.designTokens.homeSummaryGeometry;
     final foreground = context.colors.primaryText;
-    final comparisonStyle = ButlerlyTypography.metricChange(
-      Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
-    ).copyWith(
-      color: context.designTokens.homeColors.performance(
-        percentValue,
-        isSpending: icon == Icons.arrow_downward,
-        isCount: isCount,
-      ),
-    );
+    final comparisonStyle =
+        ButlerlyTypography.metricChange(
+          Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
+        ).copyWith(
+          color: context.designTokens.homeColors.performance(
+            percentValue,
+            isSpending: icon == Icons.arrow_downward,
+            isCount: isCount,
+          ),
+        );
     return Container(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,
@@ -1191,9 +1191,12 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                style: context.designTokens.homeTypography.summaryLabelStyle(
-                  Theme.of(context).textTheme.labelLarge ?? const TextStyle(),
-                ).copyWith(color: foreground),
+                style: context.designTokens.homeTypography
+                    .summaryLabelStyle(
+                      Theme.of(context).textTheme.labelLarge ??
+                          const TextStyle(),
+                    )
+                    .copyWith(color: foreground),
               ),
             ),
           ),
@@ -1431,12 +1434,19 @@ class _SpendingTrend extends StatelessWidget {
                                         const TextStyle(),
                                   )
                                   .copyWith(
-                                    color: context.designTokens.homeColors.performance(
-                                      comparison?.availability == AnalysisDataAvailability.sufficient
-                                          ? double.tryParse(comparison?.percentageChange?.toString() ?? '')
-                                          : null,
-                                      isSpending: true,
-                                    ),
+                                    color: context.designTokens.homeColors
+                                        .performance(
+                                          comparison?.availability ==
+                                                  AnalysisDataAvailability
+                                                      .sufficient
+                                              ? double.tryParse(
+                                                  comparison?.percentageChange
+                                                          ?.toString() ??
+                                                      '',
+                                                )
+                                              : null,
+                                          isSpending: true,
+                                        ),
                                   ),
                             ),
                         ],
@@ -1637,15 +1647,17 @@ class _HomeTrendPlot extends StatelessWidget {
                             ),
                             maxLines: 1,
                             textAlign: TextAlign.center,
-                            style: ButlerlyTypography.chartAxisLabel(
-                              Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
-                              selected: point.selected,
-                            ).copyWith(
-                              color: ButlerlySpendingTrendColors.label(
-                                context,
-                                selected: point.selected,
-                              ),
-                            ),
+                            style:
+                                ButlerlyTypography.chartAxisLabel(
+                                  Theme.of(context).textTheme.bodySmall ??
+                                      const TextStyle(),
+                                  selected: point.selected,
+                                ).copyWith(
+                                  color: ButlerlySpendingTrendColors.label(
+                                    context,
+                                    selected: point.selected,
+                                  ),
+                                ),
                           ),
                         ),
                       ),
@@ -1755,7 +1767,10 @@ class _CategorySummaryItem extends StatelessWidget {
     final categoryId = analysisCategoryId(metric);
     final label = analysisDimension(context, metric, masterData);
     final identity = ButlerlyCategoryIdentity.forBuiltInId(categoryId);
-    final color = ButlerlyChartColors.categoryForSurface(categoryId, context.colors.cardSurface);
+    final color = ButlerlyChartColors.categoryForSurface(
+      categoryId,
+      context.colors.cardSurface,
+    );
     final icon = identity == null
         ? Container(
             width: ButlerlySize.categoryIconContainer,
@@ -1787,7 +1802,9 @@ class _CategorySummaryItem extends StatelessWidget {
           '$label, ${metricUnavailable ? context.l10n.text('notAvailable') : _homeMetricMoney(context, metric)}${percentage == null ? '' : ', $percentage'}',
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final stacked = ButlerlyTypography.moderatelyEnlarged(context) || constraints.maxWidth < 300;
+          final stacked =
+              ButlerlyTypography.moderatelyEnlarged(context) ||
+              constraints.maxWidth < 300;
           final amount = Text(
             metricUnavailable ? '—' : _homeMetricMoney(context, metric),
             textAlign: TextAlign.end,

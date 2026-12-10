@@ -307,8 +307,7 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
               DateTime(current.year, current.month + 1),
               currentFinancialMonth,
             );
-        final largeTextToolbar =
-            ButlerlyTypography.extraLargeText(context);
+        final largeTextToolbar = ButlerlyTypography.extraLargeText(context);
         return Column(
           children: [
             Container(
@@ -347,11 +346,11 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                           textKey: const ValueKey('desktop-home-greeting'),
                           maxLines: 1,
                           textAlign: TextAlign.start,
-                          style:
-                              ButlerlyTypography.cardTitle(
-                                theme.appBarTheme.titleTextStyle ??
-                                    theme.textTheme.titleMedium ?? const TextStyle(),
-                              ),
+                          style: ButlerlyTypography.cardTitle(
+                            theme.appBarTheme.titleTextStyle ??
+                                theme.textTheme.titleMedium ??
+                                const TextStyle(),
+                          ),
                         ),
                       ),
                       IconButton(
@@ -514,7 +513,8 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                           Text(
                             context.l10n.text('desktopFinancialOverview'),
                             style: ButlerlyTypography.overviewHeading(
-                              theme.textTheme.headlineMedium ?? const TextStyle(),
+                              theme.textTheme.headlineMedium ??
+                                  const TextStyle(),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -1210,7 +1210,10 @@ class _DesktopCategorySummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final categoryId = analysisCategoryId(metric);
     final label = analysisDimension(context, metric, masterData);
-    final color = ButlerlyChartColors.categoryForSurface(categoryId, context.colors.cardSurface);
+    final color = ButlerlyChartColors.categoryForSurface(
+      categoryId,
+      context.colors.cardSurface,
+    );
     final percentage = share == null
         ? null
         : analysisPercentageRatio(context, share!);
@@ -1359,7 +1362,10 @@ class _DesktopCategoryLeadingIcon extends StatelessWidget {
       );
     }
 
-    final color = ButlerlyChartColors.categoryForSurface(categoryId, context.colors.cardSurface);
+    final color = ButlerlyChartColors.categoryForSurface(
+      categoryId,
+      context.colors.cardSurface,
+    );
     return SizedBox.square(
       dimension: ButlerlySize.categoryIconContainer,
       child: DecoratedBox(
@@ -1395,7 +1401,10 @@ const double _desktopHomeTrendAxisLabelWidth = 72;
 
 double _desktopTrendChartHeight(BuildContext context, int gridLevels) {
   final bodySmall = Theme.of(context).textTheme.bodySmall ?? const TextStyle();
-  final labelStyle = ButlerlyTypography.chartAxisLabel(bodySmall, selected: false);
+  final labelStyle = ButlerlyTypography.chartAxisLabel(
+    bodySmall,
+    selected: false,
+  );
   final labelHeight = ButlerlyTypography.chartLabelHeight(context, labelStyle);
   final requiredHeight =
       gridLevels * labelHeight + (gridLevels - 1) * ButlerlySpacing.micro;
@@ -1507,9 +1516,9 @@ class _DesktopUnavailableContent extends StatelessWidget {
               if (title != null) ...[
                 Text(
                   title!,
-                  style: _desktopHomeCardTitleStyle(context).copyWith(
-                    color: context.colors.primaryText,
-                  ),
+                  style: _desktopHomeCardTitleStyle(
+                    context,
+                  ).copyWith(color: context.colors.primaryText),
                 ),
                 const SizedBox(height: ButlerlySpacing.compact),
               ],
@@ -1577,9 +1586,9 @@ class _DesktopPanel extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _desktopHomeCardTitleStyle(context).copyWith(
-                          color: context.colors.primaryText,
-                        ),
+                        style: _desktopHomeCardTitleStyle(
+                          context,
+                        ).copyWith(color: context.colors.primaryText),
                       ),
                       if (subtitle != null) ...[
                         const SizedBox(height: ButlerlySpacing.micro),
@@ -1682,9 +1691,9 @@ class _DesktopMetric extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     title,
-                    style: _desktopHomeCardTitleStyle(context).copyWith(
-                      color: foreground,
-                    ),
+                    style: _desktopHomeCardTitleStyle(
+                      context,
+                    ).copyWith(color: foreground),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1694,7 +1703,8 @@ class _DesktopMetric extends StatelessWidget {
                   child: Text(
                     value,
                     style: ButlerlyTypography.metricValue(
-                      Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+                      Theme.of(context).textTheme.titleLarge ??
+                          const TextStyle(),
                     ).copyWith(color: foreground),
                   ),
                 ),
@@ -1708,15 +1718,17 @@ class _DesktopMetric extends StatelessWidget {
                     child: Text(
                       comparisonText,
                       maxLines: 1,
-                      style: ButlerlyTypography.metricChange(
-                        Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
-                      ).copyWith(
-                        color: context.designTokens.homeColors.performance(
-                          percentValue,
-                          isSpending: icon == Icons.arrow_downward,
-                          isCount: isCount,
-                        ),
-                      ),
+                      style:
+                          ButlerlyTypography.metricChange(
+                            Theme.of(context).textTheme.labelSmall ??
+                                const TextStyle(),
+                          ).copyWith(
+                            color: context.designTokens.homeColors.performance(
+                              percentValue,
+                              isSpending: icon == Icons.arrow_downward,
+                              isCount: isCount,
+                            ),
+                          ),
                     ),
                   ),
                 ),
@@ -1786,7 +1798,8 @@ class _DesktopAction extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ButlerlyTypography.cardAction(
-                      Theme.of(context).textTheme.labelLarge ?? const TextStyle(),
+                      Theme.of(context).textTheme.labelLarge ??
+                          const TextStyle(),
                     ).copyWith(color: foreground),
                   ),
                 ),
@@ -1803,7 +1816,8 @@ class _DesktopAction extends StatelessWidget {
                     child: Text(
                       '$count',
                       style: ButlerlyTypography.actionCount(
-                        Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
+                        Theme.of(context).textTheme.labelSmall ??
+                            const TextStyle(),
                       ).copyWith(color: foreground),
                     ),
                   ),
@@ -2178,17 +2192,33 @@ IconData _desktopInsightGroupIcon(InsightPresentationGroup group) =>
       InsightPresentationGroup.other => Icons.insights_outlined,
     };
 
-Color _desktopInsightGroupTint(BuildContext context, InsightPresentationGroup group) =>
-    switch (group) {
-      InsightPresentationGroup.unusual => ButlerlyOperationalColors.unusual(context.colors.cardSurface),
-      InsightPresentationGroup.largePurchase => ButlerlyOperationalColors.largePurchase(context.colors.cardSurface),
-      InsightPresentationGroup.category => ButlerlyOperationalColors.other(context.colors.cardSurface),
-      InsightPresentationGroup.subcategory => ButlerlyOperationalColors.subcategory(context.colors.cardSurface),
-      InsightPresentationGroup.tag => ButlerlyOperationalColors.tag(context.colors.cardSurface),
-      InsightPresentationGroup.merchant => ButlerlyOperationalColors.merchant(context.colors.cardSurface),
-      InsightPresentationGroup.paymentSource => ButlerlyOperationalColors.importSource(context.colors.cardSurface),
-      InsightPresentationGroup.other => ButlerlyOperationalColors.other(context.colors.cardSurface),
-    };
+Color _desktopInsightGroupTint(
+  BuildContext context,
+  InsightPresentationGroup group,
+) => switch (group) {
+  InsightPresentationGroup.unusual => ButlerlyOperationalColors.unusual(
+    context.colors.cardSurface,
+  ),
+  InsightPresentationGroup.largePurchase =>
+    ButlerlyOperationalColors.largePurchase(context.colors.cardSurface),
+  InsightPresentationGroup.category => ButlerlyOperationalColors.other(
+    context.colors.cardSurface,
+  ),
+  InsightPresentationGroup.subcategory => ButlerlyOperationalColors.subcategory(
+    context.colors.cardSurface,
+  ),
+  InsightPresentationGroup.tag => ButlerlyOperationalColors.tag(
+    context.colors.cardSurface,
+  ),
+  InsightPresentationGroup.merchant => ButlerlyOperationalColors.merchant(
+    context.colors.cardSurface,
+  ),
+  InsightPresentationGroup.paymentSource =>
+    ButlerlyOperationalColors.importSource(context.colors.cardSurface),
+  InsightPresentationGroup.other => ButlerlyOperationalColors.other(
+    context.colors.cardSurface,
+  ),
+};
 
 DateTime _monthStart(DateTime value) => DateTime(value.year, value.month);
 

@@ -118,13 +118,12 @@ abstract final class ButlerlyTypography {
   static TextStyle metricLabel(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w500);
 
-  static TextStyle homeSummaryMetricLabel(TextStyle base) =>
-      _systemSans(
-        base,
-        fontSize: controlLabelSize,
-        height: 1.3,
-        fontWeight: FontWeight.w500,
-      );
+  static TextStyle homeSummaryMetricLabel(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1.3,
+    fontWeight: FontWeight.w500,
+  );
 
   static TextStyle metricValue(TextStyle base) => _systemSans(
     base,
@@ -153,21 +152,19 @@ abstract final class ButlerlyTypography {
     fontFeatures: financialAmountFeatures,
   );
 
-  static TextStyle compactMetricChange(TextStyle base) =>
-      _systemSans(
-        base,
-        fontSize: controlLabelSize,
-        height: 1.3,
-        fontWeight: FontWeight.w600,
-      );
+  static TextStyle compactMetricChange(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1.3,
+    fontWeight: FontWeight.w600,
+  );
 
-  static TextStyle homeSummaryMetricChange(TextStyle base) =>
-      _systemSans(
-        base,
-        fontSize: controlLabelSize,
-        height: 1.3,
-        fontWeight: FontWeight.w600,
-      );
+  static TextStyle homeSummaryMetricChange(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1.3,
+    fontWeight: FontWeight.w600,
+  );
 
   static TextStyle metricChange(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w600);
@@ -236,20 +233,15 @@ abstract final class ButlerlyTypography {
     fontWeight: FontWeight.w400,
   );
 
-  static TextStyle badgeLabel(TextStyle base) =>
-      _systemSans(
-        base,
-        fontSize: statusBadgeSize,
-        height: 1.2,
-        fontWeight: FontWeight.w500,
-      );
-
-  static TextStyle settingTitle(TextStyle base) => _systemSans(
+  static TextStyle badgeLabel(TextStyle base) => _systemSans(
     base,
-    fontSize: 16,
-    height: 1.3,
-    fontWeight: FontWeight.w600,
+    fontSize: statusBadgeSize,
+    height: 1.2,
+    fontWeight: FontWeight.w500,
   );
+
+  static TextStyle settingTitle(TextStyle base) =>
+      _systemSans(base, fontSize: 16, height: 1.3, fontWeight: FontWeight.w600);
 
   static TextStyle settingDescription(TextStyle base) => _systemSans(
     base,
@@ -307,18 +299,13 @@ abstract final class ButlerlyTypography {
       MediaQuery.textScalerOf(context).scale(style.fontSize ?? supportingSize) *
       (style.height ?? 1.2);
 
-  static TextStyle overviewHeading(TextStyle base) => _editorial(base).copyWith(
-    fontSize: 24,
-    height: 1.25,
-    fontWeight: FontWeight.w500,
-  );
+  static TextStyle overviewHeading(TextStyle base) => _editorial(
+    base,
+  ).copyWith(fontSize: 24, height: 1.25, fontWeight: FontWeight.w500);
 
-  static TextStyle transactionDetailTitle(TextStyle base) =>
-      _editorial(base).copyWith(
-        fontSize: 20,
-        height: 1.3,
-        fontWeight: FontWeight.w500,
-      );
+  static TextStyle transactionDetailTitle(TextStyle base) => _editorial(
+    base,
+  ).copyWith(fontSize: 20, height: 1.3, fontWeight: FontWeight.w500);
 
   static TextStyle supportingFinancialValue(TextStyle base) => _systemSans(
     base,

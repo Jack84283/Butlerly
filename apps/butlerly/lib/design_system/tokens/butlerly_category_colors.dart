@@ -42,7 +42,8 @@ abstract final class ButlerlyCategoryColors {
 
   static Color chartColor(ButlerlyCategoryColorId id, Color surface) {
     if (surface.computeLuminance() > 0.5) return color(id);
-    if (id == ButlerlyCategoryColorId.slate && surface.r == surface.g &&
+    if (id == ButlerlyCategoryColorId.slate &&
+        surface.r == surface.g &&
         surface.g == surface.b) {
       return darkChartSlate;
     }

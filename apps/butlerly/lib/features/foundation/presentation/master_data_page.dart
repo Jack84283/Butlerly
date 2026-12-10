@@ -700,8 +700,8 @@ class _Row extends StatelessWidget {
           child: Text(
             title,
             style: ButlerlyTypography.denseRowTitle(
-                Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
-              ),
+              Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
+            ),
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
           ),

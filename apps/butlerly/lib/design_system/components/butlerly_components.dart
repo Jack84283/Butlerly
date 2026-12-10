@@ -1203,8 +1203,8 @@ class ButlerlyCategoryBadge extends StatelessWidget {
           label,
           softWrap: true,
           style: ButlerlyTypography.badgeLabel(
-                Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
-              ).copyWith(color: foreground),
+            Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+          ).copyWith(color: foreground),
         ),
       ),
     );

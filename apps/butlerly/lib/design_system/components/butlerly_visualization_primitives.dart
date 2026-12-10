@@ -357,11 +357,17 @@ class ButlerlyDonutVisualization extends StatelessWidget {
     final total = usable.fold<double>(0, (sum, item) => sum + item.value);
     if (usable.isEmpty || total <= 0) return const SizedBox.shrink();
 
-    final colors = ButlerlyChartColors.distinctSeriesColors(
-      usable.map((item) => item.color),
-    ).map((color) => ButlerlyChartColors.forSurface(
-      color, context.colors.cardSurface,
-    )).toList(growable: false);
+    final colors =
+        ButlerlyChartColors.distinctSeriesColors(
+              usable.map((item) => item.color),
+            )
+            .map(
+              (color) => ButlerlyChartColors.forSurface(
+                color,
+                context.colors.cardSurface,
+              ),
+            )
+            .toList(growable: false);
     final size = switch (density) {
       ButlerlyVisualizationDensity.compact =>
         ButlerlyVisualizationTokens.compactDonutSize,

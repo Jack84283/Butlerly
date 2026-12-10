@@ -276,10 +276,9 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
   );
 
   double _amountColumnWidth(BuildContext context, BoxConstraints constraints) {
-    final amountStyle =
-        ButlerlyTypography.denseRowAmount(
-          Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
-        ).copyWith(color: context.colors.error);
+    final amountStyle = ButlerlyTypography.denseRowAmount(
+      Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
+    ).copyWith(color: context.colors.error);
     final values = <String>[
       context.l10n.text('amount'),
       for (final transaction in transactions)
@@ -539,14 +538,21 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
     TextOverflow? overflow = TextOverflow.ellipsis,
   }) => Text(
     value,
-    style: _rowStyle(context, emphasized: emphasized, financial: financial)
-        .copyWith(color: color ?? context.colors.primaryText),
+    style: _rowStyle(
+      context,
+      emphasized: emphasized,
+      financial: financial,
+    ).copyWith(color: color ?? context.colors.primaryText),
     maxLines: maxLines,
     overflow: overflow,
     textAlign: align,
   );
 
-  TextStyle _rowStyle(BuildContext context, {required bool emphasized, required bool financial}) {
+  TextStyle _rowStyle(
+    BuildContext context, {
+    required bool emphasized,
+    required bool financial,
+  }) {
     final base = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
     if (financial) return ButlerlyTypography.denseRowAmount(base);
     if (emphasized) return ButlerlyTypography.denseRowTitle(base);

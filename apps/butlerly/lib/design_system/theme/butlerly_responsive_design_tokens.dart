@@ -302,7 +302,8 @@ class ButlerlyHomeColorTokens {
 
   /// Financial outcome is independent of mathematical sign and brand accent.
   /// Missing, zero and transaction-count comparisons are neutral.
-  Color performance(double? change, {
+  Color performance(
+    double? change, {
     bool isSpending = false,
     bool isCount = false,
   }) {

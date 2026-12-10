@@ -17,30 +17,22 @@ abstract final class ButlerlyGoldColors {
 
 /// Operational identity colors, separate from financial outcome and selection.
 abstract final class ButlerlyOperationalColors {
-  static Color unusual(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFFE64A4F), surface,
-  );
-  static Color importSource(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFF216FE8), surface,
-  );
-  static Color payment(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFF159D72), surface,
-  );
-  static Color other(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFF8560D4), surface,
-  );
-  static Color largePurchase(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFFC65D00), surface,
-  );
-  static Color subcategory(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFF2878B5), surface,
-  );
-  static Color tag(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFF007C83), surface,
-  );
-  static Color merchant(Color surface) => ButlerlyChartColors.forSurface(
-    const Color(0xFF8A6411), surface,
-  );
+  static Color unusual(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFFE64A4F), surface);
+  static Color importSource(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFF216FE8), surface);
+  static Color payment(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFF159D72), surface);
+  static Color other(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFF8560D4), surface);
+  static Color largePurchase(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFFC65D00), surface);
+  static Color subcategory(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFF2878B5), surface);
+  static Color tag(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFF007C83), surface);
+  static Color merchant(Color surface) =>
+      ButlerlyChartColors.forSurface(const Color(0xFF8A6411), surface);
 }
 
 abstract final class ButlerlySpacing {
