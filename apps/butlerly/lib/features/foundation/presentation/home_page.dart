@@ -1171,6 +1171,11 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
             isCount: isCount,
           ),
         );
+    final amountStyle = context.designTokens.homeTypography
+        .summaryAmountStyle(
+          Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+        )
+        .copyWith(color: foreground);
     return Container(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,
@@ -1184,8 +1189,14 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: ButlerlySize.compactSummaryIconRadius,
-            backgroundColor: color.withValues(alpha: ButlerlyOpacity.operationalTint),
-            child: Icon(icon, color: color, size: ButlerlySize.compactActionIconSize),
+            backgroundColor: color.withValues(
+              alpha: ButlerlyOpacity.operationalTint,
+            ),
+            child: Icon(
+              icon,
+              color: color,
+              size: ButlerlySize.compactActionIconSize,
+            ),
           ),
           SizedBox(height: geometry.iconLabelGap),
           SizedBox(
@@ -1214,30 +1225,34 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
             ),
           ),
           SizedBox(height: geometry.labelValueGap),
-          SizedBox(
-            width: double.infinity,
-            height: math.max(
-              geometry.valueHeight,
-              ButlerlyTypography.chartLabelHeight(
-                context,
-                context.designTokens.homeTypography.summaryAmountStyle(
-                  const TextStyle(),
+          if (compact)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(
+                  geometry.valueHeight,
+                  ButlerlyTypography.chartLabelHeight(context, amountStyle),
                 ),
+                minWidth: double.infinity,
               ),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
               child: Text(
                 amount,
-                maxLines: 1,
-                style: context.designTokens.homeTypography
-                    .summaryAmountStyle(
-                      Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
-                    )
-                    .copyWith(color: foreground),
+                softWrap: true,
+                textAlign: TextAlign.center,
+                style: amountStyle,
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              height: math.max(
+                geometry.valueHeight,
+                ButlerlyTypography.chartLabelHeight(context, amountStyle),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(amount, maxLines: 1, style: amountStyle),
               ),
             ),
-          ),
           SizedBox(height: geometry.valueComparisonGap),
           if (compact)
             ConstrainedBox(

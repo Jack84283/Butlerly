@@ -224,8 +224,8 @@ void main() {
       summaryAmount.style?.fontFamily,
       isNot(ButlerlyTypography.editorialFontFamily),
     );
-    expect(summaryAmount.style?.fontSize, 24);
-    expect(summaryAmount.style?.fontWeight, FontWeight.w700);
+    expect(summaryAmount.style?.fontSize, 20);
+    expect(summaryAmount.style?.fontWeight, FontWeight.w600);
     expect(
       summaryAmount.style?.color,
       AppTheme.light.extension<ButlerlySemanticColors>()!.primaryText,
@@ -955,7 +955,10 @@ void main() {
       expect((content.children[1] as SizedBox).height, 4);
       expect((content.children[2] as SizedBox).height, closeTo(18.2, 0.01));
       expect((content.children[3] as SizedBox).height, 0);
-      expect((content.children[4] as SizedBox).height, greaterThanOrEqualTo(28));
+      expect(
+        (content.children[4] as ConstrainedBox).constraints.minHeight,
+        greaterThanOrEqualTo(24),
+      );
       expect((content.children[5] as SizedBox).height, 0);
 
       final comparison = find.descendant(of: tile, matching: find.text('N/A'));
@@ -963,13 +966,23 @@ void main() {
       expect(text.softWrap, isTrue);
       expect(text.maxLines, isNull);
       expect(text.textAlign, TextAlign.center);
-      expect(text.style?.height, 1.3);
+      expect(text.style?.height, 1.25);
       expect(
         find.ancestor(of: comparison, matching: find.byType(FittedBox)),
         findsNothing,
       );
       expect(tester.getSize(comparison).height, greaterThan(10));
     }
+    final cardHeights = [
+      for (final key in const [
+        'home-summary-inner-spending',
+        'home-summary-inner-transactions',
+        'home-summary-inner-income',
+        'home-summary-inner-net-position',
+      ])
+        tester.getSize(find.byKey(ValueKey(key))).height,
+    ];
+    expect(cardHeights.toSet(), hasLength(1));
     expect(tester.takeException(), isNull);
   });
 
@@ -1017,7 +1030,7 @@ void main() {
         final comparisonFinder = find.byWidget(comparisonText);
         expect(comparisonText.softWrap, isTrue, reason: '$locale');
         expect(comparisonText.maxLines, isNull, reason: '$locale');
-        expect(comparisonText.style?.height, 1.3, reason: '$locale');
+        expect(comparisonText.style?.height, 1.25, reason: '$locale');
         expect(
           tester.getSize(comparisonFinder).height,
           greaterThan(20),

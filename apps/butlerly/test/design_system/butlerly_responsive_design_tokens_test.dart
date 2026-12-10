@@ -42,7 +42,10 @@ void main() {
     expect(compact.brand, 24);
     expect(compact.greeting, 20);
     expect(compact.cardTitle, 18);
-    expect(compact.summaryAmount, 24);
+    expect(compact.summaryAmount, 20);
+    expect(compact.summaryAmountStyle(const TextStyle()).fontWeight,
+        FontWeight.w600);
+    expect(compact.summaryComparisonStyle(const TextStyle()).fontSize, 12);
     expect(compact.categoryText, 13);
     expect(compact.chartLabel, 13);
     expect(medium.brand, 32);
@@ -82,8 +85,8 @@ void main() {
     expect(compact.labelValueGap, 0);
     expect(compact.valueComparisonGap, 0);
     expect(compact.labelHeight, 18);
-    expect(compact.valueHeight, 28);
-    expect(compact.comparisonLineHeight, 1.1);
+    expect(compact.valueHeight, 24);
+    expect(compact.comparisonLineHeight, 1.25);
     expect(compact.comparisonHeight, isNull);
 
     expect(medium.tilePadding, const EdgeInsets.fromLTRB(4, 10, 4, 12));

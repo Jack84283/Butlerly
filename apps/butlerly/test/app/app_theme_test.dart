@@ -57,7 +57,7 @@ void main() {
       );
       expect(
         theme.iconButtonTheme.style?.backgroundColor?.resolve({}),
-        colors.tertiaryActionSurface,
+        Colors.transparent,
       );
       expect(
         theme.iconButtonTheme.style?.tapTargetSize,
