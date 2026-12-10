@@ -1157,14 +1157,14 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
     final compact = context.designTokens.mode == ButlerlyLayoutMode.compact;
     final geometry = context.designTokens.homeSummaryGeometry;
     final foreground = context.colors.primaryText;
-    final comparisonStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
+    final comparisonStyle = ButlerlyTypography.metricChange(
+      Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
+    ).copyWith(
       color: context.designTokens.homeColors.performance(
         percentValue,
         isSpending: icon == Icons.arrow_downward,
         isCount: isCount,
       ),
-      fontWeight: FontWeight.w600,
-      height: compact ? geometry.comparisonLineHeight : null,
     );
     return Container(
       decoration: BoxDecoration(
@@ -1191,11 +1191,9 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                style: TextStyle(
-                  fontSize: context.designTokens.homeTypography.summaryLabel,
-                  fontWeight: FontWeight.w700,
-                  color: foreground,
-                ),
+                style: context.designTokens.homeTypography.summaryLabelStyle(
+                  Theme.of(context).textTheme.labelLarge ?? const TextStyle(),
+                ).copyWith(color: foreground),
               ),
             ),
           ),
@@ -1208,12 +1206,9 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
               child: Text(
                 amount,
                 maxLines: 1,
-                style: TextStyle(
-                  fontSize: context.designTokens.homeTypography.summaryAmount,
-                  fontWeight: FontWeight.w800,
-                  color: foreground,
-                  letterSpacing: -.7,
-                ),
+                style: ButlerlyTypography.metricValue(
+                  Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+                ).copyWith(color: foreground),
               ),
             ),
           ),
