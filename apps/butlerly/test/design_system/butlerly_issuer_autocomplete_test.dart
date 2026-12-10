@@ -184,10 +184,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(
-          tester.getSize(find.byType(SvgPicture)),
-          Size.square(size),
-        );
+        expect(tester.getSize(find.byType(SvgPicture)), Size.square(size));
         final plates = find.byKey(
           const ValueKey('payment-source-mark-background'),
         );

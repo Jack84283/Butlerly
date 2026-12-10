@@ -33,11 +33,11 @@ abstract final class ButlerlyPaymentSourceTokens {
   static double verticalPadding(String mark, {required bool compact}) {
     if (!compact) return 2.0;
     return const {
-      'americanExpress',
-      'paypal',
-      'alipay',
-      'wechatPay',
-    }.contains(mark)
+          'americanExpress',
+          'paypal',
+          'alipay',
+          'wechatPay',
+        }.contains(mark)
         ? 1.0
         : 0.0;
   }

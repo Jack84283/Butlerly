@@ -23,10 +23,7 @@ void main() {
               theme: theme,
               home: Scaffold(
                 body: Center(
-                  child: ButlerlyPaymentMarkIcon(
-                    mark: mark,
-                    compact: compact,
-                  ),
+                  child: ButlerlyPaymentMarkIcon(mark: mark, compact: compact),
                 ),
               ),
             ),
@@ -92,9 +89,7 @@ void main() {
         ),
       ),
     );
-    final plate = find.byKey(
-      const ValueKey('payment-source-mark-background'),
-    );
+    final plate = find.byKey(const ValueKey('payment-source-mark-background'));
     final painted = tester.getTopRight(plate) - tester.getBottomLeft(plate);
     expect(painted.dx, closeTo(36, 0.01));
     expect(painted.dy.abs(), closeTo(24, 0.01));

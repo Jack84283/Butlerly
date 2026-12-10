@@ -484,9 +484,7 @@ void main() {
     expect(find.byType(SvgPicture), findsOneWidget);
     expect(find.text(r'$'), findsOneWidget);
     expect(find.byIcon(Icons.credit_card_outlined), findsOneWidget);
-    final plates = find.byKey(
-      const ValueKey('payment-source-mark-background'),
-    );
+    final plates = find.byKey(const ValueKey('payment-source-mark-background'));
     expect(plates, findsNWidgets(3));
     for (final plate in tester.widgetList<Container>(plates)) {
       expect((plate.decoration! as BoxDecoration).color, Colors.white);
