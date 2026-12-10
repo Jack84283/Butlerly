@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-05",
+  "generatedAt": "2026-12-10",
   "authority": "Derived tooling context only; DESIGN.md is authoritative and centralized Flutter tokens are implementation evidence.",
   "title": "Design System: Butlerly — The Quiet Ledger",
   "extensions": {
@@ -8,12 +8,12 @@
       "butler-red": {"role": "accent", "displayName": "Butler Red", "canonical": "#7A1E3A"},
       "sky-blue": {"role": "accent", "displayName": "Sky Blue", "canonical": "#315B82"},
       "green": {"role": "accent", "displayName": "Green", "canonical": "#246B57"},
-      "light-background": {"role": "neutral", "displayName": "Light Canvas", "canonical": "#F2F3F7"},
-      "light-card": {"role": "neutral", "displayName": "Light Card", "canonical": "#FFFFFF"},
+      "light-background": {"role": "neutral", "displayName": "Light Canvas", "canonical": "#E2E7EF"},
+      "light-card": {"role": "neutral", "displayName": "Light Card", "canonical": "#F2F4F8"},
       "navy-background": {"role": "neutral", "displayName": "Navy Canvas", "canonical": "#0C1118"},
-      "navy-card": {"role": "neutral", "displayName": "Navy Card", "canonical": "#17212E"},
+      "navy-card": {"role": "neutral", "displayName": "Navy Card", "canonical": "#1B2838"},
       "dark-background": {"role": "neutral", "displayName": "Dark Canvas", "canonical": "#0D0D0D"},
-      "dark-card": {"role": "neutral", "displayName": "Dark Card", "canonical": "#181818"}
+      "dark-card": {"role": "neutral", "displayName": "Dark Card", "canonical": "#202020"}
     },
     "typographyMeta": {
       "editorial": {"displayName": "Editorial Serif", "purpose": "Page hierarchy, interpretation, and prominent financial emphasis."},
@@ -43,7 +43,7 @@
       "refersTo": "button-primary",
       "description": "Illustrative HTML only: a 32px semantic accent pill painted inside a 44px minimum button target; production uses Flutter controls.",
       "html": "<button type=\"button\" class=\"ds-btn-target\"><span class=\"ds-btn-primary\">Save</span></button>",
-      "css": ".ds-btn-target { display: inline-grid; min-width: 120px; min-height: 44px; padding: 0; place-items: center; border: 0; background: transparent; color: inherit; } .ds-btn-primary { display: grid; box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 12px; place-items: center; border-radius: 999px; background: #7A1E3A; color: #FFFFFF; font: 500 14px/20px system-ui, sans-serif; } .ds-btn-target:hover .ds-btn-primary { filter: brightness(.94); } .ds-btn-target:active .ds-btn-primary { filter: brightness(.88); } .ds-btn-target:focus-visible { outline: 2px solid #7A1E3A; outline-offset: 0; border-radius: 999px; }"
+      "css": ".ds-btn-target { display: inline-grid; min-width: 120px; min-height: 44px; padding: 0; place-items: center; border: 0; background: transparent; color: inherit; } .ds-btn-primary { display: grid; box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 12px; place-items: center; border-radius: 999px; background: #7A1E3A; color: #FFFFFF; font: 500 14px/14px system-ui, sans-serif; } .ds-btn-target:hover .ds-btn-primary { filter: brightness(.94); } .ds-btn-target:active .ds-btn-primary { filter: brightness(.88); } .ds-btn-target:focus-visible { outline: 2px solid #7A1E3A; outline-offset: 0; border-radius: 999px; }"
     },
     {
       "name": "Card",
@@ -51,7 +51,7 @@
       "refersTo": "card",
       "description": "Non-interactive visual illustration of a semantic card surface with 16px radius, standard padding, and low elevation.",
       "html": "<section class=\"ds-card\"><h3>Recent transactions</h3><p>Review your latest activity.</p></section>",
-      "css": ".ds-card { padding: 16px; border: 0; border-radius: 16px; background: #FFFFFF; color: #151E2B; box-shadow: 0 2px 4px rgba(0,0,0,.22); }"
+      "css": ".ds-card { padding: 16px; border: 0; border-radius: 16px; background: #F2F4F8; color: #151E2B; box-shadow: 0 2px 4px rgba(0,0,0,.22); }"
     },
     {
       "name": "Input",
@@ -67,7 +67,7 @@
       "refersTo": "navigation",
       "description": "Illustrative HTML only: five labelled destination buttons model the compact navigation semantics; production uses Flutter bottom navigation or the desktop rail.",
       "html": "<nav class=\"ds-nav\" aria-label=\"Primary navigation\"><button type=\"button\" class=\"is-selected\" aria-current=\"page\">Home</button><button type=\"button\">Transactions</button><button type=\"button\">Add</button><button type=\"button\">Tools</button><button type=\"button\">More</button></nav>",
-      "css": ".ds-nav { display: flex; min-height: 56px; border: 2px solid transparent; border-radius: 999px; background: linear-gradient(#F2F3F7,#F2F3F7) padding-box, linear-gradient(90deg,#C0974C,#F3C670) border-box; } .ds-nav button { flex: 1; min-width: 44px; min-height: 44px; padding: 4px; border: 0; border-radius: 999px; background: transparent; color: #516278; font: 500 10.5px/1.2 system-ui, sans-serif; } .ds-nav button:hover { background: rgba(122,30,58,.08); } .ds-nav button:active { background: rgba(122,30,58,.14); } .ds-nav button:focus-visible { outline: 2px solid #7A1E3A; outline-offset: -2px; } .ds-nav .is-selected { color: #7A1E3A; font-weight: 600; }"
+      "css": ".ds-nav { display: flex; min-height: 56px; border: 2px solid transparent; border-radius: 999px; background: linear-gradient(#E2E7EF,#E2E7EF) padding-box, linear-gradient(90deg,#C0974C,#F3C670) border-box; } .ds-nav button { flex: 1; min-width: 44px; min-height: 44px; padding: 4px; border: 0; border-radius: 999px; background: transparent; color: #516278; font: 500 10.5px/1.2 system-ui, sans-serif; } .ds-nav button:hover { background: rgba(122,30,58,.08); } .ds-nav button:active { background: rgba(122,30,58,.14); } .ds-nav button:focus-visible { outline: 2px solid #7A1E3A; outline-offset: -2px; } .ds-nav .is-selected { color: #7A1E3A; font-weight: 600; }"
     },
     {
       "name": "Bottom Sheet",

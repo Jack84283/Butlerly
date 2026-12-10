@@ -2,7 +2,7 @@
 
 Status: current supporting inventory for [Issue #386](https://github.com/Jack84283/Butlerly/issues/386)
 
-Audited review baseline: PR head `ff7326b3` on 2026-12-05. Application sources at that head are unchanged from base `main` at `666c0176`.
+Updated for PR #503 on 2026-12-10; rendered acceptance remains pending.
 
 `DESIGN.md` is authoritative. This inventory makes its tokens and component families discoverable; it does not create additional requirements. A **gap** means no canonical shared abstraction was found, not that a new widget is automatically approved.
 
@@ -15,9 +15,9 @@ Audited review baseline: PR head `ff7326b3` on 2026-12-05. Application sources a
 | Spacing, radii, elevation, targets, navigation, content widths | `apps/butlerly/lib/design_system/tokens/butlerly_tokens.dart` | Shared scales and component geometry |
 | Button geometry | `apps/butlerly/lib/design_system/tokens/butlerly_button.dart` | 32px visual height, 120px text minimum, 12px/4px padding, 18px icon, 44px icon target |
 | Button semantic palette | `apps/butlerly/lib/design_system/theme/butlerly_button_palette.dart` | Primary, secondary, tertiary and destructive state mapping |
-| Typography | `apps/butlerly/lib/design_system/tokens/butlerly_typography.dart` | Editorial/native roles, tabular values, compact/wide role resolution |
+| Typography | `apps/butlerly/lib/design_system/tokens/butlerly_typography.dart` | Editorial/native roles, tabular values, compact/wide role resolution, centered 14px/500 button labels and 15px form values |
 | Responsive modes | `apps/butlerly/lib/design_system/theme/butlerly_responsive_design_tokens.dart`; `apps/butlerly/lib/app/shell/adaptive_shell.dart` | Compact `<801`, Medium `801–1023`, Wide `>=1024`; promote to Wide only when width > height, shortest side >=500, and width >=801 |
-| Transaction item geometry | `apps/butlerly/lib/design_system/tokens/butlerly_transaction_item.dart` | Shared list/card/table row dimensions |
+| Transaction item geometry | `apps/butlerly/lib/design_system/tokens/butlerly_transaction_item.dart` | Compact 40px icon, 80px minimum row, two-column layout; Medium/Wide retain existing list geometry; desktop table separate |
 | Category identity | `apps/butlerly/lib/design_system/tokens/butlerly_category_colors.dart` | Stable category colors independent from status/accent |
 | Financial trend series | `apps/butlerly/lib/design_system/theme/butlerly_spending_trend_colors.dart` | Analysis trend roles independent from brand accent |
 

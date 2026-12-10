@@ -36,3 +36,7 @@ Review only affected screens and relevant states, expanding coverage when shared
 ## Completion evidence
 
 Before requesting PR review, record the Impeccable workflow used, affected screens/states inspected, consequential findings and fixes, targeted test results and any unavailable skill or rendering capabilities. Use synthetic or redacted data for screenshots; never commit personal financial data or historical screenshots to the repository. Passing automated tests does not substitute for visual review. Never claim skill execution or visual verification that did not occur.
+
+## Shared control and visual-token contract
+
+Use centralized appearance, typography, spacing, radius, size, opacity, elevation and motion roles for presentation. Compact transaction rows use the shared two-column layout and reflow for accessibility; do not fork per page. Shared button labels are centered, 14px/500 with 1.0 line height and even leading. Search controls isolate their internal decoration from standard form fields. Validate actual rendered alignment, long amounts, localization and text scaling; do not claim native verification from theme assertions alone. Document any component-specific visual exception and its rationale in DESIGN.md.
