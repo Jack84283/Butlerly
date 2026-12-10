@@ -152,8 +152,8 @@ void main() {
         const ValueKey('transaction-row-card-mark-background'),
       );
       expect(tester.getSize(background), const Size(28, 16));
-      final decoration = tester.widget<Container>(background).decoration
-          as BoxDecoration;
+      final decoration =
+          tester.widget<Container>(background).decoration as BoxDecoration;
       expect(decoration.borderRadius, BorderRadius.circular(3));
       expect(tester.takeException(), isNull);
     }
