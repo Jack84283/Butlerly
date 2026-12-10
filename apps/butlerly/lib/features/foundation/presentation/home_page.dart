@@ -1637,20 +1637,15 @@ class _HomeTrendPlot extends StatelessWidget {
                             ),
                             maxLines: 1,
                             textAlign: TextAlign.center,
-                            style: context.designTokens.homeTypography
-                                .axisLabel(
-                                  Theme.of(context).textTheme.bodySmall ??
-                                      const TextStyle(),
-                                )
-                                .copyWith(
-                                  color: ButlerlySpendingTrendColors.label(
-                                    context,
-                                    selected: point.selected,
-                                  ),
-                                  fontWeight: point.selected
-                                      ? FontWeight.w600
-                                      : null,
-                                ),
+                            style: ButlerlyTypography.chartAxisLabel(
+                              Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+                              selected: point.selected,
+                            ).copyWith(
+                              color: ButlerlySpendingTrendColors.label(
+                                context,
+                                selected: point.selected,
+                              ),
+                            ),
                           ),
                         ),
                       ),
