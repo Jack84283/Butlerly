@@ -113,7 +113,7 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
     footerSurface: Color(0xFF202020),
     primaryText: Color(0xFFF2F2F2),
     secondaryText: Color(0xFFB4B4B4),
-    tertiaryText: Color(0xFFB0B0B0),
+    tertiaryText: Color(0xFFACACAC),
     cardDivider: Color(0xFF282C30),
     border: Color(0xFF282C30),
     inputBorder: Color(0xFF858585),
