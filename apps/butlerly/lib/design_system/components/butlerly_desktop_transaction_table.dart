@@ -469,7 +469,14 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
             ),
             const SizedBox(width: ButlerlySpacing.micro),
           ],
-          Expanded(child: _rowText(context, sourceLabel ?? '—')),
+          Expanded(
+            child: _rowText(
+              context,
+              sourceLabel ?? '—',
+              maxLines: null,
+              overflow: TextOverflow.visible,
+            ),
+          ),
         ],
       ),
     );
