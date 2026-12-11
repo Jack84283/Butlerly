@@ -147,7 +147,7 @@ Do not infer implementation completeness from the existence of a widget. Actual 
 
 ### Payment-source identity
 
-- `ButlerlyPaymentSourceTokens`: canonical compact/standard plate geometry,
+- `ButlerlyPaymentSourceTokens`: canonical compact-only plate geometry,
   white background, generic gold and network-specific insets.
 - `ButlerlyPaymentMarkIcon`, `ButlerlyPaymentSourceIcon`,
   `ButlerlyIssuerIcon` and `ButlerlyTransactionPaymentMark`: shared plate

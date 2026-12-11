@@ -12,6 +12,40 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('narrow payment labels retain the stored card identifier', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 840);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final scale in [1.0, 2.0]) {
+      tester.view.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.navy,
+          home: const Scaffold(
+            body: ButlerlyRecordRow(
+              title: 'Costco',
+              amount: '35.00',
+              currency: 'USD',
+              categoryLabel: 'Dining',
+              paymentSource: 'Very long credit card name •••• 9988',
+              compactPaymentSource: 'Very long credit card name •9988',
+              paymentSourceMark: 'visa',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final digits = find.text('•9988');
+      expect(digits, findsOneWidget);
+      expect(tester.getSize(digits).width, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('compact row aligns identity and financial columns', (
     tester,
   ) async {

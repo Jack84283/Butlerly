@@ -444,7 +444,15 @@ void main() {
       final prefix = menu.leadingIcon! as Padding;
       expect(prefix.child, isA<ButlerlyPaymentMarkIcon>());
       expect((prefix.child! as ButlerlyPaymentMarkIcon).mark, provider);
-      expect(prefix.padding, isA<EdgeInsetsDirectional>());
+      final inset = prefix.padding.resolve(TextDirection.ltr);
+      expect(inset.left, greaterThan(0));
+      expect(inset.right, greaterThan(0));
+      final plate = find.byKey(const ValueKey('payment-source-mark-background'));
+      final field = find.byType(DropdownMenu<String>);
+      expect(
+        tester.getTopLeft(plate.first).dx,
+        greaterThan(tester.getTopLeft(field).dx),
+      );
       // Flutter also builds the dropdown's option artwork, so more than one
       // SVG may be present even when the selected field has only one mark.
       expect(find.byType(SvgPicture), findsWidgets);
