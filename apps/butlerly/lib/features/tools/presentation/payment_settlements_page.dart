@@ -1325,6 +1325,7 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
   }
 
   Widget _row(PaymentSettlementDto settlement, _SettlementRowCells cells) {
+    final source = widget.data.sourcesById[settlement.paymentSourceId];
     final sourceLabel = Text(
       cells.source,
       maxLines: cells.sourceMissing ? null : 1,
@@ -1347,7 +1348,16 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
                   flex: 3,
                   child: cells.sourceMissing
                       ? _wrappedCell(sourceLabel)
-                      : sourceLabel,
+                      : Row(
+                          children: [
+                            ButlerlyTransactionPaymentMark(
+                              mark: paymentMarkFor(source!),
+                              size: ButlerlySize.standardIcon,
+                            ),
+                            const SizedBox(width: ButlerlySpacing.micro),
+                            Expanded(child: sourceLabel),
+                          ],
+                        ),
                 ),
                 SizedBox(width: dateWidth, child: Text(cells.date)),
                 Expanded(flex: 3, child: _wrappedCell(Text(cells.period))),

@@ -1,6 +1,7 @@
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -47,6 +48,10 @@ void main() {
             BorderRadius.circular(compact ? 3 : 6),
           );
           if (mark == 'venmo') {
+            final artwork = find.byType(SvgPicture);
+            final width = tester.getTopRight(artwork).dx -
+                tester.getTopLeft(artwork).dx;
+            expect(width, closeTo(compact ? 30 : 36, 0.01));
             final padding = find.descendant(
               of: plate,
               matching: find.byKey(
