@@ -61,7 +61,9 @@ class ButlerlyCategoryIcon extends StatelessWidget {
                 : null,
             shape: transactionStyle ? BoxShape.rectangle : BoxShape.circle,
             borderRadius: transactionStyle
-                ? BorderRadius.circular(ButlerlyTransactionItemTokens.iconRadius)
+                ? BorderRadius.circular(
+                    ButlerlyTransactionItemTokens.iconRadius,
+                  )
                 : null,
           ),
           child: Center(
