@@ -36,17 +36,11 @@ void main() {
                   : 'payment-source-mark-background',
             ),
           );
-          expect(
-            tester.getSize(plate),
-            const Size(32, 16),
-          );
+          expect(tester.getSize(plate), const Size(32, 16));
           final decoration =
               tester.widget<Container>(plate).decoration! as BoxDecoration;
           expect(decoration.color, Colors.white);
-          expect(
-            decoration.borderRadius,
-            BorderRadius.circular(3),
-          );
+          expect(decoration.borderRadius, BorderRadius.circular(3));
           if (mark == 'venmo') {
             final artwork = find.byType(SvgPicture);
             final width =

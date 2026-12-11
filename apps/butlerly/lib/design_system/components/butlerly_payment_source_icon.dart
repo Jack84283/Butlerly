@@ -161,7 +161,7 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
       final customIssuer = source.issuer?.trim();
       if (customIssuer != null && customIssuer.isNotEmpty) {
         return _PaymentPlate(
-            mark: 'account',
+          mark: 'account',
           child: Icon(
             Icons.account_balance_outlined,
             size: size,
