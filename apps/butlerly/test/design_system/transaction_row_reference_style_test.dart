@@ -32,16 +32,17 @@ void main() {
 
     final title = find.text('Whole Foods Market');
     final amount = find.text('−82.47 USD');
-    final category = find.text('Groceries');
-    final metadata = find.text('Supermarket');
+    final metadata = find.text('Groceries · Supermarket');
+    final source = find.byKey(const ValueKey('transaction-row-payment-source'));
     final date = find.text('Sep 2, 2026');
     final leadingIcon = find.byKey(const Key('transaction-leading-icon'));
 
     expect(title, findsOneWidget);
     expect(amount, findsOneWidget);
-    expect(category, findsOneWidget);
+    expect(find.byType(ButlerlyCategoryBadge), findsNothing);
     expect(metadata, findsOneWidget);
     expect(find.text('Visa ••••8421'), findsOneWidget);
+    expect(source, findsOneWidget);
     expect(date, findsOneWidget);
     expect(leadingIcon, findsOneWidget);
 
@@ -88,8 +89,16 @@ void main() {
       greaterThan(tester.getBottomLeft(title).dy),
     );
     expect(
-      tester.getTopLeft(date).dy,
-      closeTo(tester.getTopLeft(metadata).dy, 1),
+      tester.getCenter(date).dy,
+      closeTo(tester.getCenter(source).dy, 1),
+    );
+    expect(
+      tester.getTopLeft(source).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(metadata).dy),
+    );
+    expect(
+      tester.getTopLeft(source).dx,
+      closeTo(tester.getTopLeft(metadata).dx, 1),
     );
   });
 
@@ -122,8 +131,8 @@ void main() {
 
     expect(find.text('Whole Foods Market'), findsOneWidget);
     expect(find.text('-82.47'), findsOneWidget);
-    expect(find.text('Food & Drink'), findsOneWidget);
-    expect(find.text('Restaurants'), findsOneWidget);
+    expect(find.text('Food & Drink · Restaurants'), findsOneWidget);
+    expect(find.byType(ButlerlyCategoryBadge), findsNothing);
     expect(find.text('Visa'), findsOneWidget);
     expect(find.text('Sep 2, 2026'), findsOneWidget);
 
