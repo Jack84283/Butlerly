@@ -408,9 +408,20 @@ void main() {
     final selector = tester.widget<DropdownMenu<String>>(
       find.byType(DropdownMenu<String>),
     );
-    expect(selector.leadingIcon, isA<ButlerlyPaymentSourceIcon>());
+    expect(selector.leadingIcon, isNotNull);
+    final selectedIcon = find.byType(ButlerlyPaymentSourceIcon).hitTestable();
+    expect(selectedIcon, findsOneWidget);
     expect(
-      (selector.leadingIcon! as ButlerlyPaymentSourceIcon).source.id.value,
+      tester.widget<ButlerlyPaymentSourceIcon>(selectedIcon).source.id.value,
+      'paypal',
+    );
+    expect(
+      tester.widget<ButlerlyPaymentMarkIcon>(
+        find.descendant(
+          of: selectedIcon,
+          matching: find.byType(ButlerlyPaymentMarkIcon),
+        ),
+      ).mark,
       'paypal',
     );
     expect(
@@ -431,7 +442,21 @@ void main() {
     final filter = tester.widget<DropdownMenu<String>>(
       find.byType(DropdownMenu<String>),
     );
-    expect(filter.leadingIcon, isA<ButlerlyPaymentSourceIcon>());
+    expect(filter.leadingIcon, isNotNull);
+    expect(selectedIcon, findsOneWidget);
+    expect(
+      tester.widget<ButlerlyPaymentSourceIcon>(selectedIcon).source.id.value,
+      'paypal',
+    );
+    expect(
+      tester.widget<ButlerlyPaymentMarkIcon>(
+        find.descendant(
+          of: selectedIcon,
+          matching: find.byType(ButlerlyPaymentMarkIcon),
+        ),
+      ).mark,
+      'paypal',
+    );
     expect(
       filter.dropdownMenuEntries.last.leadingIcon,
       isA<ButlerlyPaymentSourceIcon>(),
