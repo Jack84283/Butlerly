@@ -1448,8 +1448,13 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                           ),
                           child: Text(
                             meta!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            maxLines: ButlerlyTypography.largeText(context)
+                                ? null
+                                : 1,
+                            softWrap: true,
+                            overflow: ButlerlyTypography.largeText(context)
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
                             textAlign: TextAlign.start,
                             style: context.transactionItemDate,
                           ),
@@ -1699,7 +1704,12 @@ class ButlerlyTransactionListItem extends StatelessWidget {
   Widget _dashboardHeader(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _titleInHeader(context),
+      Text(
+        title,
+        softWrap: true,
+        style: context.transactionItemDescription,
+        textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
+      ),
       const SizedBox(height: ButlerlySpacing.micro),
       Row(
         children: [
@@ -1780,8 +1790,11 @@ class ButlerlyTransactionListItem extends StatelessWidget {
 
   Widget _metadataLabel(BuildContext context, String label) => Text(
     label,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
+    maxLines: ButlerlyTypography.largeText(context) ? null : 1,
+    softWrap: true,
+    overflow: ButlerlyTypography.largeText(context)
+        ? TextOverflow.visible
+        : TextOverflow.ellipsis,
     style: context.transactionItemMetadata,
     textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
   );
