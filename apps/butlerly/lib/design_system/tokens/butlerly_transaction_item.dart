@@ -9,6 +9,31 @@ import 'package:flutter/material.dart';
 abstract final class ButlerlyTransactionItemTokens {
   /// Reference-inspired row geometry. Components consume these semantic values
   /// instead of embedding presentation numbers in individual transaction rows.
+  static const rowRadius = 12.0;
+  static const rowGap = 6.0;
+  static const iconRadius = 12.0;
+  static const separatorHeight = 44.0;
+  static const gradientBlend = 0.08;
+
+  static LinearGradient rowGradient(ButlerlySemanticColors colors) =>
+      LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(colors.cardSurface, colors.elevatedSurface, gradientBlend)!,
+          Color.lerp(colors.cardSurface, colors.background, gradientBlend)!,
+        ],
+      );
+
+  static LinearGradient iconGradient(Color color) => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color.lerp(color, Colors.white, gradientBlend)!,
+      Color.lerp(color, Colors.black, 0.18)!,
+    ],
+  );
+
   static const horizontalInset = ButlerlySpacing.compact;
   static const topPadding = ButlerlySpacing.small;
   static const bottomPadding = ButlerlySpacing.small;
@@ -74,15 +99,14 @@ extension ButlerlyTransactionItemStyles on BuildContext {
         .amountStyle(base)
         .copyWith(
           color: colors.primaryText,
-          fontFamily: base.fontFamily,
-          fontFamilyFallback: base.fontFamilyFallback,
+          height: 1.2,
         );
   }
 
   TextStyle get transactionItemDate =>
       Theme.of(this).textTheme.bodyMedium!.copyWith(
         fontSize: designTokens.transactionTypography.metadata,
-        height: designTokens.transactionTypography.metadataLineHeight,
+        height: 1.2,
         fontWeight: FontWeight.w400,
         color: colors.secondaryText,
       );
@@ -93,15 +117,14 @@ extension ButlerlyTransactionItemStyles on BuildContext {
         .titleStyle(base)
         .copyWith(
           color: colors.primaryText,
-          fontFamily: base.fontFamily,
-          fontFamilyFallback: base.fontFamilyFallback,
+          height: 1.2,
         );
   }
 
   TextStyle get transactionItemMetadata =>
       Theme.of(this).textTheme.bodyMedium!.copyWith(
         fontSize: designTokens.transactionTypography.metadata,
-        height: designTokens.transactionTypography.metadataLineHeight,
+        height: 1.2,
         fontWeight: FontWeight.w400,
         color: colors.secondaryText,
       );
