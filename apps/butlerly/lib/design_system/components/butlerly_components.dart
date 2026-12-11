@@ -1121,14 +1121,7 @@ class ButlerlyTransactionList extends StatelessWidget {
       for (var index = 0; index < children.length; index++) ...[
         children[index],
         if (index < children.length - 1)
-          Divider(
-            height: 1,
-            indent: context.designTokens.transactionGeometry.dividerInset,
-            endIndent: context.designTokens.transactionGeometry.dividerInset,
-            thickness:
-                context.designTokens.transactionGeometry.dividerThickness,
-            color: context.transactionItemDivider,
-          ),
+          const SizedBox(height: ButlerlyTransactionItemTokens.rowGap),
       ],
     ],
   );
@@ -1144,9 +1137,11 @@ class ButlerlyCategoryBadge extends StatelessWidget {
     required this.label,
     this.categoryId,
     this.customColorId,
+    this.transactionStyle = false,
     super.key,
   });
 
+  final bool transactionStyle;
   final String label;
   final String? categoryId;
   final ButlerlyCategoryColorId? customColorId;
@@ -1208,7 +1203,11 @@ class ButlerlyCategoryBadge extends StatelessWidget {
           softWrap: true,
           style: ButlerlyTypography.badgeLabel(
             Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
-          ).copyWith(color: foreground),
+          ).copyWith(
+            color: foreground,
+            fontWeight: transactionStyle ? FontWeight.w500 : FontWeight.w600,
+            height: transactionStyle ? 1.2 : null,
+          ),
         ),
       ),
     );
@@ -1343,9 +1342,17 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     ),
     child: Material(
       type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
+      borderRadius: BorderRadius.circular(ButlerlyTransactionItemTokens.rowRadius),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        key: const ValueKey('transaction-row-gradient'),
+        decoration: BoxDecoration(
+          gradient: ButlerlyTransactionItemTokens.rowGradient(context.colors),
+          borderRadius: BorderRadius.circular(ButlerlyTransactionItemTokens.rowRadius),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
           padding: _rowPadding(context),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1491,6 +1498,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           ),
         ),
       ),
+    ),
     ),
   );
 
@@ -1743,6 +1751,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     categoryId: categoryId,
     customColorId: categoryColorId,
     label: categoryLabel!,
+    transactionStyle: true,
   );
 
   Widget _metadataText(BuildContext context) {
@@ -1943,7 +1952,7 @@ class _NeutralTransactionIcon extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(ButlerlyTransactionItemTokens.iconRadius),
       ),
       child: Icon(
         Icons.receipt_long_outlined,
