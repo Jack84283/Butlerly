@@ -1800,48 +1800,74 @@ class ButlerlyTransactionListItem extends StatelessWidget {
             : ButlerlyTransactionItemTokens.directionIconSize,
       );
       final display = trailing ? compactPaymentSource ?? label : label;
-      final suffix = trailing
-          ? RegExp(r'\s+•+\s*\d{4}
+      final suffix = RegExp(r'\s+•+\s*\d{4}$').firstMatch(display);
+      final name = suffix == null ? display : display.substring(0, suffix.start);
+      final digits = suffix?.group(0)?.trim();
+      final style = context.transactionItemMetadata;
+      double measure(String text) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      final digitWidth = digits == null ? 0.0 : measure(digits);
+      final iconWidth = ButlerlyTransactionItemTokens.compactPaymentMarkWidth +
+          ButlerlySpacing.micro;
+      final showIcon = constraints.maxWidth >
+          iconWidth + ButlerlySpacing.micro + digitWidth;
+      final available = constraints.maxWidth - (showIcon ? iconWidth : 0);
       return Tooltip(
         message: label,
         child: Row(
           key: const ValueKey('transaction-row-payment-source'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (constraints.maxWidth >
-                ButlerlyTransactionItemTokens.compactPaymentMarkWidth +
-                    ButlerlySpacing.small + digitWidth) ...[
+            if (showIcon) ...[
               visibleIcon,
               const SizedBox(width: ButlerlySpacing.micro),
             ],
             Flexible(
-              child: digits != null &&
-                      constraints.maxWidth >= digitWidth + ButlerlySpacing.micro
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: style,
-                          ),
-                        ),
-                        const SizedBox(width: ButlerlySpacing.micro),
-                        Text(digits, style: style),
-                      ],
+              child: digits != null && measure(display) > available
+                  ? Semantics(
+                      label: display,
+                      excludeSemantics: true,
+                      child: available <= digitWidth + ButlerlySpacing.micro
+                          ? FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Text(digits, style: style),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: style,
+                                  ),
+                                ),
+                                const SizedBox(width: ButlerlySpacing.micro),
+                                Text(digits, style: style),
+                              ],
+                            ),
                     )
-                  : trailing
-                  ? Text(
+                  : Text(
                       display,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: context.transactionItemMetadata,
-                    )
-                  : _metadataLabel(context, label),
+                      textAlign: trailing ? TextAlign.end : TextAlign.start,
+                      style: style,
+                      textHeightBehavior:
+                          ButlerlyTransactionItemTokens.textHeightBehavior,
+                    ),
             ),
           ],
         ),
