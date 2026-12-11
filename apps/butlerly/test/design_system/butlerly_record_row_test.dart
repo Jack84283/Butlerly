@@ -12,6 +12,57 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('large text preserves localized transaction identity', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.platformDispatcher.textScaleFactorTestValue = 2;
+    const title = '很长的商户名称用于验证交易记录的完整显示';
+    const category = '家庭日常生活费用';
+    const subcategory = '超市购物及其他家庭日常用品';
+    const source = 'Travel Visa •••• 0042';
+    const date = '2026年12月11日 星期五';
+    for (final width in [320.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: ButlerlyRecordRow(
+                title: title,
+                amount: '123456.78',
+                currency: 'USD',
+                categoryLabel: category,
+                subcategoryLabel: subcategory,
+                paymentSource: source,
+                meta: date,
+                showDate: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final value in [title, category, subcategory, source, date]) {
+        final label = find.text(value);
+        expect(label, findsOneWidget);
+        final text = tester.widget<Text>(label);
+        expect(text.maxLines, isNull);
+        expect(text.softWrap, isTrue);
+        expect(text.overflow, isNot(TextOverflow.ellipsis));
+        expect(tester.getSize(label).width, greaterThan(0));
+      }
+      final amount = tester.widget<Text>(find.text('−123456.78 USD'));
+      expect(amount.maxLines, isNull);
+      expect(amount.softWrap, isTrue);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('narrow payment labels retain the stored card identifier', (
     tester,
   ) async {
