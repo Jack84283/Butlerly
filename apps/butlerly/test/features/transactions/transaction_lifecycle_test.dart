@@ -636,8 +636,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Corner Cafe'), findsOneWidget);
-      expect(find.text('Food'), findsOneWidget);
-      expect(find.text('Dining'), findsOneWidget);
+      expect(find.text('Food · Dining'), findsOneWidget);
       expect(find.text('Visa'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('transaction-row-payment-source')),
@@ -3440,8 +3439,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ButlerlyTransactionList), findsOneWidget);
-      expect(find.byType(Divider), findsOneWidget);
+      final list = find.byType(ButlerlyTransactionList);
+      expect(list, findsOneWidget);
+      expect(
+        find.descendant(of: list, matching: find.byType(Divider)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: list, matching: find.byType(TransactionRow)),
+        findsNWidgets(2),
+      );
       expect(find.byType(ButlerlyButtonBar), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, 'Keep both'), findsOneWidget);
       expect(
