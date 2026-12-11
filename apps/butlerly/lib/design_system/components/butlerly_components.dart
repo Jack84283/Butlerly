@@ -1800,12 +1800,9 @@ class ButlerlyTransactionListItem extends StatelessWidget {
             : ButlerlyTransactionItemTokens.directionIconSize,
       );
       final display = trailing ? compactPaymentSource ?? label : label;
-      final suffix = RegExp(r'\s+•+\s*\d{4}$').firstMatch(display);
-      final name = suffix == null
-          ? display
-          : display.substring(0, suffix.start);
-      final digits = suffix?.group(0)?.trim();
       final style = context.transactionItemMetadata;
+      final suffix = RegExp(r'\s+•+\s*\d{4}$').firstMatch(display);
+      final digits = suffix?.group(0)?.trim();
       double measure(String text) {
         final painter = TextPainter(
           text: TextSpan(text: text, style: style),
@@ -1823,7 +1820,6 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           ButlerlySpacing.micro;
       final showIcon =
           constraints.maxWidth > iconWidth + ButlerlySpacing.micro + digitWidth;
-      final available = constraints.maxWidth - (showIcon ? iconWidth : 0);
       return Tooltip(
         message: label,
         child: Row(
@@ -1835,42 +1831,14 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               const SizedBox(width: ButlerlySpacing.micro),
             ],
             Flexible(
-              child: digits != null && measure(display) > available
-                  ? Semantics(
-                      label: display,
-                      excludeSemantics: true,
-                      child: available <= digitWidth + ButlerlySpacing.micro
-                          ? FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Text(digits, style: style),
-                            )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: style,
-                                  ),
-                                ),
-                                const SizedBox(width: ButlerlySpacing.micro),
-                                Text(digits, style: style),
-                              ],
-                            ),
-                    )
-                  : Text(
-                      display,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: trailing ? TextAlign.end : TextAlign.start,
-                      style: style,
-                      textHeightBehavior:
-                          ButlerlyTransactionItemTokens.textHeightBehavior,
-                    ),
+              child: Text(
+                display,
+                softWrap: true,
+                textAlign: trailing ? TextAlign.end : TextAlign.start,
+                style: style,
+                textHeightBehavior:
+                    ButlerlyTransactionItemTokens.textHeightBehavior,
+              ),
             ),
           ],
         ),
