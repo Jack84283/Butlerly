@@ -1494,7 +1494,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     ),
   );
 
-  /// Compact rows share one three-line grid. At large text scales the
+  /// Compact rows share a grid with left-aligned payment details. At large text scales the
   /// original stacked layout remains available instead of squeezing amounts.
   Widget _compactTwoColumnDetails(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -1560,7 +1560,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               ],
             ),
           ),
-          if (hasCategory || hasSource) ...[
+          if (hasCategory || (showDate && meta != null)) ...[
             const SizedBox(height: ButlerlyTransactionItemTokens.headerSpacing),
             line(
               hasCategory
@@ -1569,19 +1569,27 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                       child: _categoryPill(),
                     )
                   : null,
-              hasSource
-                  ? _paymentSourceLine(context, source, trailing: true)
-                  : null,
+              showDate && meta != null ? metadata(meta!, trailing: true) : null,
               center: true,
             ),
           ],
-          if (hasSubcategory || (showDate && meta != null)) ...[
+          if (hasSubcategory) ...[
             const SizedBox(
               height: ButlerlyTransactionItemTokens.metadataSpacing,
             ),
-            line(
-              hasSubcategory ? metadata(subcategory) : null,
-              showDate && meta != null ? metadata(meta!, trailing: true) : null,
+            metadata(subcategory),
+          ],
+          if (hasSource) ...[
+            const SizedBox(
+              height: ButlerlyTransactionItemTokens.metadataSpacing,
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _paymentSourceLine(
+                context,
+                source,
+                compact: true,
+              ),
             ),
           ],
         ],
@@ -1803,16 +1811,17 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     BuildContext context,
     String label, {
     bool trailing = false,
+    bool compact = false,
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final mark = paymentSourceMark ?? 'other';
       final visibleIcon = ButlerlyTransactionPaymentMark(
         mark: mark,
-        size: trailing
+        size: trailing || compact
             ? ButlerlyTransactionItemTokens.compactPaymentMarkSize
             : ButlerlyTransactionItemTokens.directionIconSize,
       );
-      final display = trailing ? compactPaymentSource ?? label : label;
+      final display = trailing || compact ? compactPaymentSource ?? label : label;
       final style = context.transactionItemMetadata;
       final suffix = RegExp(r'\s+•+\s*\d{4}$').firstMatch(display);
       final digits = suffix?.group(0)?.trim();
