@@ -19,7 +19,11 @@ abstract final class ButlerlyTransactionItemTokens {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Color.lerp(colors.cardSurface, colors.elevatedSurface, gradientBlend)!,
+          Color.lerp(
+            colors.cardSurface,
+            colors.elevatedSurface,
+            gradientBlend,
+          )!,
           Color.lerp(colors.cardSurface, colors.background, gradientBlend)!,
         ],
       );
