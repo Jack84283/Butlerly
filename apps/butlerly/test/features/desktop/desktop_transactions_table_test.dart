@@ -171,6 +171,48 @@ void main() {
     },
   );
 
+  testWidgets('desktop payment identifiers wrap without hiding amounts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1024, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const source = 'Very long travel rewards credit card name •••• 0042';
+    for (final prioritizeAmount in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: const [Locale('en')],
+          home: Scaffold(
+            body: SizedBox(
+              width: 760,
+              child: ButlerlyDesktopTransactionTable(
+                transactions: [data.first],
+                masterData: const TransactionMasterData(
+                  paymentSourceNames: {'visa': source},
+                  paymentSourceMarks: {'visa': 'visa'},
+                ),
+                prioritizeAmount: prioritizeAmount,
+                onTap: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final label = find.text(source);
+      expect(label, findsOneWidget);
+      final text = tester.widget<Text>(label);
+      expect(text.maxLines, isNull);
+      expect(text.overflow, TextOverflow.visible);
+      expect(tester.getSize(label).height, greaterThan(30));
+      expect(find.textContaining('25.00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('Reusable desktop tables accept independent page data and taps', (
     tester,
   ) async {
