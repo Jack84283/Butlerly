@@ -447,7 +447,9 @@ void main() {
       final inset = prefix.padding.resolve(TextDirection.ltr);
       expect(inset.left, greaterThan(0));
       expect(inset.right, greaterThan(0));
-      final plate = find.byKey(const ValueKey('payment-source-mark-background'));
+      final plate = find.byKey(
+        const ValueKey('payment-source-mark-background'),
+      );
       final field = find.byType(DropdownMenu<String>);
       expect(
         tester.getTopLeft(plate.first).dx,

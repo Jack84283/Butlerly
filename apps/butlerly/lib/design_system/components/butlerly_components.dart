@@ -1801,7 +1801,9 @@ class ButlerlyTransactionListItem extends StatelessWidget {
       );
       final display = trailing ? compactPaymentSource ?? label : label;
       final suffix = RegExp(r'\s+•+\s*\d{4}$').firstMatch(display);
-      final name = suffix == null ? display : display.substring(0, suffix.start);
+      final name = suffix == null
+          ? display
+          : display.substring(0, suffix.start);
       final digits = suffix?.group(0)?.trim();
       final style = context.transactionItemMetadata;
       double measure(String text) {
