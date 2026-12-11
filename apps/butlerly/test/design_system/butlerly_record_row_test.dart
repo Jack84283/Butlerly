@@ -39,9 +39,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final digits = find.text('•9988');
-      expect(digits, findsOneWidget);
-      expect(tester.getSize(digits).width, greaterThan(0));
+      final label = find.text(
+        scale == 1.0
+            ? 'Very long credit card name •9988'
+            : 'Very long credit card name •••• 9988',
+      );
+      expect(label, findsOneWidget);
+      final text = tester.widget<Text>(label);
+      expect(text.softWrap, isTrue);
+      expect(text.maxLines, isNull);
+      expect(text.overflow, isNull);
+      expect(tester.getSize(label).width, greaterThan(0));
       expect(tester.takeException(), isNull);
     }
   });
