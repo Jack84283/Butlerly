@@ -837,7 +837,7 @@ void main() {
     expect(find.bySemanticsLabel('Necesita revisión'), findsOneWidget);
   });
 
-  testWidgets('income uses upward direction and list dividers omit the last', (
+  testWidgets('income uses upward direction and list rows use spacing', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -864,7 +864,13 @@ void main() {
     );
 
     expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
-    expect(find.byType(Divider), findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
+    final rows = find.byKey(const ValueKey('transaction-row-gradient'));
+    expect(rows, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(rows.last).dy - tester.getBottomLeft(rows.first).dy,
+      closeTo(ButlerlyTransactionItemTokens.rowGap, 1),
+    );
   });
 
   testWidgets('item typography comes from semantic transaction styles', (
