@@ -12,7 +12,6 @@ abstract final class ButlerlyTransactionItemTokens {
   static const rowRadius = 12.0;
   static const rowGap = 6.0;
   static const iconRadius = 12.0;
-  static const separatorHeight = 44.0;
   static const gradientBlend = 0.08;
 
   static LinearGradient rowGradient(ButlerlySemanticColors colors) =>
@@ -99,14 +98,15 @@ extension ButlerlyTransactionItemStyles on BuildContext {
         .amountStyle(base)
         .copyWith(
           color: colors.primaryText,
-          height: 1.2,
+          fontFamily: base.fontFamily,
+          fontFamilyFallback: base.fontFamilyFallback,
         );
   }
 
   TextStyle get transactionItemDate =>
       Theme.of(this).textTheme.bodyMedium!.copyWith(
         fontSize: designTokens.transactionTypography.metadata,
-        height: 1.2,
+        height: designTokens.transactionTypography.metadataLineHeight,
         fontWeight: FontWeight.w400,
         color: colors.secondaryText,
       );
@@ -117,14 +117,15 @@ extension ButlerlyTransactionItemStyles on BuildContext {
         .titleStyle(base)
         .copyWith(
           color: colors.primaryText,
-          height: 1.2,
+          fontFamily: base.fontFamily,
+          fontFamilyFallback: base.fontFamilyFallback,
         );
   }
 
   TextStyle get transactionItemMetadata =>
       Theme.of(this).textTheme.bodyMedium!.copyWith(
         fontSize: designTokens.transactionTypography.metadata,
-        height: 1.2,
+        height: designTokens.transactionTypography.metadataLineHeight,
         fontWeight: FontWeight.w400,
         color: colors.secondaryText,
       );
