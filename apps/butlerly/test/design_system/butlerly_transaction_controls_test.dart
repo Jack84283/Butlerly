@@ -416,12 +416,14 @@ void main() {
       'paypal',
     );
     expect(
-      tester.widget<ButlerlyPaymentMarkIcon>(
-        find.descendant(
-          of: selectedIcon,
-          matching: find.byType(ButlerlyPaymentMarkIcon),
-        ),
-      ).mark,
+      tester
+          .widget<ButlerlyPaymentMarkIcon>(
+            find.descendant(
+              of: selectedIcon,
+              matching: find.byType(ButlerlyPaymentMarkIcon),
+            ),
+          )
+          .mark,
       'paypal',
     );
     expect(
@@ -449,12 +451,14 @@ void main() {
       'paypal',
     );
     expect(
-      tester.widget<ButlerlyPaymentMarkIcon>(
-        find.descendant(
-          of: selectedIcon,
-          matching: find.byType(ButlerlyPaymentMarkIcon),
-        ),
-      ).mark,
+      tester
+          .widget<ButlerlyPaymentMarkIcon>(
+            find.descendant(
+              of: selectedIcon,
+              matching: find.byType(ButlerlyPaymentMarkIcon),
+            ),
+          )
+          .mark,
       'paypal',
     );
     expect(
