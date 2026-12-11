@@ -309,14 +309,8 @@ class _PaymentPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final horizontal = ButlerlyPaymentSourceTokens.horizontalPadding(
-      mark,
-      compact: true,
-    );
-    final vertical = ButlerlyPaymentSourceTokens.verticalPadding(
-      mark,
-      compact: true,
-    );
+    final horizontal = ButlerlyPaymentSourceTokens.horizontalPadding(mark);
+    final vertical = ButlerlyPaymentSourceTokens.verticalPadding(mark);
     // Scale the complete plate, not its individual dimensions, if a host
     // imposes tighter constraints (for example a dense form prefix).
     return FittedBox(
