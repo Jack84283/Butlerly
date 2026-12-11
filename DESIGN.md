@@ -501,7 +501,7 @@ The source audit/backlog is `docs/ui/ui-consistency-audit.md`; component traceab
 All payment sources use a shared white plate in every appearance, with original
 bundled brand artwork and gold (`#946B24`) generic symbols. The canonical
 geometry and per-brand insets live in `ButlerlyPaymentSourceTokens`.
-Transaction rows and desktop tables use 32 × 16 logical pixels (radius 3);
-source lists, issuer selection and form selectors use 48 × 32 (radius 6).
-Venmo uses 30/36 logical pixels of artwork width respectively. Constrained
+All transaction rows, desktop tables, source lists, issuer selection and form
+selectors use 32 × 16 logical pixels (radius 3). Venmo uses 30 logical pixels
+of artwork width. Card and debit-card sources prioritize the card network. Constrained
 hosts scale the entire plate proportionally rather than distorting it.

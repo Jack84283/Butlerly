@@ -38,20 +38,20 @@ void main() {
           );
           expect(
             tester.getSize(plate),
-            compact ? const Size(32, 16) : const Size(48, 32),
+            const Size(32, 16),
           );
           final decoration =
               tester.widget<Container>(plate).decoration! as BoxDecoration;
           expect(decoration.color, Colors.white);
           expect(
             decoration.borderRadius,
-            BorderRadius.circular(compact ? 3 : 6),
+            BorderRadius.circular(3),
           );
           if (mark == 'venmo') {
             final artwork = find.byType(SvgPicture);
-            final width = tester.getTopRight(artwork).dx -
-                tester.getTopLeft(artwork).dx;
-            expect(width, closeTo(compact ? 30 : 36, 0.01));
+            final width =
+                tester.getTopRight(artwork).dx - tester.getTopLeft(artwork).dx;
+            expect(width, closeTo(30, 0.01));
             final padding = find.descendant(
               of: plate,
               matching: find.byKey(
@@ -60,10 +60,7 @@ void main() {
             );
             expect(
               tester.widget<Padding>(padding).padding,
-              EdgeInsets.symmetric(
-                horizontal: compact ? 1 : 6,
-                vertical: compact ? 0 : 2,
-              ),
+              const EdgeInsets.symmetric(horizontal: 1),
             );
           }
           if (mark == 'account') {
@@ -80,7 +77,7 @@ void main() {
     }
   });
 
-  testWidgets('standard plate scales uniformly in narrow form controls', (
+  testWidgets('compact plate scales uniformly in narrow form controls', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -88,8 +85,8 @@ void main() {
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              width: 36,
-              height: 24,
+              width: 24,
+              height: 12,
               child: ButlerlyPaymentMarkIcon(mark: 'venmo'),
             ),
           ),
@@ -98,8 +95,8 @@ void main() {
     );
     final plate = find.byKey(const ValueKey('payment-source-mark-background'));
     final painted = tester.getTopRight(plate) - tester.getBottomLeft(plate);
-    expect(painted.dx, closeTo(36, 0.01));
-    expect(painted.dy.abs(), closeTo(24, 0.01));
+    expect(painted.dx, closeTo(24, 0.01));
+    expect(painted.dy.abs(), closeTo(12, 0.01));
     expect(tester.takeException(), isNull);
   });
 }

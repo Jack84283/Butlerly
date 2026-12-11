@@ -1508,14 +1508,18 @@ class ButlerlyTransactionListItem extends StatelessWidget {
             : CrossAxisAlignment.start,
         children: [
           Expanded(
-            flex: ButlerlyTransactionItemTokens.identityColumnFlex,
+            flex: center
+                ? ButlerlyTransactionItemTokens.financialColumnFlex
+                : ButlerlyTransactionItemTokens.identityColumnFlex,
             child: left ?? const SizedBox.shrink(),
           ),
           const SizedBox(
             width: ButlerlyTransactionItemTokens.titleAmountSpacing,
           ),
           Expanded(
-            flex: ButlerlyTransactionItemTokens.financialColumnFlex,
+            flex: center
+                ? ButlerlyTransactionItemTokens.identityColumnFlex
+                : ButlerlyTransactionItemTokens.financialColumnFlex,
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
               child: right ?? const SizedBox.shrink(),
@@ -1812,7 +1816,9 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               child: trailing
                   ? Text(
                       display,
-                      softWrap: true,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.end,
                       style: context.transactionItemMetadata,
                     )

@@ -120,7 +120,7 @@ Widget? paymentSourceIconForId(
   return null;
 }
 
-/// Standard payment source plate, including verified institution artwork.
+/// Compact payment source plate, including verified institution artwork.
 class ButlerlyPaymentSourceIcon extends StatelessWidget {
   const ButlerlyPaymentSourceIcon({
     required this.source,
@@ -133,24 +133,23 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mark = paymentMarkFor(source);
+    if (source.type == PaymentSourceType.card ||
+        source.type == PaymentSourceType.debitCard) {
+      return ButlerlyPaymentMarkIcon(mark: mark, size: size);
+    }
     // Legacy wallets were sometimes stored as account-typed sources with an
     // issuer. Resolve a wallet provider from the saved network, display identity
     // or source name *before* looking up the bank. Do not infer a wallet from
     // the issuer field or change the stored account type.
     if (source.type == PaymentSourceType.account) {
-      final mark = paymentMarkFor(source);
       if (walletPaymentProviderLabels.containsKey(mark)) {
         return ButlerlyPaymentMarkIcon(mark: mark, size: size);
       }
     }
 
-    // This icon represents the payment *source*, not its card network.
-    // For a named institution, prefer its verified mark or an honest bank
-    // placeholder; showing Visa/Mastercard here would misidentify the issuer.
-    // Card networks remain visible in their own network-specific controls.
-    // Explicit wallet and cash sources use their distinct provider marks.
-    if (source.type != PaymentSourceType.wallet &&
-        source.type != PaymentSourceType.cash) {
+    // Institution artwork is reserved for bank accounts; cards use networks.
+    if (source.type == PaymentSourceType.account) {
       final issuer =
           issuerForName(source.issuer) ??
           (source.type == PaymentSourceType.account
@@ -162,8 +161,7 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
       final customIssuer = source.issuer?.trim();
       if (customIssuer != null && customIssuer.isNotEmpty) {
         return _PaymentPlate(
-          compact: false,
-          mark: 'account',
+            mark: 'account',
           child: Icon(
             Icons.account_balance_outlined,
             size: size,
@@ -190,7 +188,6 @@ class ButlerlyIssuerIcon extends StatelessWidget {
     final path = issuer.assetPath;
     if (path == null) {
       return _PaymentPlate(
-        compact: false,
         mark: 'issuer',
         child: Icon(
           Icons.account_balance_outlined,
@@ -204,7 +201,6 @@ class ButlerlyIssuerIcon extends StatelessWidget {
       label: issuer.name,
       image: true,
       child: _PaymentPlate(
-        compact: false,
         mark: 'issuer',
         child: SizedBox.square(
           dimension: size,
@@ -274,7 +270,7 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
       );
     }
     return _PaymentPlate(
-      compact: compact,
+      transaction: compact,
       mark: mark,
       child: ExcludeSemantics(
         child: SizedBox.square(dimension: size, child: symbol),
@@ -302,12 +298,12 @@ class ButlerlyTransactionPaymentMark extends StatelessWidget {
 /// Shared white plate for every payment source, independent of appearance.
 class _PaymentPlate extends StatelessWidget {
   const _PaymentPlate({
-    required this.compact,
+    this.transaction = false,
     required this.mark,
     required this.child,
   });
 
-  final bool compact;
+  final bool transaction;
   final String mark;
   final Widget child;
 
@@ -315,11 +311,11 @@ class _PaymentPlate extends StatelessWidget {
   Widget build(BuildContext context) {
     final horizontal = ButlerlyPaymentSourceTokens.horizontalPadding(
       mark,
-      compact: compact,
+      compact: true,
     );
     final vertical = ButlerlyPaymentSourceTokens.verticalPadding(
       mark,
-      compact: compact,
+      compact: true,
     );
     // Scale the complete plate, not its individual dimensions, if a host
     // imposes tighter constraints (for example a dense form prefix).
@@ -327,22 +323,16 @@ class _PaymentPlate extends StatelessWidget {
       fit: BoxFit.scaleDown,
       child: Container(
         key: ValueKey(
-          compact
+          transaction
               ? 'transaction-row-card-mark-background'
               : 'payment-source-mark-background',
         ),
-        width: compact
-            ? ButlerlyPaymentSourceTokens.compactWidth
-            : ButlerlyPaymentSourceTokens.standardWidth,
-        height: compact
-            ? ButlerlyPaymentSourceTokens.compactHeight
-            : ButlerlyPaymentSourceTokens.standardHeight,
+        width: ButlerlyPaymentSourceTokens.compactWidth,
+        height: ButlerlyPaymentSourceTokens.compactHeight,
         decoration: BoxDecoration(
           color: ButlerlyPaymentSourceTokens.background,
           borderRadius: BorderRadius.circular(
-            compact
-                ? ButlerlyPaymentSourceTokens.compactRadius
-                : ButlerlyPaymentSourceTokens.standardRadius,
+            ButlerlyPaymentSourceTokens.compactRadius,
           ),
         ),
         child: Padding(

@@ -267,14 +267,10 @@ void main() {
         ),
       ),
     );
-    // Three recognized issuers, including Capital One with no official logo.
-    expect(find.byType(ButlerlyIssuerIcon), findsNWidgets(3));
-    // Capital One and an unrecognized credit union use neutral bank imagery,
-    // not the separately selected Visa/Mastercard network marks.
-    expect(find.byIcon(Icons.account_balance_outlined), findsNWidgets(2));
-    // Wallets and card sources with no specified issuer retain provider/
-    // network artwork, including old account-typed wallet records.
-    expect(find.byType(ButlerlyPaymentMarkIcon), findsNWidgets(3));
+    // Bank accounts retain issuer marks; cards always use their network.
+    expect(find.byType(ButlerlyIssuerIcon), findsOneWidget);
+    expect(find.byIcon(Icons.account_balance_outlined), findsNothing);
+    expect(find.byType(ButlerlyPaymentMarkIcon), findsNWidgets(6));
     expect(sources.first.issuer, 'BoA');
     expect(sources[1].network, 'visa');
     expect(sources[2].network, 'paypal');
