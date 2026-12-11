@@ -170,7 +170,7 @@ void main() {
       expect(decoration.borderRadius, BorderRadius.circular(3));
       final padding = find.descendant(
         of: background,
-        matching: find.byType(Padding),
+        matching: find.byKey(const ValueKey('payment-source-artwork-padding')),
       );
       expect(
         tester.widget<Padding>(padding).padding,

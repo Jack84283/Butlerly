@@ -49,7 +49,9 @@ void main() {
           if (mark == 'venmo') {
             final padding = find.descendant(
               of: plate,
-              matching: find.byType(Padding),
+              matching: find.byKey(
+                const ValueKey('payment-source-artwork-padding'),
+              ),
             );
             expect(
               tester.widget<Padding>(padding).padding,

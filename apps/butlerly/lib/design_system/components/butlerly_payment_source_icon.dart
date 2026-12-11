@@ -346,6 +346,7 @@ class _PaymentPlate extends StatelessWidget {
           ),
         ),
         child: Padding(
+          key: const ValueKey('payment-source-artwork-padding'),
           padding: EdgeInsets.symmetric(
             horizontal: horizontal,
             vertical: vertical,
