@@ -1501,7 +1501,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     ),
   );
 
-  /// Compact rows keep payment details left-aligned. At large text scales
+  /// Compact rows combine classification and align payment with date.
+  /// At large text scales
   /// the original stacked layout remains available instead of squeezing amounts.
   Widget _compactTwoColumnDetails(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -1520,18 +1521,14 @@ class ButlerlyTransactionListItem extends StatelessWidget {
             : CrossAxisAlignment.start,
         children: [
           Expanded(
-            flex: center
-                ? ButlerlyTransactionItemTokens.financialColumnFlex
-                : ButlerlyTransactionItemTokens.identityColumnFlex,
+            flex: ButlerlyTransactionItemTokens.identityColumnFlex,
             child: left ?? const SizedBox.shrink(),
           ),
           const SizedBox(
             width: ButlerlyTransactionItemTokens.titleAmountSpacing,
           ),
           Expanded(
-            flex: center
-                ? ButlerlyTransactionItemTokens.identityColumnFlex
-                : ButlerlyTransactionItemTokens.financialColumnFlex,
+            flex: ButlerlyTransactionItemTokens.financialColumnFlex,
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
               child: right ?? const SizedBox.shrink(),
@@ -1567,32 +1564,26 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               ],
             ),
           ),
-          if (hasCategory || (showDate && meta != null)) ...[
+          if (hasCategory || hasSubcategory) ...[
             const SizedBox(height: ButlerlyTransactionItemTokens.headerSpacing),
+            metadata([
+              if (hasCategory) category,
+              if (hasSubcategory) subcategory,
+            ].join(' · ')),
+          ],
+          if (hasSource || (showDate && meta != null)) ...[
+            const SizedBox(
+              height: ButlerlyTransactionItemTokens.metadataSpacing,
+            ),
             line(
-              hasCategory
+              hasSource
                   ? Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: _categoryPill(),
+                      child: _paymentSourceLine(context, source, compact: true),
                     )
                   : null,
               showDate && meta != null ? metadata(meta!, trailing: true) : null,
               center: true,
-            ),
-          ],
-          if (hasSubcategory) ...[
-            const SizedBox(
-              height: ButlerlyTransactionItemTokens.metadataSpacing,
-            ),
-            metadata(subcategory),
-          ],
-          if (hasSource) ...[
-            const SizedBox(
-              height: ButlerlyTransactionItemTokens.metadataSpacing,
-            ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _paymentSourceLine(context, source, compact: true),
             ),
           ],
         ],
