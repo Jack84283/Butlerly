@@ -10,6 +10,7 @@ import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/payment_source_display.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -516,11 +517,9 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
         children: [
           Text(
             context.l10n.text('paymentSources'),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: context.colors.primaryText,
-            ),
+            style: ButlerlyTypography.cardTitle(
+              Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+            ).copyWith(color: context.colors.primaryText),
           ),
           const SizedBox(height: ButlerlySpacing.compact),
           ButlerlyDesktopInnerCard(

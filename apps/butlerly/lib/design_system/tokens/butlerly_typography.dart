@@ -12,7 +12,17 @@ abstract final class ButlerlyTypography {
   static const editorialFontFamily = 'Times New Roman';
   static const editorialFontFallback = <String>['Times', 'Noto Serif', 'serif'];
   static const financialAmountFeatures = [FontFeature.tabularFigures()];
-  static const navigationLabelFontSize = 10.5;
+  static const navigationLabelFontSize = 12.0;
+  static const cardHeadingSize = 18.0;
+  static const metricSize = 24.0;
+  static const compactSummaryAmountSize = 20.0;
+  static const compactSummaryComparisonSize = 12.0;
+  static const standardBodySize = 15.0;
+  static const supportingSize = 13.0;
+  static const controlLabelSize = 14.0;
+  static const transactionTitleSize = 15.0;
+  static const transactionAmountSize = 16.0;
+  static const statusBadgeSize = 12.0;
 
   // Mild typography lift inside DesktopPrimaryShell only. In particular,
   // leave the compact/medium device scale, text scaling preferences, colors,
@@ -87,22 +97,32 @@ abstract final class ButlerlyTypography {
 
   static TextStyle cardTitle(TextStyle base) => _systemSans(
     base,
-    fontSize: 18,
+    fontSize: cardHeadingSize,
     height: 1.2,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     letterSpacing: -0.1,
   );
 
   /// Canonical compact title role for cards across Butlerly.
   static TextStyle compactCardTitle(TextStyle base) => _systemSans(
     base,
-    fontSize: 16,
+    fontSize: cardHeadingSize,
     height: 1.25,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
   );
 
   static TextStyle cardSubtitle(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w400);
+
+  /// Centered control labels use a single-line typographic box. Other
+  /// labels retain their reading line height and navigation styling.
+  static TextStyle buttonLabel(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
+  ).copyWith(leadingDistribution: TextLeadingDistribution.even);
 
   static TextStyle cardAction(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w600);
@@ -110,12 +130,16 @@ abstract final class ButlerlyTypography {
   static TextStyle metricLabel(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w500);
 
-  static TextStyle homeSummaryMetricLabel(TextStyle base) =>
-      _systemSans(base, fontSize: 13, height: 1.3, fontWeight: FontWeight.w500);
+  static TextStyle homeSummaryMetricLabel(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1.3,
+    fontWeight: FontWeight.w500,
+  );
 
   static TextStyle metricValue(TextStyle base) => _systemSans(
     base,
-    fontSize: 24,
+    fontSize: metricSize,
     height: 1.08,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.25,
@@ -131,20 +155,53 @@ abstract final class ButlerlyTypography {
     fontFeatures: financialAmountFeatures,
   );
 
+  static TextStyle compactSummaryAmount(TextStyle base) => _systemSans(
+    base,
+    fontSize: compactSummaryAmountSize,
+    height: 1.1,
+    fontWeight: FontWeight.w600,
+    fontFeatures: financialAmountFeatures,
+  );
+
+  static TextStyle compactSummaryComparison(TextStyle base) => _systemSans(
+    base,
+    fontSize: compactSummaryComparisonSize,
+    height: 1.25,
+    fontWeight: FontWeight.w400,
+    fontFeatures: financialAmountFeatures,
+  );
+
+  static TextStyle formValue(TextStyle base, {bool financial = false}) =>
+      _systemSans(
+        base,
+        fontSize: standardBodySize,
+        height: 1.3,
+        fontWeight: FontWeight.w400,
+        fontFeatures: financial ? financialAmountFeatures : null,
+      );
+
   static TextStyle homeSummaryMetricValue(TextStyle base) => _systemSans(
     base,
-    fontSize: 14,
+    fontSize: metricSize,
     height: 1.08,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.35,
     fontFeatures: financialAmountFeatures,
   );
 
-  static TextStyle compactMetricChange(TextStyle base) =>
-      _systemSans(base, fontSize: 12, height: 1.3, fontWeight: FontWeight.w600);
+  static TextStyle compactMetricChange(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1.3,
+    fontWeight: FontWeight.w600,
+  );
 
-  static TextStyle homeSummaryMetricChange(TextStyle base) =>
-      _systemSans(base, fontSize: 11, height: 1.3, fontWeight: FontWeight.w600);
+  static TextStyle homeSummaryMetricChange(TextStyle base) => _systemSans(
+    base,
+    fontSize: controlLabelSize,
+    height: 1.3,
+    fontWeight: FontWeight.w600,
+  );
 
   static TextStyle metricChange(TextStyle base) =>
       _systemSans(base, fontSize: 14, height: 1.3, fontWeight: FontWeight.w600);
@@ -173,15 +230,15 @@ abstract final class ButlerlyTypography {
   /// scale used when several records share a card.
   static TextStyle denseRowTitle(TextStyle base) => _systemSans(
     base,
-    fontSize: 15,
+    fontSize: transactionTitleSize,
     height: 20 / 15,
     fontWeight: FontWeight.w600,
   );
 
   static TextStyle denseRowAmount(TextStyle base) => _systemSans(
     base,
-    fontSize: 15,
-    height: 20 / 15,
+    fontSize: transactionAmountSize,
+    height: 20 / transactionAmountSize,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.1,
     fontFeatures: financialAmountFeatures,
@@ -213,8 +270,87 @@ abstract final class ButlerlyTypography {
     fontWeight: FontWeight.w400,
   );
 
-  static TextStyle badgeLabel(TextStyle base) =>
-      _systemSans(base, fontSize: 13, height: 1.2, fontWeight: FontWeight.w500);
+  static TextStyle badgeLabel(TextStyle base) => _systemSans(
+    base,
+    fontSize: statusBadgeSize,
+    height: 1.2,
+    fontWeight: FontWeight.w500,
+  );
+
+  static TextStyle settingTitle(TextStyle base) =>
+      _systemSans(base, fontSize: 16, height: 1.3, fontWeight: FontWeight.w600);
+
+  static TextStyle settingDescription(TextStyle base) => _systemSans(
+    base,
+    fontSize: supportingSize,
+    height: 1.45,
+    fontWeight: FontWeight.w400,
+  );
+
+  static TextStyle tableHeading(TextStyle base) => cardAction(base);
+
+  static TextStyle evidenceText(TextStyle base) => _systemSans(
+    base,
+    fontSize: supportingSize,
+    height: 1.4,
+    fontWeight: FontWeight.w400,
+  ).copyWith(fontFamily: 'monospace');
+
+  static TextStyle chartAxisLabel(TextStyle base, {required bool selected}) =>
+      _systemSans(
+        base,
+        fontSize: supportingSize,
+        height: 1.2,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+      );
+
+  static TextStyle detailFieldValue(TextStyle base, {bool financial = false}) =>
+      _systemSans(
+        base,
+        fontSize: standardBodySize,
+        height: 1.45,
+        fontWeight: FontWeight.w500,
+        fontFeatures: financial ? financialAmountFeatures : null,
+      );
+
+  static TextStyle actionCount(TextStyle base) => _systemSans(
+    base,
+    fontSize: statusBadgeSize,
+    height: 1.2,
+    fontWeight: FontWeight.w700,
+    fontFeatures: financialAmountFeatures,
+  );
+
+  // Reflow thresholds preserve existing layout behavior; these do not cap
+  // the user's system text scale.
+  static bool moderatelyEnlarged(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(controlLabelSize) > 18;
+
+  static bool largeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(controlLabelSize) > 20;
+
+  static bool extraLargeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(controlLabelSize) >= 21;
+
+  static double chartLabelHeight(BuildContext context, TextStyle style) =>
+      MediaQuery.textScalerOf(context).scale(style.fontSize ?? supportingSize) *
+      (style.height ?? 1.2);
+
+  static TextStyle overviewHeading(TextStyle base) => _editorial(
+    base,
+  ).copyWith(fontSize: 24, height: 1.25, fontWeight: FontWeight.w500);
+
+  static TextStyle transactionDetailTitle(TextStyle base) => _editorial(
+    base,
+  ).copyWith(fontSize: 20, height: 1.3, fontWeight: FontWeight.w500);
+
+  static TextStyle supportingFinancialValue(TextStyle base) => _systemSans(
+    base,
+    fontSize: supportingSize,
+    height: 1.45,
+    fontWeight: FontWeight.w400,
+    fontFeatures: financialAmountFeatures,
+  );
 
   static TextStyle _editorial(TextStyle? base) =>
       (base ?? const TextStyle()).copyWith(
@@ -276,13 +412,13 @@ abstract final class ButlerlyTypography {
       color: primaryText,
     ),
     bodyMedium: base.bodyMedium?.copyWith(
-      fontSize: 14,
+      fontSize: standardBodySize,
       height: 1.45,
       color: secondaryText,
     ),
     bodySmall: base.bodySmall?.copyWith(
-      fontSize: 12,
-      height: 17 / 12,
+      fontSize: supportingSize,
+      height: 1.45,
       color: bodySmallText,
     ),
     labelLarge: base.labelLarge?.copyWith(

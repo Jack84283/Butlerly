@@ -37,8 +37,8 @@ void main() {
     expect(light.textTheme.bodySmall?.color, lightColors.secondaryText);
     expect(light.scaffoldBackgroundColor, lightColors.background);
     expect(light.cardTheme.color, lightColors.cardSurface);
-    expect(lightColors.dashboardSurface, const Color(0xFFFFFFFF));
-    expect(darkColors.dashboardSurface, const Color(0xFF181818));
+    expect(lightColors.dashboardSurface, const Color(0xFFF2F4F8));
+    expect(darkColors.dashboardSurface, const Color(0xFF202020));
     expect(lightColors.cardDivider, const Color(0xFFD5DEE9));
     expect(darkColors.cardDivider, const Color(0xFF282C30));
   });

@@ -6,6 +6,7 @@ import 'package:butlerly/design_system/components/butlerly_transaction_inner_car
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_category_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_master_data.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
@@ -86,11 +87,9 @@ class _ButlerlyDesktopTransactionSectionState
             widget.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: context.colors.primaryText,
-            ),
+            style: ButlerlyTypography.cardTitle(
+              Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+            ).copyWith(color: context.colors.primaryText),
           ),
         ),
         if (widget.trailing case final trailing?)
@@ -277,11 +276,9 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
   );
 
   double _amountColumnWidth(BuildContext context, BoxConstraints constraints) {
-    final amountStyle =
-        (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
-          color: context.colors.error,
-          fontWeight: FontWeight.bold,
-        );
+    final amountStyle = ButlerlyTypography.denseRowAmount(
+      Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
+    ).copyWith(color: context.colors.error);
     final values = <String>[
       context.l10n.text('amount'),
       for (final transaction in transactions)
@@ -442,7 +439,7 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
             transaction.rawCounterparty ??
             transaction.description ??
             context.l10n.text('untitledTransaction'),
-        fontWeight: FontWeight.bold,
+        emphasized: true,
       ),
     );
     final categoryCell = Expanded(
@@ -464,7 +461,7 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
       child: Row(
         children: [
           if (showSource) ...[
-            ButlerlyPaymentMarkIcon(
+            ButlerlyTransactionPaymentMark(
               mark:
                   masterData.paymentSourceMark(transaction.paymentSourceId) ??
                   'other',
@@ -472,7 +469,14 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
             ),
             const SizedBox(width: ButlerlySpacing.micro),
           ],
-          Expanded(child: _rowText(context, sourceLabel ?? '—')),
+          Expanded(
+            child: _rowText(
+              context,
+              sourceLabel ?? '—',
+              maxLines: null,
+              overflow: TextOverflow.visible,
+            ),
+          ),
         ],
       ),
     );
@@ -484,7 +488,7 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
         amount,
         align: TextAlign.end,
         color: context.colors.error,
-        fontWeight: FontWeight.bold,
+        financial: true,
         maxLines: null,
         overflow: null,
       ),
@@ -534,21 +538,33 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
     BuildContext context,
     String value, {
     TextAlign align = TextAlign.start,
-    FontWeight? fontWeight,
+    bool emphasized = false,
+    bool financial = false,
     Color? color,
     int? maxLines = 1,
     TextOverflow? overflow = TextOverflow.ellipsis,
   }) => Text(
     value,
-    style: (Theme.of(context).textTheme.bodyMedium ?? const TextStyle())
-        .copyWith(
-          color: color ?? context.colors.primaryText,
-          fontWeight: fontWeight,
-        ),
+    style: _rowStyle(
+      context,
+      emphasized: emphasized,
+      financial: financial,
+    ).copyWith(color: color ?? context.colors.primaryText),
     maxLines: maxLines,
     overflow: overflow,
     textAlign: align,
   );
+
+  TextStyle _rowStyle(
+    BuildContext context, {
+    required bool emphasized,
+    required bool financial,
+  }) {
+    final base = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
+    if (financial) return ButlerlyTypography.denseRowAmount(base);
+    if (emphasized) return ButlerlyTypography.denseRowTitle(base);
+    return base;
+  }
 
   Widget _categoryBadge(
     BuildContext context,
@@ -571,10 +587,9 @@ class ButlerlyDesktopTransactionTable extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: Colors.white,
-          fontWeight: FontWeight.w600,
-        ),
+        style: ButlerlyTypography.badgeLabel(
+          Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
+        ).copyWith(color: Colors.white),
       ),
     );
   }

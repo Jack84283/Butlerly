@@ -4060,6 +4060,13 @@ void main() {
         const ValueKey('desktop-payment-settlement-settlement-panel'),
       );
       expect(settlementRow, findsOneWidget);
+      expect(
+        find.descendant(
+          of: settlementRow,
+          matching: find.byType(ButlerlyTransactionPaymentMark),
+        ),
+        findsOneWidget,
+      );
       final amount = find.descendant(
         of: settlementRow,
         matching: find.text('USD 100.00'),
@@ -5197,8 +5204,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.byType(ButlerlyPaymentSourceIcon), findsOneWidget);
       await tester.tap(find.text('Compact card'));
       await tester.pumpAndSettle();
+      expect(find.byType(ButlerlyPaymentSourceIcon), findsOneWidget);
       await tester.tap(find.byTooltip('Edit payment settlement'));
       await tester.pumpAndSettle();
       final sheet = find.byType(ButlerlySheet);

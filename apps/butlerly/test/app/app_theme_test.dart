@@ -8,8 +8,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('button labels are centered in their rendered surfaces', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.light, AppTheme.navy, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                FilledButton(onPressed: () {}, child: const Text('Primary')),
+                OutlinedButton(
+                  onPressed: () {},
+                  child: const Text('Secondary'),
+                ),
+                TextButton(onPressed: () {}, child: const Text('Filters')),
+              ],
+            ),
+          ),
+        ),
+      );
+      for (final label in ['Primary', 'Secondary', 'Filters']) {
+        final text = find.text(label);
+        final material = find
+            .ancestor(of: text, matching: find.byType(Material))
+            .first;
+        expect(
+          tester.getCenter(text).dy,
+          closeTo(tester.getCenter(material).dy, 1),
+          reason: label,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  test('all appearances share the approved typography baseline', () {
+    for (final accent in ButlerlyColorTheme.values) {
+      for (final theme in [
+        AppTheme.lightFor(accent),
+        AppTheme.navyFor(accent),
+        AppTheme.darkFor(accent),
+      ]) {
+        expect(theme.textTheme.bodyMedium!.fontSize, 15);
+        expect(theme.textTheme.bodySmall!.fontSize, 13);
+        expect(theme.textTheme.bodyLarge!.fontSize, 16);
+        expect(theme.textTheme.labelLarge!.fontSize, 14);
+        expect(ButlerlyTypography.navigationLabelFontSize, 12);
+      }
+    }
+  });
+
   test('button styles use capsule geometry and theme-aware role surfaces', () {
-    for (final theme in [AppTheme.light, AppTheme.dark]) {
+    for (final theme in [AppTheme.light, AppTheme.navy, AppTheme.dark]) {
       final colors = theme.extension<ButlerlySemanticColors>()!;
       final palette = ButlerlyButtonPalette.resolve(
         colors: colors,
@@ -33,7 +85,13 @@ void main() {
           buttonStyle.padding?.resolve({}),
           const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         );
-        expect(buttonStyle.textStyle?.resolve({})?.fontSize, 14);
+        final label = buttonStyle.textStyle?.resolve({});
+        expect(label?.fontSize, 14);
+        expect(label?.fontWeight, FontWeight.w500);
+        expect(label?.height, 1);
+        expect(label?.leadingDistribution, TextLeadingDistribution.even);
+        expect(buttonStyle.alignment, Alignment.center);
+        expect(buttonStyle.tapTargetSize, MaterialTapTargetSize.padded);
       }
       expect(
         theme.iconButtonTheme.style?.minimumSize?.resolve({}),
@@ -41,7 +99,7 @@ void main() {
       );
       expect(
         theme.iconButtonTheme.style?.backgroundColor?.resolve({}),
-        colors.subtleSurface,
+        Colors.transparent,
       );
       expect(
         theme.iconButtonTheme.style?.tapTargetSize,
@@ -122,7 +180,7 @@ void main() {
   });
 
   test('Butler Red uses red accents in Light, Dark and Navy', () {
-    const selectedRed = Color(0xFFCF7F9A);
+    const selectedRed = Color(0xFFE6A4B9);
     final light = AppTheme.lightFor(ButlerlyColorTheme.butlerRed);
     final dark = AppTheme.darkFor(ButlerlyColorTheme.butlerRed);
     final navy = AppTheme.navyFor(ButlerlyColorTheme.butlerRed);
@@ -232,32 +290,32 @@ void main() {
         (role: ButlerlyTypography.pageIntro(base.bodyLarge!), size: 16),
         (role: ButlerlyTypography.brandTitle(base.headlineLarge!), size: 20),
         (role: ButlerlyTypography.cardTitle(base.titleLarge!), size: 18),
-        (role: ButlerlyTypography.compactCardTitle(base.titleLarge!), size: 16),
+        (role: ButlerlyTypography.compactCardTitle(base.titleLarge!), size: 18),
         (role: ButlerlyTypography.cardSubtitle(base.bodySmall!), size: 14),
         (role: ButlerlyTypography.cardAction(base.labelLarge!), size: 14),
         (role: ButlerlyTypography.metricLabel(base.labelLarge!), size: 14),
         (
           role: ButlerlyTypography.homeSummaryMetricLabel(base.labelLarge!),
-          size: 13,
+          size: 14,
         ),
         (role: ButlerlyTypography.metricValue(base.titleLarge!), size: 24),
         (
           role: ButlerlyTypography.homeSummaryMetricValue(base.titleLarge!),
-          size: 14,
+          size: 24,
         ),
         (role: ButlerlyTypography.metricChange(base.bodySmall!), size: 14),
         (
           role: ButlerlyTypography.compactMetricChange(base.bodySmall!),
-          size: 12,
+          size: 14,
         ),
         (
           role: ButlerlyTypography.homeSummaryMetricChange(base.bodySmall!),
-          size: 11,
+          size: 14,
         ),
         (role: ButlerlyTypography.rowTitle(base.bodyLarge!), size: 16),
         (role: ButlerlyTypography.rowMetadata(base.bodySmall!), size: 14),
         (role: ButlerlyTypography.rowAmount(base.titleMedium!), size: 16),
-        (role: ButlerlyTypography.badgeLabel(base.bodySmall!), size: 13),
+        (role: ButlerlyTypography.badgeLabel(base.bodySmall!), size: 12),
       ];
       for (final spec in roleSizes) {
         expect(spec.role.fontSize, spec.size);
@@ -273,7 +331,7 @@ void main() {
       expect(ButlerlyTypography.cardTitle(base.titleLarge!).fontSize, 18);
       expect(
         ButlerlyTypography.compactCardTitle(base.titleLarge!).fontSize,
-        16,
+        18,
       );
       expect(
         ButlerlyTypography.compactMetricValue(base.titleLarge!).fontSize,

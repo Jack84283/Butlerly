@@ -128,11 +128,7 @@ class _ButlerlyCompactSectionSelectorState
                                 maxLines: 1,
                                 overflow: TextOverflow.fade,
                                 softWrap: false,
-                                style: TextStyle(
-                                  fontWeight: index == widget.selectedIndex
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),

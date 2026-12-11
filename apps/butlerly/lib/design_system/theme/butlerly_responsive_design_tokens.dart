@@ -1,4 +1,5 @@
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
+import 'package:butlerly/design_system/tokens/butlerly_category_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
@@ -51,7 +52,7 @@ class ButlerlyResponsiveDesignTokens {
     colors: colors,
     homeTypography: ButlerlyHomeTypographyTokens.forMode(mode),
     homeSummaryGeometry: ButlerlyHomeSummaryGeometryTokens.forMode(mode),
-    homeColors: ButlerlyHomeColorTokens.forMode(mode),
+    homeColors: ButlerlyHomeColorTokens.forColors(colors),
     transactionTypography: ButlerlyTransactionTypographyTokens.forMode(mode),
     transactionGeometry: ButlerlyTransactionGeometryTokens.forMode(mode),
     geometry: ButlerlyGeometryTokens.forMode(mode),
@@ -104,7 +105,7 @@ class ButlerlyHomeSummaryGeometryTokens {
     valueComparisonGap: ButlerlySpacing.none,
     labelHeight: 18,
     valueHeight: 24,
-    comparisonLineHeight: 1.1,
+    comparisonLineHeight: 1.25,
   );
 
   static const standard = ButlerlyHomeSummaryGeometryTokens(
@@ -169,15 +170,15 @@ class ButlerlyHomeTypographyTokens {
   static const compact = ButlerlyHomeTypographyTokens(
     brand: 24,
     greeting: 20,
-    description: 13,
-    cardTitle: 16,
+    description: ButlerlyTypography.controlLabelSize,
+    cardTitle: ButlerlyTypography.cardHeadingSize,
     summaryLabel: 14,
-    summaryAmount: 20,
-    trendAmount: 20,
-    trendChange: 13,
-    chartLabel: 12,
+    summaryAmount: ButlerlyTypography.compactSummaryAmountSize,
+    trendAmount: ButlerlyTypography.metricSize,
+    trendChange: ButlerlyTypography.controlLabelSize,
+    chartLabel: ButlerlyTypography.supportingSize,
     categoryText: 13,
-    categoryMetadata: 12,
+    categoryMetadata: ButlerlyTypography.supportingSize,
     attentionTitle: 14,
     attentionSubtitle: 13,
   );
@@ -186,12 +187,12 @@ class ButlerlyHomeTypographyTokens {
     brand: 32,
     greeting: 24,
     description: 14,
-    cardTitle: 16,
+    cardTitle: ButlerlyTypography.cardHeadingSize,
     summaryLabel: 16,
-    summaryAmount: 24,
-    trendAmount: 24,
-    trendChange: 14,
-    chartLabel: 13,
+    summaryAmount: ButlerlyTypography.metricSize,
+    trendAmount: ButlerlyTypography.metricSize,
+    trendChange: ButlerlyTypography.controlLabelSize,
+    chartLabel: ButlerlyTypography.supportingSize,
     categoryText: 14,
     categoryMetadata: 13,
     attentionTitle: 16,
@@ -203,12 +204,12 @@ class ButlerlyHomeTypographyTokens {
     brand: 32,
     greeting: 16,
     description: 14,
-    cardTitle: 16,
+    cardTitle: ButlerlyTypography.cardHeadingSize,
     summaryLabel: 16,
-    summaryAmount: 24,
-    trendAmount: 24,
-    trendChange: 14,
-    chartLabel: 13,
+    summaryAmount: ButlerlyTypography.metricSize,
+    trendAmount: ButlerlyTypography.metricSize,
+    trendChange: ButlerlyTypography.controlLabelSize,
+    chartLabel: ButlerlyTypography.supportingSize,
     categoryText: 14,
     categoryMetadata: 13,
     attentionTitle: 16,
@@ -234,6 +235,17 @@ class ButlerlyHomeTypographyTokens {
 
   TextStyle sectionTitle(TextStyle base) =>
       ButlerlyTypography.compactCardTitle(base).copyWith(fontSize: cardTitle);
+
+  TextStyle summaryLabelStyle(TextStyle base) =>
+      ButlerlyTypography.metricLabel(base).copyWith(fontSize: summaryLabel);
+
+  TextStyle summaryAmountStyle(TextStyle base) => identical(this, compact)
+      ? ButlerlyTypography.compactSummaryAmount(base)
+      : ButlerlyTypography.metricValue(base);
+
+  TextStyle summaryComparisonStyle(TextStyle base) => identical(this, compact)
+      ? ButlerlyTypography.compactSummaryComparison(base)
+      : ButlerlyTypography.metricChange(base);
 
   TextStyle trendValue(TextStyle base) =>
       ButlerlyTypography.metricValue(base).copyWith(fontSize: trendAmount);
@@ -265,9 +277,7 @@ class ButlerlyHomeTypographyTokens {
   ).copyWith(fontSize: attentionSubtitle);
 }
 
-/// Shared Home financial accent and on-tint colors. The same semantic
-/// accents work in light and dark themes; surface/text colors come from the
-/// current ButlerlySemanticColors palette in the resolved design tokens.
+/// Appearance-aware, accent-independent financial metric presentation.
 @immutable
 class ButlerlyHomeColorTokens {
   const ButlerlyHomeColorTokens({
@@ -286,19 +296,30 @@ class ButlerlyHomeColorTokens {
   final Color onMetric;
   final Color onMetricMuted;
 
-  static const standard = ButlerlyHomeColorTokens(
-    // Home uses these only as restrained icon/status accents. The metric
-    // surfaces stay neutral so the summary reads as a ledger, not an alert
-    // board. These values align with the stable semantic palette.
-    income: Color(0xFF287A52),
-    spending: Color(0xFFB5444C),
-    transactions: Color(0xFF4B5563),
-    net: Color(0xFF356F9F),
-    onMetric: Colors.white,
-    onMetricMuted: Colors.white70,
-  );
+  static ButlerlyHomeColorTokens forColors(ButlerlySemanticColors colors) =>
+      ButlerlyHomeColorTokens(
+        income: colors.success,
+        spending: colors.error,
+        transactions: colors.background.computeLuminance() > 0.5
+            ? ButlerlyCategoryColors.color(ButlerlyCategoryColorId.slate)
+            : colors.secondaryText,
+        net: colors.info,
+        onMetric: colors.primaryText,
+        onMetricMuted: colors.secondaryText,
+      );
 
-  static ButlerlyHomeColorTokens forMode(ButlerlyLayoutMode mode) => standard;
+  /// Financial outcome is independent of mathematical sign and brand accent.
+  /// Missing, zero and transaction-count comparisons are neutral.
+  Color performance(
+    double? change, {
+    bool isSpending = false,
+    bool isCount = false,
+  }) {
+    if (change == null || !change.isFinite || change == 0 || isCount) {
+      return onMetricMuted;
+    }
+    return (change > 0) != isSpending ? income : spending;
+  }
 }
 
 /// Typography for the *shared* transaction row across Home, Transactions,
@@ -325,23 +346,23 @@ class ButlerlyTransactionTypographyTokens {
   final double badgeLineHeight;
 
   static const compact = ButlerlyTransactionTypographyTokens(
-    title: 14,
-    amount: 14,
-    metadata: 13,
-    badge: 11,
-    primaryLineHeight: 18 / 14,
-    metadataLineHeight: 17 / 13,
-    badgeLineHeight: 15 / 11,
+    title: ButlerlyTypography.transactionTitleSize,
+    amount: ButlerlyTypography.transactionTitleSize,
+    metadata: ButlerlyTypography.statusBadgeSize,
+    badge: ButlerlyTypography.statusBadgeSize,
+    primaryLineHeight: 1.33,
+    metadataLineHeight: 16 / ButlerlyTypography.statusBadgeSize,
+    badgeLineHeight: 16 / ButlerlyTypography.statusBadgeSize,
   );
 
   static const medium = ButlerlyTransactionTypographyTokens(
-    title: 15,
-    amount: 15,
+    title: ButlerlyTypography.transactionTitleSize,
+    amount: ButlerlyTypography.transactionAmountSize,
     metadata: 14,
-    badge: 12,
-    primaryLineHeight: 20 / 15,
+    badge: ButlerlyTypography.statusBadgeSize,
+    primaryLineHeight: 1.33,
     metadataLineHeight: 18 / 14,
-    badgeLineHeight: 16 / 12,
+    badgeLineHeight: 16 / ButlerlyTypography.statusBadgeSize,
   );
 
   static const wide = medium;

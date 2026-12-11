@@ -17,6 +17,7 @@ final class TransactionMasterData {
     this.tagNames = const {},
     this.paymentSourceNames = const {},
     this.paymentSourceMarks = const {},
+    this.compactPaymentSourceNames = const {},
   });
 
   final Map<String, String> merchantNames;
@@ -26,6 +27,7 @@ final class TransactionMasterData {
   final Map<String, String> tagNames;
   final Map<String, String> paymentSourceNames;
   final Map<String, String> paymentSourceMarks;
+  final Map<String, String> compactPaymentSourceNames;
 
   String? merchantName(String? id) => id == null ? null : merchantNames[id];
 
@@ -103,6 +105,7 @@ final class TransactionMasterData {
       for (final value in paymentSources)
         value.id.value: paymentSourceDisplayLabel(value),
     },
+    compactPaymentSourceNames: compactPaymentSourceLabels(paymentSources),
     paymentSourceMarks: {
       for (final value in paymentSources) value.id.value: paymentMarkFor(value),
     },

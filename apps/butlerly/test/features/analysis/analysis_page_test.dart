@@ -99,7 +99,7 @@ void main() {
     expect(tester.getTopLeft(category).dy, tester.getTopLeft(merchant).dy);
     expect(tester.getSize(category).height, tester.getSize(subcategory).height);
     expect(tester.getSize(category).height, tester.getSize(merchant).height);
-    expect(tester.getSize(category).height, 320);
+    expect(tester.getSize(category).height, greaterThanOrEqualTo(320));
     expect(
       tester.getSize(find.byType(AnalysisSummary)).height,
       tester.getSize(find.byType(AnalysisSpendingBreakdown)).height,

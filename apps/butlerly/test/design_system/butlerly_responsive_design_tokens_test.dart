@@ -6,7 +6,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Compact Home type is reduced without changing Medium or Wide', () {
+  test('financial metrics and performance follow appearance, not accent', () {
+    for (final accent in ButlerlyColorTheme.values) {
+      for (final theme in [
+        AppTheme.lightFor(accent),
+        AppTheme.navyFor(accent),
+        AppTheme.darkFor(accent),
+      ]) {
+        final colors = theme.extension<ButlerlySemanticColors>()!;
+        final metrics = ButlerlyHomeColorTokens.forColors(colors);
+        expect(metrics.income, colors.success);
+        expect(metrics.spending, colors.error);
+        expect(metrics.net, colors.info);
+        expect(metrics.onMetric, colors.primaryText);
+        expect(metrics.performance(10), metrics.income);
+        expect(metrics.performance(-10), metrics.spending);
+        expect(metrics.performance(10, isSpending: true), metrics.spending);
+        expect(metrics.performance(-10, isSpending: true), metrics.income);
+        expect(metrics.performance(10, isCount: true), colors.secondaryText);
+        expect(metrics.performance(0), colors.secondaryText);
+        expect(metrics.performance(null), colors.secondaryText);
+      }
+    }
+  });
+
+  test('Home uses consistent financial and card typography across modes', () {
     final compact = ButlerlyHomeTypographyTokens.forMode(
       ButlerlyLayoutMode.compact,
     );
@@ -17,13 +41,18 @@ void main() {
 
     expect(compact.brand, 24);
     expect(compact.greeting, 20);
-    expect(compact.cardTitle, 16);
+    expect(compact.cardTitle, 18);
     expect(compact.summaryAmount, 20);
+    expect(
+      compact.summaryAmountStyle(const TextStyle()).fontWeight,
+      FontWeight.w600,
+    );
+    expect(compact.summaryComparisonStyle(const TextStyle()).fontSize, 12);
     expect(compact.categoryText, 13);
-    expect(compact.chartLabel, 12);
+    expect(compact.chartLabel, 13);
     expect(medium.brand, 32);
     expect(medium.greeting, 24);
-    expect(medium.cardTitle, 16);
+    expect(medium.cardTitle, 18);
     expect(medium.summaryAmount, 24);
     expect(wide.greeting, 16);
     expect(wide.cardTitle, medium.cardTitle);
@@ -59,7 +88,7 @@ void main() {
     expect(compact.valueComparisonGap, 0);
     expect(compact.labelHeight, 18);
     expect(compact.valueHeight, 24);
-    expect(compact.comparisonLineHeight, 1.1);
+    expect(compact.comparisonLineHeight, 1.25);
     expect(compact.comparisonHeight, isNull);
 
     expect(medium.tilePadding, const EdgeInsets.fromLTRB(4, 10, 4, 12));
@@ -86,12 +115,12 @@ void main() {
         ButlerlyLayoutMode.wide,
       );
 
-      expect(compact.title, 14);
-      expect(compact.amount, 14);
-      expect(compact.metadata, 13);
-      expect(compact.badge, 11);
+      expect(compact.title, 15);
+      expect(compact.amount, 15);
+      expect(compact.metadata, 12);
+      expect(compact.badge, 12);
       expect(medium.title, 15);
-      expect(medium.amount, 15);
+      expect(medium.amount, 16);
       expect(medium.metadata, 14);
       expect(medium.badge, 12);
       expect(wide.title, medium.title);
@@ -128,7 +157,7 @@ void main() {
       expect(design?.colors.background, colors.background);
       expect(design?.colors.primaryText, colors.primaryText);
       expect(design?.colors.interactive, colors.interactive);
-      expect(design?.homeColors.onMetric, Colors.white);
+      expect(design?.homeColors.onMetric, colors.primaryText);
       expect(design?.geometry.cardGap, ButlerlySpacing.cardGap);
     }
   });

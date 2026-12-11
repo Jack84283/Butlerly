@@ -50,10 +50,7 @@ class _ButlerlyIssuerAutocompleteState
                   return Padding(
                     padding: const EdgeInsets.all(12),
                     child: issuer == null
-                        ? Icon(
-                            Icons.account_balance_outlined,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          )
+                        ? const ButlerlyPaymentMarkIcon(mark: 'account')
                         : ButlerlyIssuerIcon(issuer: issuer, size: 24),
                   );
                 },

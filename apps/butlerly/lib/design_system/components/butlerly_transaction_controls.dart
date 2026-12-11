@@ -108,31 +108,41 @@ class ButlerlyTransactionSearchControls extends StatelessWidget {
         key: controlsKey,
         children: [
           Expanded(
-            child: SearchBar(
-              key: searchFieldKey,
-              controller: controller,
-              constraints: const BoxConstraints(
-                minHeight: ButlerlySize.minimumTarget,
-                maxHeight: ButlerlySize.minimumTarget,
-              ),
-              hintText: context.l10n.text('searchHint'),
-              leading: const Icon(Icons.search_rounded),
-              trailing: [
-                IconButton(
-                  key: const ValueKey('search-submit'),
-                  tooltip: context.l10n.text('search'),
-                  onPressed: onSearch,
-                  icon: const Icon(Icons.search_rounded),
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                inputDecorationTheme: const InputDecorationTheme(
+                  isDense: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  constraints: BoxConstraints(),
+                  border: InputBorder.none,
                 ),
-                if (controller.text.isNotEmpty)
+              ),
+              child: SearchBar(
+                key: searchFieldKey,
+                controller: controller,
+                constraints: const BoxConstraints(
+                  minHeight: ButlerlySize.minimumTarget,
+                ),
+                hintText: context.l10n.text('searchHint'),
+                leading: const Icon(Icons.search_rounded),
+                trailing: [
                   IconButton(
-                    tooltip: context.l10n.text('clear'),
-                    onPressed: onClear,
-                    icon: const Icon(Icons.close_rounded),
+                    key: const ValueKey('search-submit'),
+                    tooltip: context.l10n.text('search'),
+                    onPressed: onSearch,
+                    icon: const Icon(Icons.search_rounded),
                   ),
-              ],
-              onChanged: onChanged,
-              onSubmitted: (_) => onSearch(),
+                  if (controller.text.isNotEmpty)
+                    IconButton(
+                      tooltip: context.l10n.text('clear'),
+                      onPressed: onClear,
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                ],
+                onChanged: onChanged,
+                onSubmitted: (_) => onSearch(),
+              ),
             ),
           ),
           const SizedBox(width: ButlerlySpacing.compact),

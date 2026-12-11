@@ -11,6 +11,7 @@ import 'package:butlerly/design_system/components/butlerly_responsive_body.dart'
 import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/budgets/application/budget_change_notifier.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_change_notifier.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -1409,12 +1410,15 @@ class _DesktopPrivacyCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: danger
-                          ? Theme.of(context).colorScheme.error
-                          : null,
-                    ),
+                    style:
+                        ButlerlyTypography.settingTitle(
+                          Theme.of(context).textTheme.titleMedium ??
+                              const TextStyle(),
+                        ).copyWith(
+                          color: danger
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
                   ),
                   const SizedBox(height: ButlerlySpacing.xxs),
                   Text(description, style: _subtitleStyle(context)),
@@ -1479,12 +1483,15 @@ class _DesktopPrivacyAction extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: danger
-                          ? Theme.of(context).colorScheme.error
-                          : null,
-                    ),
+                    style:
+                        ButlerlyTypography.cardAction(
+                          Theme.of(context).textTheme.bodyMedium ??
+                              const TextStyle(),
+                        ).copyWith(
+                          color: danger
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
                   ),
                   const SizedBox(height: ButlerlySpacing.xxs),
                   Text(description, style: _subtitleStyle(context)),

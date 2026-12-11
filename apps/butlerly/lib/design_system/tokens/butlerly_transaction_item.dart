@@ -1,5 +1,6 @@
 import 'package:butlerly/design_system/theme/butlerly_responsive_design_tokens.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
+import 'package:butlerly/design_system/tokens/butlerly_payment_source.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,20 @@ abstract final class ButlerlyTransactionItemTokens {
   static const bottomPadding = ButlerlySpacing.small;
   static const categoryIconLeadingInset = ButlerlySpacing.none;
   static const leadingIconSize = ButlerlySize.preferredTarget;
+  static const compactLeadingIconSize = ButlerlySize.categoryIconContainer;
+  static const compactMinimumRowHeight = 80.0;
+  static const compactVerticalPadding = ButlerlySpacing.compact;
+  static const compactPaymentMarkSize = ButlerlySize.standardIcon;
+  static const compactPaymentMarkWidth =
+      ButlerlyPaymentSourceTokens.compactWidth;
+  static const compactPaymentMarkHeight =
+      ButlerlyPaymentSourceTokens.compactHeight;
+  static const compactPaymentMarkRadius =
+      ButlerlyPaymentSourceTokens.compactRadius;
+
+  static const compactDividerOpacity = 0.28;
+  static const identityColumnFlex = 3;
+  static const financialColumnFlex = 2;
   static const leadingIconGlyphSize = ButlerlySize.categoryIconGlyph;
   static const leadingIconTopInset = ButlerlySpacing.xxs;
   static const leadingToContentSpacing = ButlerlySpacing.compact;
@@ -98,7 +113,15 @@ extension ButlerlyTransactionItemStyles on BuildContext {
 
   Color get transactionItemNavigationIcon => colors.secondaryText;
 
-  Color get transactionItemDivider => colors.cardDivider;
+  Color get transactionItemDivider =>
+      designTokens.mode == ButlerlyLayoutMode.compact
+      ? Color.alphaBlend(
+          colors.secondaryText.withValues(
+            alpha: ButlerlyTransactionItemTokens.compactDividerOpacity,
+          ),
+          colors.cardSurface,
+        )
+      : colors.cardDivider;
 }
 
 extension ButlerlyTransactionDetailStyles on BuildContext {

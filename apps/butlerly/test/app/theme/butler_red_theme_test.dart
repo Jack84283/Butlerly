@@ -28,10 +28,10 @@ void main() {
       final colors = theme.extension<ButlerlySemanticColors>()!;
 
       expect(colors.controlPrimary, const Color(0xFF813353));
-      expect(colors.focusRing, const Color(0xFFCF7F9A));
-      expect(colors.interactive, const Color(0xFFCF7F9A));
+      expect(colors.focusRing, const Color(0xFFE6A4B9));
+      expect(colors.interactive, const Color(0xFFE6A4B9));
       expect(colors.navigationSelectedIcon, colors.interactive);
-      expect(colors.interactiveStrong, const Color(0xFFD58DA5));
+      expect(colors.interactiveStrong, const Color(0xFFF0B5C8));
       expect(theme.colorScheme.primary, colors.controlPrimary);
       expect(theme.colorScheme.secondary, colors.brand);
       expect(
@@ -40,16 +40,16 @@ void main() {
       );
     });
 
-    test('original Dark surfaces stay unchanged with the new red accents', () {
+    test('Dark uses the approved surfaces and red accents', () {
       final theme = AppTheme.darkFor(ButlerlyColorTheme.butlerRed);
       final colors = theme.extension<ButlerlySemanticColors>()!;
 
       expect(colors.background, ButlerlySemanticColors.dark.background);
       expect(colors.surface, ButlerlySemanticColors.dark.surface);
       expect(colors.controlPrimary, ButlerlySemanticColors.dark.controlPrimary);
-      expect(colors.focusRing, const Color(0xFFCF7F9A));
-      expect(colors.interactive, const Color(0xFFCF7F9A));
-      expect(colors.navigationSelectedIcon, const Color(0xFFCF7F9A));
+      expect(colors.focusRing, const Color(0xFFE6A4B9));
+      expect(colors.interactive, const Color(0xFFE6A4B9));
+      expect(colors.navigationSelectedIcon, const Color(0xFFE6A4B9));
     });
 
     test('alternate accent palettes do not inherit Butler Red', () {
@@ -133,7 +133,7 @@ void main() {
       );
       expect(
         IconTheme.of(tester.element(find.byIcon(Icons.home))).color,
-        const Color(0xFFCF7F9A),
+        const Color(0xFFE6A4B9),
       );
       expect(
         IconTheme.of(tester.element(find.byIcon(Icons.receipt_long))).color,

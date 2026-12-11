@@ -251,6 +251,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('search input and icons share a vertical center', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await pumpAtWidth(
+      tester,
+      390,
+      ButlerlyTransactionSearchControls(
+        controller: controller,
+        activeFilterCount: 0,
+        onSearch: () {},
+        onChanged: (_) {},
+        onClear: controller.clear,
+        onFilter: () {},
+      ),
+    );
+    final bar = find.byType(SearchBar);
+    final editable = find.descendant(
+      of: bar,
+      matching: find.byType(EditableText),
+    );
+    final submit = find.byKey(const ValueKey('search-submit'));
+    void expectCentered() {
+      final center = tester.getCenter(bar).dy;
+      expect(tester.getCenter(editable).dy, closeTo(center, 1));
+      expect(tester.getCenter(submit).dy, closeTo(center, 1));
+      expect(tester.takeException(), isNull);
+    }
+
+    expectCentered();
+    await tester.enterText(editable, 'coffee');
+    await tester.pumpAndSettle();
+    expectCentered();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('full SearchBar remains usable at mobile and desktop widths', (
     tester,
   ) async {
@@ -371,9 +408,22 @@ void main() {
     final selector = tester.widget<DropdownMenu<String>>(
       find.byType(DropdownMenu<String>),
     );
-    expect(selector.leadingIcon, isA<ButlerlyPaymentSourceIcon>());
+    expect(selector.leadingIcon, isNotNull);
+    final selectedIcon = find.byType(ButlerlyPaymentSourceIcon).hitTestable();
+    expect(selectedIcon, findsOneWidget);
     expect(
-      (selector.leadingIcon! as ButlerlyPaymentSourceIcon).source.id.value,
+      tester.widget<ButlerlyPaymentSourceIcon>(selectedIcon).source.id.value,
+      'paypal',
+    );
+    expect(
+      tester
+          .widget<ButlerlyPaymentMarkIcon>(
+            find.descendant(
+              of: selectedIcon,
+              matching: find.byType(ButlerlyPaymentMarkIcon),
+            ),
+          )
+          .mark,
       'paypal',
     );
     expect(
@@ -394,7 +444,23 @@ void main() {
     final filter = tester.widget<DropdownMenu<String>>(
       find.byType(DropdownMenu<String>),
     );
-    expect(filter.leadingIcon, isA<ButlerlyPaymentSourceIcon>());
+    expect(filter.leadingIcon, isNotNull);
+    expect(selectedIcon, findsOneWidget);
+    expect(
+      tester.widget<ButlerlyPaymentSourceIcon>(selectedIcon).source.id.value,
+      'paypal',
+    );
+    expect(
+      tester
+          .widget<ButlerlyPaymentMarkIcon>(
+            find.descendant(
+              of: selectedIcon,
+              matching: find.byType(ButlerlyPaymentMarkIcon),
+            ),
+          )
+          .mark,
+      'paypal',
+    );
     expect(
       filter.dropdownMenuEntries.last.leadingIcon,
       isA<ButlerlyPaymentSourceIcon>(),

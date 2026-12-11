@@ -63,6 +63,13 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
   final Color elevatedSurface;
   final Color subtleSurface;
 
+  /// Input and control surfaces are independent of floating overlays.
+  Color get inputSurface => subtleSurface;
+  Color get tertiaryActionSurface => subtleSurface;
+  Color get chipSurface => tertiaryActionSurface;
+  Color get segmentSurface => surface;
+  Color get destructiveBaseSurface => cardSurface;
+
   /// Dedicated colors for dialogs, sheets and the floating navigation pill.
   final Color overlaySurface;
   final Color sheetSurface;
@@ -97,51 +104,51 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
   /// roles so financial semantic colors remain stable and meaningful.
   static const dark = ButlerlySemanticColors(
     background: Color(0xFF0D0D0D),
-    surface: Color(0xFF181818),
-    dashboardSurface: Color(0xFF181818),
-    elevatedSurface: Color(0xFF292B2D),
-    subtleSurface: Color(0xFF222222),
-    overlaySurface: Color(0xFF222222),
-    sheetSurface: Color(0xFF222222),
-    footerSurface: Color(0xFF181818),
-    primaryText: Color(0xFFFFFFFF),
+    surface: Color(0xFF202020),
+    dashboardSurface: Color(0xFF202020),
+    elevatedSurface: Color(0xFF404040),
+    subtleSurface: Color(0xFF333333),
+    overlaySurface: Color(0xFF404040),
+    sheetSurface: Color(0xFF404040),
+    footerSurface: Color(0xFF202020),
+    primaryText: Color(0xFFF2F2F2),
     secondaryText: Color(0xFFB4B4B4),
-    tertiaryText: Color(0xFF9A9A9A),
+    tertiaryText: Color(0xFFACACAC),
     cardDivider: Color(0xFF282C30),
     border: Color(0xFF282C30),
-    inputBorder: Color(0xFF282C30),
+    inputBorder: Color(0xFF858585),
     focusRing: Color(0xFFF6F7F8),
-    secondaryActionSurface: Color(0xFF181818),
+    secondaryActionSurface: Color(0xFF222222),
     brand: Color(0xFF7A1E3A),
     brandStrong: Color(0xFF541127),
     interactive: Color(0xFFF6F7F8),
     navigationSelectedIcon: Color(0xFFBD6384),
     controlPrimary: Color(0xFFC76F8B),
     interactiveStrong: Color(0xFF9A3655),
-    success: Color(0xFF4DBA7A),
+    success: Color(0xFF62CD90),
     warning: Color(0xFFD4A85B),
-    error: Color(0xFFE16C72),
-    info: Color(0xFF6DA7D8),
+    error: Color(0xFFF49DA1),
+    info: Color(0xFF82B9E8),
     selection: Color(0xFF24141A),
     review: Color(0xFFFFFFFF),
   );
 
   /// FinIntel light foundation; accents remain independent.
   static const light = ButlerlySemanticColors(
-    background: Color(0xFFF2F3F7),
-    surface: Color(0xFFFFFFFF),
-    dashboardSurface: Color(0xFFFFFFFF),
+    background: Color(0xFFE2E7EF),
+    surface: Color(0xFFF2F4F8),
+    dashboardSurface: Color(0xFFF2F4F8),
     elevatedSurface: Color(0xFFFFFFFF),
-    subtleSurface: Color(0xFFEBEFF5),
+    subtleSurface: Color(0xFFFFFFFF),
     overlaySurface: Color(0xFFFFFFFF),
     sheetSurface: Color(0xFFFFFFFF),
-    footerSurface: Color(0xFFF2F3F7),
+    footerSurface: Color(0xFFE2E7EF),
     primaryText: Color(0xFF151E2B),
     secondaryText: Color(0xFF516278),
-    tertiaryText: Color(0xFF516278),
+    tertiaryText: Color(0xFF59697F),
     cardDivider: Color(0xFFD5DEE9),
     border: Color(0xFFD5DEE9),
-    inputBorder: Color(0xFFA8BACD),
+    inputBorder: Color(0xFF748294),
     focusRing: Color(0xFF225DA2),
     secondaryActionSurface: Color(0xFFE3EBF6),
     brand: Color(0xFF7A1E3A),
@@ -150,10 +157,10 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
     navigationSelectedIcon: Color(0xFF7A1E3A),
     controlPrimary: Color(0xFF244D79),
     interactiveStrong: Color(0xFF64162F),
-    success: Color(0xFF287A52),
-    warning: Color(0xFF916814),
-    error: Color(0xFFB5444C),
-    info: Color(0xFF356F9F),
+    success: Color(0xFF226D48),
+    warning: Color(0xFF805B10),
+    error: Color(0xFFA53C45),
+    info: Color(0xFF2D638F),
     selection: Color(0xFFF0E2E6),
     review: Color(0xFF64162F),
   );
@@ -161,19 +168,19 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
   /// Navy is a separate dark-brightness appearance, never System.
   static const navy = ButlerlySemanticColors(
     background: Color(0xFF0C1118),
-    surface: Color(0xFF17212E),
-    dashboardSurface: Color(0xFF17212E),
-    elevatedSurface: Color(0xFF202D3B),
-    subtleSurface: Color(0xFF101722),
-    overlaySurface: Color(0xFF202D3B),
-    sheetSurface: Color(0xFF202D3B),
-    footerSurface: Color(0xFF17212E),
+    surface: Color(0xFF1B2838),
+    dashboardSurface: Color(0xFF1B2838),
+    elevatedSurface: Color(0xFF34465A),
+    subtleSurface: Color(0xFF2A394B),
+    overlaySurface: Color(0xFF34465A),
+    sheetSurface: Color(0xFF34465A),
+    footerSurface: Color(0xFF1B2838),
     primaryText: Color(0xFFE8EEF6),
-    secondaryText: Color(0xFFA5B4C7),
-    tertiaryText: Color(0xFF8498AE),
+    secondaryText: Color(0xFFB4C4D6),
+    tertiaryText: Color(0xFFAABBD0),
     cardDivider: Color(0xFF2B394B),
     border: Color(0xFF2B394B),
-    inputBorder: Color(0xFF436B92),
+    inputBorder: Color(0xFF7899B9),
     focusRing: Color(0xFF8CC1FF),
     secondaryActionSurface: Color(0xFF202F46),
     brand: Color(0xFF7A1E3A),
@@ -183,9 +190,9 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
     controlPrimary: Color(0xFF294767),
     controlPrimaryText: Color(0xFFDBE9FF),
     interactiveStrong: Color(0xFF8CC1FF),
-    success: Color(0xFF4DBA7A),
-    warning: Color(0xFFD4A85B),
-    error: Color(0xFFE16C72),
+    success: Color(0xFF62CD90),
+    warning: Color(0xFFDFB76C),
+    error: Color(0xFFF49DA1),
     info: Color(0xFF8CC1FF),
     selection: Color(0xFF202F46),
     review: Color(0xFFDBE9FF),
@@ -212,19 +219,19 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
               )
             : navy
             ? base.copyWith(
-                interactive: const Color(0xFFCF7F9A),
-                navigationSelectedIcon: const Color(0xFFCF7F9A),
-                focusRing: const Color(0xFFCF7F9A),
+                interactive: const Color(0xFFE6A4B9),
+                navigationSelectedIcon: const Color(0xFFE6A4B9),
+                focusRing: const Color(0xFFE6A4B9),
                 controlPrimary: const Color(0xFF813353),
                 controlPrimaryText: Colors.white,
-                interactiveStrong: const Color(0xFFD58DA5),
+                interactiveStrong: const Color(0xFFF0B5C8),
                 selection: const Color(0xFF2F1723),
               )
             : base.copyWith(
-                interactive: const Color(0xFFCF7F9A),
-                navigationSelectedIcon: const Color(0xFFCF7F9A),
-                focusRing: const Color(0xFFCF7F9A),
-                interactiveStrong: const Color(0xFFD58DA5),
+                interactive: const Color(0xFFE6A4B9),
+                navigationSelectedIcon: const Color(0xFFE6A4B9),
+                focusRing: const Color(0xFFE6A4B9),
+                interactiveStrong: const Color(0xFFF0B5C8),
               ),
       ButlerlyColorTheme.skyBlue => base.copyWith(
         brand: brightness == Brightness.dark
@@ -248,7 +255,7 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
             ? const Color(0xFF1E3E5C)
             : const Color(0xFF234563),
         interactiveStrong: brightness == Brightness.dark
-            ? const Color(0xFF4F82AF)
+            ? const Color(0xFF8CC1FF)
             : const Color(0xFF284E70),
         selection: brightness == Brightness.dark
             ? const Color(0xFF111F2B)
@@ -279,7 +286,7 @@ class ButlerlySemanticColors extends ThemeExtension<ButlerlySemanticColors> {
             ? const Color(0xFF16483B)
             : const Color(0xFF16483B),
         interactiveStrong: brightness == Brightness.dark
-            ? const Color(0xFF3B8E73)
+            ? const Color(0xFF81D9B5)
             : const Color(0xFF1D5B4B),
         selection: brightness == Brightness.dark
             ? const Color(0xFF10251F)

@@ -903,6 +903,8 @@ void main() {
           matching: find.text(label),
         );
         expect(labelFinder, findsOneWidget);
+        await tester.ensureVisible(labelFinder);
+        await tester.pumpAndSettle();
         final labelRect = tester.getRect(labelFinder);
         expect(labelRect.left, greaterThanOrEqualTo(railRect.left));
         expect(labelRect.right, lessThanOrEqualTo(railRect.right));

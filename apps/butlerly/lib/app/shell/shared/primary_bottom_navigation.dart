@@ -259,7 +259,7 @@ class PrimaryBottomNavigation extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFFC0974C), Color(0xFFF3C670)],
+                        colors: ButlerlyGoldColors.navigationGradient,
                       ),
                       borderRadius: BorderRadius.circular(ButlerlyRadius.pill),
                     ),

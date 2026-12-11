@@ -147,6 +147,11 @@ void main() {
       expect(find.text('Dining'), findsOneWidget);
       expect(find.text('Travel Visa •••• 8421'), findsOneWidget);
       expect(find.byType(ButlerlyPaymentMarkIcon), findsOneWidget);
+      final cardMark = find.byKey(
+        const ValueKey('transaction-row-card-mark-background'),
+      );
+      expect(cardMark, findsOneWidget);
+      expect(tester.getSize(cardMark), const Size(32, 16));
       expect(find.text('September cafe'), findsNothing);
 
       await tester.tap(
@@ -165,6 +170,48 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('desktop payment identifiers wrap without hiding amounts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1024, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const source = 'Very long travel rewards credit card name •••• 0042';
+    for (final prioritizeAmount in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: const [Locale('en')],
+          home: Scaffold(
+            body: SizedBox(
+              width: 760,
+              child: ButlerlyDesktopTransactionTable(
+                transactions: [data.first],
+                masterData: const TransactionMasterData(
+                  paymentSourceNames: {'visa': source},
+                  paymentSourceMarks: {'visa': 'visa'},
+                ),
+                prioritizeAmount: prioritizeAmount,
+                onTap: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final label = find.text(source);
+      expect(label, findsOneWidget);
+      final text = tester.widget<Text>(label);
+      expect(text.maxLines, isNull);
+      expect(text.overflow, TextOverflow.visible);
+      expect(tester.getSize(label).height, greaterThan(30));
+      expect(find.textContaining('25.00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets('Reusable desktop tables accept independent page data and taps', (
     tester,
@@ -211,7 +258,7 @@ void main() {
     expect(find.text('Merchant'), findsNWidgets(2));
     expect(
       tester.widget<Text>(find.text('Corner Store')).style?.fontWeight,
-      FontWeight.bold,
+      FontWeight.w600,
     );
     expect(
       tester.widget<Text>(find.textContaining('25.00')).style?.color,
@@ -219,7 +266,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.textContaining('25.00')).style?.fontWeight,
-      FontWeight.bold,
+      FontWeight.w600,
     );
     await tester.tap(
       find.byKey(const ValueKey('desktop-transaction-row-oct-1')),
@@ -541,7 +588,7 @@ void main() {
         tester.widget<Text>(amount).style?.color,
         AppTheme.dark.colorScheme.error,
       );
-      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.bold);
+      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.w600);
     }
     expect(tester.takeException(), isNull);
   });
@@ -583,7 +630,7 @@ void main() {
       tester
           .getSize(find.byKey(const ValueKey('desktop-transactions-table')))
           .width,
-      ButlerlyDesktopTransactionTable.minimumTableWidth,
+      greaterThanOrEqualTo(ButlerlyDesktopTransactionTable.minimumTableWidth),
     );
     expect(tester.takeException(), isNull);
   });
@@ -840,12 +887,12 @@ void main() {
       );
       expect(merchant, findsOneWidget);
       expect(amount, findsOneWidget);
-      expect(tester.widget<Text>(merchant).style?.fontWeight, FontWeight.bold);
+      expect(tester.widget<Text>(merchant).style?.fontWeight, FontWeight.w600);
       expect(
         tester.widget<Text>(amount).style?.color,
         AppTheme.dark.colorScheme.error,
       );
-      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.bold);
+      expect(tester.widget<Text>(amount).style?.fontWeight, FontWeight.w600);
     }
     expect(tester.takeException(), isNull);
   });

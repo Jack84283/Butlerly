@@ -555,9 +555,7 @@ Widget _homeEllipsisAction({
 // gold on light canvases. Keep this device Home-only: other warning colors
 // communicate state and should not change with the branding adjustment.
 Color _homeBrandTaglineColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-    ? const Color(0xFFFFE3A3)
-    : const Color(0xFF784B0B);
+    ButlerlyGoldColors.tagline(Theme.of(context).brightness);
 
 bool _homeHeaderShouldStackTopRow(
   BuildContext context, {
@@ -566,8 +564,7 @@ bool _homeHeaderShouldStackTopRow(
   // Keep the brand, month selector and Help together at normal device
   // widths. The tagline is below the entire toolbar, not part of the brand
   // width decision. Reserve stacking only for narrow or accessibility layouts.
-  return MediaQuery.textScalerOf(context).scale(14) > 18 ||
-      availableWidth < 280;
+  return ButlerlyTypography.moderatelyEnlarged(context) || availableWidth < 280;
 }
 
 double _homeHeaderExtent(
@@ -808,7 +805,7 @@ class _HomeHeader extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
-        final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+        final largeText = ButlerlyTypography.moderatelyEnlarged(context);
         final stackedTopRow = _homeHeaderShouldStackTopRow(
           context,
           availableWidth: availableWidth,
@@ -1065,16 +1062,22 @@ class _HomeSummaryCard extends StatelessWidget {
                   color: metric.color,
                 ),
             ];
-            Widget metricRow(int start, int end) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var index = start; index < end; index++) ...[
-                  if (index > start)
-                    SizedBox(width: summaryGeometry.interTileGap),
-                  Expanded(child: cards[index]),
+            Widget metricRow(int start, int end) {
+              final row = Row(
+                crossAxisAlignment: compact
+                    ? CrossAxisAlignment.stretch
+                    : CrossAxisAlignment.start,
+                children: [
+                  for (var index = start; index < end; index++) ...[
+                    if (index > start)
+                      SizedBox(width: summaryGeometry.interTileGap),
+                    Expanded(child: cards[index]),
+                  ],
                 ],
-              ],
-            );
+              );
+              return compact ? IntrinsicHeight(child: row) : row;
+            }
+
             return compact
                 ? Column(
                     children: [
@@ -1159,16 +1162,26 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
     final compact = context.designTokens.mode == ButlerlyLayoutMode.compact;
     final geometry = context.designTokens.homeSummaryGeometry;
     final foreground = context.colors.primaryText;
-    final mutedForeground = context.colors.secondaryText;
-    final comparisonStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: percentValue == null ? mutedForeground : foreground,
-      fontWeight: FontWeight.w600,
-      height: compact ? geometry.comparisonLineHeight : null,
-    );
+    final comparisonStyle = context.designTokens.homeTypography
+        .summaryComparisonStyle(
+          Theme.of(context).textTheme.labelSmall ?? const TextStyle(),
+        )
+        .copyWith(
+          color: context.designTokens.homeColors.performance(
+            percentValue,
+            isSpending: icon == Icons.arrow_downward,
+            isCount: isCount,
+          ),
+        );
+    final amountStyle = context.designTokens.homeTypography
+        .summaryAmountStyle(
+          Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
+        )
+        .copyWith(color: foreground);
     return Container(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(ButlerlyRadius.card),
       ),
       padding: geometry.tilePadding,
       child: Column(
@@ -1177,49 +1190,83 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           CircleAvatar(
-            radius: 16,
-            backgroundColor: color.withValues(alpha: .18),
-            child: Icon(icon, color: foreground, size: 18),
+            radius: ButlerlySize.compactSummaryIconRadius,
+            backgroundColor: color.withValues(
+              alpha: ButlerlyOpacity.operationalTint,
+            ),
+            child: Icon(
+              icon,
+              color: color,
+              size: ButlerlySize.compactActionIconSize,
+            ),
           ),
           SizedBox(height: geometry.iconLabelGap),
           SizedBox(
             width: double.infinity,
-            height: geometry.labelHeight,
+            height: math.max(
+              geometry.labelHeight,
+              ButlerlyTypography.chartLabelHeight(
+                context,
+                context.designTokens.homeTypography.summaryLabelStyle(
+                  const TextStyle(),
+                ),
+              ),
+            ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 label,
                 maxLines: 1,
-                style: TextStyle(
-                  fontSize: context.designTokens.homeTypography.summaryLabel,
-                  fontWeight: FontWeight.w700,
-                  color: foreground,
-                ),
+                style: context.designTokens.homeTypography
+                    .summaryLabelStyle(
+                      Theme.of(context).textTheme.labelLarge ??
+                          const TextStyle(),
+                    )
+                    .copyWith(color: foreground),
               ),
             ),
           ),
           SizedBox(height: geometry.labelValueGap),
-          SizedBox(
-            width: double.infinity,
-            height: geometry.valueHeight,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+          if (compact)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(
+                  geometry.valueHeight,
+                  ButlerlyTypography.chartLabelHeight(context, amountStyle),
+                ),
+                minWidth: double.infinity,
+              ),
               child: Text(
                 amount,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: context.designTokens.homeTypography.summaryAmount,
-                  fontWeight: FontWeight.w800,
-                  color: foreground,
-                  letterSpacing: -.7,
-                ),
+                softWrap: true,
+                textAlign: TextAlign.center,
+                style: amountStyle,
               ),
-            ),
-          ),
-          SizedBox(height: geometry.valueComparisonGap),
-          if (compact)
+            )
+          else
             SizedBox(
               width: double.infinity,
+              height: math.max(
+                geometry.valueHeight,
+                ButlerlyTypography.chartLabelHeight(context, amountStyle),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(amount, maxLines: 1, style: amountStyle),
+              ),
+            ),
+          SizedBox(height: geometry.valueComparisonGap),
+          if (compact)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight:
+                    ButlerlyTypography.chartLabelHeight(
+                      context,
+                      comparisonStyle,
+                    ) *
+                    2,
+                minWidth: double.infinity,
+              ),
               child: Text(
                 comparisonText,
                 softWrap: true,
@@ -1230,7 +1277,10 @@ class _DeviceDesktopSummaryMetric extends StatelessWidget {
           else
             SizedBox(
               width: double.infinity,
-              height: geometry.comparisonHeight,
+              height: math.max(
+                geometry.comparisonHeight ?? 0.0,
+                ButlerlyTypography.chartLabelHeight(context, comparisonStyle),
+              ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
@@ -1353,7 +1403,7 @@ class _SpendingTrend extends StatelessWidget {
       denseSurface: true,
       transparent: true,
     );
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final largeText = ButlerlyTypography.largeText(context);
     return ButlerlyCard(
       key: const ValueKey('home-trend-card'),
       variant: ButlerlyCardVariant.dashboard,
@@ -1434,7 +1484,21 @@ class _SpendingTrend extends StatelessWidget {
                                     Theme.of(context).textTheme.bodySmall ??
                                         const TextStyle(),
                                   )
-                                  .copyWith(color: context.colors.interactive),
+                                  .copyWith(
+                                    color: context.designTokens.homeColors
+                                        .performance(
+                                          comparison?.availability ==
+                                                  AnalysisDataAvailability
+                                                      .sufficient
+                                              ? double.tryParse(
+                                                  comparison?.percentageChange
+                                                          ?.toString() ??
+                                                      '',
+                                                )
+                                              : null,
+                                          isSpending: true,
+                                        ),
+                                  ),
                             ),
                         ],
                       ),
@@ -1634,19 +1698,16 @@ class _HomeTrendPlot extends StatelessWidget {
                             ),
                             maxLines: 1,
                             textAlign: TextAlign.center,
-                            style: context.designTokens.homeTypography
-                                .axisLabel(
+                            style:
+                                ButlerlyTypography.chartAxisLabel(
                                   Theme.of(context).textTheme.bodySmall ??
                                       const TextStyle(),
-                                )
-                                .copyWith(
+                                  selected: point.selected,
+                                ).copyWith(
                                   color: ButlerlySpendingTrendColors.label(
                                     context,
                                     selected: point.selected,
                                   ),
-                                  fontWeight: point.selected
-                                      ? FontWeight.w600
-                                      : null,
                                 ),
                           ),
                         ),
@@ -1757,7 +1818,10 @@ class _CategorySummaryItem extends StatelessWidget {
     final categoryId = analysisCategoryId(metric);
     final label = analysisDimension(context, metric, masterData);
     final identity = ButlerlyCategoryIdentity.forBuiltInId(categoryId);
-    final color = ButlerlyChartColors.category(categoryId);
+    final color = ButlerlyChartColors.categoryForSurface(
+      categoryId,
+      context.colors.cardSurface,
+    );
     final icon = identity == null
         ? Container(
             width: ButlerlySize.categoryIconContainer,
@@ -1789,8 +1853,9 @@ class _CategorySummaryItem extends StatelessWidget {
           '$label, ${metricUnavailable ? context.l10n.text('notAvailable') : _homeMetricMoney(context, metric)}${percentage == null ? '' : ', $percentage'}',
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final scaledBody = MediaQuery.textScalerOf(context).scale(14);
-          final stacked = scaledBody > 18 || constraints.maxWidth < 300;
+          final stacked =
+              ButlerlyTypography.moderatelyEnlarged(context) ||
+              constraints.maxWidth < 300;
           final amount = Text(
             metricUnavailable ? '—' : _homeMetricMoney(context, metric),
             textAlign: TextAlign.end,

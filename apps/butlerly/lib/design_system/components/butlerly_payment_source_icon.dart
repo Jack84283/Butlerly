@@ -1,4 +1,5 @@
 import 'package:butlerly/design_system/components/butlerly_issuer_catalog.dart';
+import 'package:butlerly/design_system/tokens/butlerly_payment_source.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -119,7 +120,7 @@ Widget? paymentSourceIconForId(
   return null;
 }
 
-/// No icon background, shape, outline or shadow: brand artwork only.
+/// Compact payment source plate, including verified institution artwork.
 class ButlerlyPaymentSourceIcon extends StatelessWidget {
   const ButlerlyPaymentSourceIcon({
     required this.source,
@@ -132,24 +133,23 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mark = paymentMarkFor(source);
+    if (source.type == PaymentSourceType.card ||
+        source.type == PaymentSourceType.debitCard) {
+      return ButlerlyPaymentMarkIcon(mark: mark, size: size);
+    }
     // Legacy wallets were sometimes stored as account-typed sources with an
     // issuer. Resolve a wallet provider from the saved network, display identity
     // or source name *before* looking up the bank. Do not infer a wallet from
     // the issuer field or change the stored account type.
     if (source.type == PaymentSourceType.account) {
-      final mark = paymentMarkFor(source);
       if (walletPaymentProviderLabels.containsKey(mark)) {
         return ButlerlyPaymentMarkIcon(mark: mark, size: size);
       }
     }
 
-    // This icon represents the payment *source*, not its card network.
-    // For a named institution, prefer its verified mark or an honest bank
-    // placeholder; showing Visa/Mastercard here would misidentify the issuer.
-    // Card networks remain visible in their own network-specific controls.
-    // Explicit wallet and cash sources use their distinct provider marks.
-    if (source.type != PaymentSourceType.wallet &&
-        source.type != PaymentSourceType.cash) {
+    // Institution artwork is reserved for bank accounts; cards use networks.
+    if (source.type == PaymentSourceType.account) {
       final issuer =
           issuerForName(source.issuer) ??
           (source.type == PaymentSourceType.account
@@ -160,11 +160,14 @@ class ButlerlyPaymentSourceIcon extends StatelessWidget {
       }
       final customIssuer = source.issuer?.trim();
       if (customIssuer != null && customIssuer.isNotEmpty) {
-        return Icon(
-          Icons.account_balance_outlined,
-          size: size,
-          color: Theme.of(context).colorScheme.onSurface,
-          semanticLabel: customIssuer,
+        return _PaymentPlate(
+          mark: 'account',
+          child: Icon(
+            Icons.account_balance_outlined,
+            size: size,
+            color: ButlerlyPaymentSourceTokens.genericGold,
+            semanticLabel: customIssuer,
+          ),
         );
       }
     }
@@ -184,19 +187,25 @@ class ButlerlyIssuerIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = issuer.assetPath;
     if (path == null) {
-      return Icon(
-        Icons.account_balance_outlined,
-        size: size,
-        color: Theme.of(context).colorScheme.onSurface,
-        semanticLabel: issuer.name,
+      return _PaymentPlate(
+        mark: 'issuer',
+        child: Icon(
+          Icons.account_balance_outlined,
+          size: size,
+          color: ButlerlyPaymentSourceTokens.genericGold,
+          semanticLabel: issuer.name,
+        ),
       );
     }
     return Semantics(
       label: issuer.name,
       image: true,
-      child: SizedBox.square(
-        dimension: size,
-        child: SvgPicture.asset(path, fit: BoxFit.contain),
+      child: _PaymentPlate(
+        mark: 'issuer',
+        child: SizedBox.square(
+          dimension: size,
+          child: SvgPicture.asset(path, fit: BoxFit.contain),
+        ),
       ),
     );
   }
@@ -206,11 +215,13 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
   const ButlerlyPaymentMarkIcon({
     required this.mark,
     this.size = 30,
+    this.compact = false,
     super.key,
   });
 
   final String mark;
   final double size;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -243,7 +254,7 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
             fontSize: size * .75,
             height: 1,
             fontWeight: FontWeight.w700,
-            color: Theme.of(context).colorScheme.onSurface,
+            color: ButlerlyPaymentSourceTokens.genericGold,
           ),
         ),
       );
@@ -255,11 +266,85 @@ class ButlerlyPaymentMarkIcon extends StatelessWidget {
           _ => Icons.credit_card_outlined,
         },
         size: size * .83,
-        color: Theme.of(context).colorScheme.onSurface,
+        color: ButlerlyPaymentSourceTokens.genericGold,
       );
     }
-    return ExcludeSemantics(
-      child: SizedBox.square(dimension: size, child: symbol),
+    return _PaymentPlate(
+      transaction: compact,
+      mark: mark,
+      child: ExcludeSemantics(
+        child: SizedBox.square(dimension: size, child: symbol),
+      ),
+    );
+  }
+}
+
+/// Shared compact presentation for transaction lists and desktop tables.
+class ButlerlyTransactionPaymentMark extends StatelessWidget {
+  const ButlerlyTransactionPaymentMark({
+    required this.mark,
+    required this.size,
+    super.key,
+  });
+
+  final String mark;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      ButlerlyPaymentMarkIcon(mark: mark, size: size, compact: true);
+}
+
+/// Shared white plate for every payment source, independent of appearance.
+class _PaymentPlate extends StatelessWidget {
+  const _PaymentPlate({
+    this.transaction = false,
+    required this.mark,
+    required this.child,
+  });
+
+  final bool transaction;
+  final String mark;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontal = ButlerlyPaymentSourceTokens.horizontalPadding(mark);
+    final vertical = ButlerlyPaymentSourceTokens.verticalPadding(mark);
+    // Scale the complete plate, not its individual dimensions, if a host
+    // imposes tighter constraints (for example a dense form prefix).
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Container(
+        key: ValueKey(
+          transaction
+              ? 'transaction-row-card-mark-background'
+              : 'payment-source-mark-background',
+        ),
+        width: ButlerlyPaymentSourceTokens.compactWidth,
+        height: ButlerlyPaymentSourceTokens.compactHeight,
+        decoration: BoxDecoration(
+          color: ButlerlyPaymentSourceTokens.background,
+          borderRadius: BorderRadius.circular(
+            ButlerlyPaymentSourceTokens.compactRadius,
+          ),
+        ),
+        child: Padding(
+          key: const ValueKey('payment-source-artwork-padding'),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontal,
+            vertical: vertical,
+          ),
+          child: ClipRect(
+            child: FittedBox(
+              fit: ButlerlyPaymentSourceTokens.wideArtwork.contains(mark)
+                  ? BoxFit.fitWidth
+                  : BoxFit.contain,
+              child: child,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

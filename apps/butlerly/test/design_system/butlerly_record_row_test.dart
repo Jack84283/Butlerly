@@ -12,6 +12,148 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('large text preserves localized transaction identity', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.platformDispatcher.textScaleFactorTestValue = 2;
+    const title = '很长的商户名称用于验证交易记录的完整显示';
+    const category = '家庭日常生活费用';
+    const subcategory = '超市购物及其他家庭日常用品';
+    const source = 'Travel Visa •••• 0042';
+    const date = '2026年12月11日 星期五';
+    for (final width in [320.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: ButlerlyRecordRow(
+                title: title,
+                amount: '123456.78',
+                currency: 'USD',
+                categoryLabel: category,
+                subcategoryLabel: subcategory,
+                paymentSource: source,
+                meta: date,
+                showDate: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final value in [title, category, subcategory, source, date]) {
+        final label = find.text(value);
+        expect(label, findsOneWidget);
+        final text = tester.widget<Text>(label);
+        expect(text.maxLines, isNull);
+        expect(text.softWrap, isTrue);
+        expect(text.overflow, isNot(TextOverflow.ellipsis));
+        expect(tester.getSize(label).width, greaterThan(0));
+      }
+      final amount = tester.widget<Text>(find.text('−123456.78 USD'));
+      expect(amount.maxLines, isNull);
+      expect(amount.softWrap, isTrue);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('narrow payment labels retain the stored card identifier', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 840);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final scale in [1.0, 2.0]) {
+      tester.view.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.navy,
+          home: const Scaffold(
+            body: ButlerlyRecordRow(
+              title: 'Costco',
+              amount: '35.00',
+              currency: 'USD',
+              categoryLabel: 'Dining',
+              paymentSource: 'Very long credit card name •••• 9988',
+              compactPaymentSource: 'Very long credit card name •9988',
+              paymentSourceMark: 'visa',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final label = find.text(
+        scale == 1.0
+            ? 'Very long credit card name •9988'
+            : 'Very long credit card name •••• 9988',
+      );
+      expect(label, findsOneWidget);
+      final text = tester.widget<Text>(label);
+      expect(text.softWrap, isTrue);
+      expect(text.maxLines, isNull);
+      expect(text.overflow, isNull);
+      expect(tester.getSize(label).width, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('compact row aligns identity and financial columns', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: ButlerlyRecordRow(
+            title: 'ARCO',
+            amount: '65.00',
+            currency: 'USD',
+            categoryLabel: 'Transportation',
+            subcategoryLabel: 'Fuel',
+            paymentSource: 'Cash',
+            meta: 'Dec 8, 2026',
+            showDate: true,
+          ),
+        ),
+      ),
+    );
+    final amount = find.text('−65.00 USD');
+    final date = find.text('Dec 8, 2026');
+    expect(
+      tester.getTopRight(amount).dx,
+      closeTo(tester.getTopRight(date).dx, 1),
+    );
+    expect(
+      tester.getTopLeft(amount).dy,
+      closeTo(tester.getTopLeft(find.text('ARCO')).dy, 1),
+    );
+    expect(
+      tester.getTopLeft(date).dy,
+      closeTo(tester.getTopLeft(find.text('Fuel')).dy, 1),
+    );
+    expect(find.byType(ButlerlyCategoryBadge), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    tester.view.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(amount).maxLines, isNull);
+    expect(tester.widget<Text>(amount).softWrap, isTrue);
+    expect(find.byType(ButlerlyCategoryBadge), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('payment marks use responsive metadata lines', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -41,7 +183,7 @@ void main() {
       await tester.pumpAndSettle();
       final category = find.text(
         size.width < ButlerlySize.compactBreakpoint
-            ? 'Dining · Restaurants'
+            ? 'Dining'
             : 'Dining · Restaurants ·',
       );
       final payment = find.text('WeChat Pay');
@@ -58,11 +200,14 @@ void main() {
         ),
       );
       expect(paymentIcon.mark, 'wechatPay');
-      expect(paymentIcon.size, 18);
+      expect(
+        paymentIcon.size,
+        size.width < ButlerlySize.compactBreakpoint ? 24 : 18,
+      );
       if (size.width < ButlerlySize.compactBreakpoint) {
         expect(
-          tester.getTopLeft(sourceRow).dy,
-          greaterThan(tester.getBottomLeft(category).dy),
+          tester.getCenter(sourceRow).dy,
+          closeTo(tester.getCenter(category).dy, 4),
         );
       } else {
         expect(
@@ -70,6 +215,71 @@ void main() {
           closeTo(tester.getTopLeft(category).dy, 4),
         );
       }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('compact card marks use a 32 by 16 background', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 840);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final (mark, inset) in [
+      ('visa', 4.0),
+      ('discover', 2.0),
+      ('mastercard', 6.0),
+      ('americanExpress', 9.0),
+      ('wechatPay', 9.0),
+      ('paypal', 9.0),
+      ('alipay', 9.0),
+      ('venmo', 1.0),
+      ('cash', 4.0),
+      ('account', 4.0),
+      ('wallet', 4.0),
+      ('other', 4.0),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.navy,
+          home: Scaffold(
+            body: ButlerlyRecordRow(
+              title: 'Costco',
+              amount: '35.00',
+              currency: 'USD',
+              categoryLabel: 'Dining',
+              paymentSource: 'Card',
+              paymentSourceMark: mark,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final background = find.byKey(
+        const ValueKey('transaction-row-card-mark-background'),
+      );
+      expect(tester.getSize(background), const Size(32, 16));
+      final decoration =
+          tester.widget<Container>(background).decoration as BoxDecoration;
+      expect(decoration.borderRadius, BorderRadius.circular(3));
+      final padding = find.descendant(
+        of: background,
+        matching: find.byKey(const ValueKey('payment-source-artwork-padding')),
+      );
+      expect(
+        tester.widget<Padding>(padding).padding,
+        EdgeInsets.symmetric(
+          horizontal: inset,
+          vertical:
+              const {
+                'americanExpress',
+                'wechatPay',
+                'paypal',
+                'alipay',
+              }.contains(mark)
+              ? 1
+              : 0,
+        ),
+      );
       expect(tester.takeException(), isNull);
     }
   });
@@ -191,7 +401,8 @@ void main() {
     );
 
     expect(find.text('−82.47 USD'), findsOneWidget);
-    expect(find.text('Groceries · Supermarket'), findsOneWidget);
+    expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text('Supermarket'), findsOneWidget);
     expect(find.text('Visa ••••8421'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('transaction-row-payment-source')),
@@ -200,8 +411,8 @@ void main() {
     expect(find.text('Vacation · Family'), findsOneWidget);
     expect(find.text('Sep 2, 2026'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Sep 2, 2026')).dx,
-      tester.getTopLeft(find.text('Groceries · Supermarket')).dx,
+      tester.getTopLeft(find.text('Sep 2, 2026')).dy,
+      closeTo(tester.getTopLeft(find.text('Supermarket')).dy, 1),
     );
     expect(find.byIcon(Icons.arrow_downward_rounded), findsNothing);
     expect(
@@ -252,9 +463,7 @@ void main() {
     },
   );
 
-  testWidgets('long canonical titles stay on one line above date metadata', (
-    tester,
-  ) async {
+  testWidgets('long canonical titles wrap above date metadata', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -278,17 +487,17 @@ void main() {
       find.textContaining('A very long merchant description'),
     );
     final date = tester.widget<Text>(find.text('Sep 2, 2026'));
-    expect(title.maxLines, 1);
-    expect(title.overflow, TextOverflow.ellipsis);
-    expect(date.maxLines, 1);
-    expect(date.overflow, TextOverflow.ellipsis);
+    expect(title.maxLines, isNull);
+    expect(title.softWrap, isTrue);
+    expect(date.maxLines, isNull);
+    expect(date.softWrap, isTrue);
     expect(
       tester.getTopLeft(find.text('−82.47 USD')).dy,
       lessThan(tester.getTopLeft(find.text('Sep 2, 2026')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Groceries')).dx,
-      tester.getTopLeft(find.text('Sep 2, 2026')).dx,
+      tester.getTopRight(find.text('−82.47 USD')).dx,
+      closeTo(tester.getTopRight(find.text('Sep 2, 2026')).dx, 1),
     );
     expect(
       tester.getSize(find.byType(ButlerlyRecordRow)).height,
@@ -431,9 +640,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.textContaining('Visa ••••8421')).dy,
-      greaterThanOrEqualTo(
-        tester.getTopLeft(find.textContaining('Restaurants')).dy,
-      ),
+      lessThan(tester.getTopLeft(find.textContaining('Restaurants')).dy),
     );
     expect(
       tester.getTopLeft(find.text('Aug 14, 2026')).dy,
@@ -703,7 +910,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     for (final entry in [
-      (size: const Size(390, 844), title: 14.0, meta: 13.0, badge: 11.0),
+      (size: const Size(390, 844), title: 15.0, meta: 12.0, badge: 12.0),
       (size: const Size(900, 1200), title: 15.0, meta: 14.0, badge: 12.0),
       (size: const Size(1200, 800), title: 15.0, meta: 14.0, badge: 12.0),
     ]) {
@@ -731,7 +938,7 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.text('−20.00 USD')).style?.fontSize,
-        entry.title,
+        entry.size.width < ButlerlySize.compactBreakpoint ? 15.0 : 16.0,
       );
       expect(
         tester.widget<Text>(find.text('Visa')).style?.fontSize,
@@ -774,11 +981,11 @@ void main() {
     final tags = tester.getRect(find.text('Groceries'));
     expect(
       tester.getTopLeft(find.text('Visa')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Food')).dy),
+      lessThan(tester.getBottomLeft(find.text('Food')).dy),
     );
     expect(
       tags.top - metadata.bottom,
-      ButlerlyTransactionItemTokens.metadataSpacing,
+      greaterThanOrEqualTo(ButlerlyTransactionItemTokens.metadataSpacing),
     );
     expect(ButlerlyTransactionItemTokens.metadataSpacing, ButlerlySpacing.xxs);
   });

@@ -6,19 +6,66 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('surface hierarchy and control contrast across all nine palettes', () {
+    for (final accent in ButlerlyColorTheme.values) {
+      for (final theme in [
+        AppTheme.lightFor(accent),
+        AppTheme.navyFor(accent),
+        AppTheme.darkFor(accent),
+      ]) {
+        final colors = theme.extension<ButlerlySemanticColors>()!;
+        expect(
+          colors.cardSurface.computeLuminance(),
+          greaterThan(colors.background.computeLuminance()),
+        );
+        expect(
+          colors.subtleSurface.computeLuminance(),
+          greaterThan(colors.cardSurface.computeLuminance()),
+        );
+        expect(
+          colors.elevatedSurface.computeLuminance(),
+          greaterThanOrEqualTo(colors.subtleSurface.computeLuminance()),
+        );
+        for (final surface in [
+          colors.background,
+          colors.cardSurface,
+          colors.subtleSurface,
+          colors.elevatedSurface,
+          colors.inputSurface,
+        ]) {
+          for (final text in [
+            colors.primaryText,
+            colors.secondaryText,
+            colors.tertiaryText,
+            colors.success,
+            colors.error,
+            colors.warning,
+            colors.info,
+          ]) {
+            expect(_contrast(text, surface), greaterThanOrEqualTo(4.5));
+          }
+        }
+        expect(
+          _contrast(colors.inputBorder, colors.inputSurface),
+          greaterThanOrEqualTo(3),
+        );
+      }
+    }
+  });
+
   test('dark mode uses near-black canvas and layered neutral surfaces', () {
     final colors = AppTheme.dark.extension<ButlerlySemanticColors>()!;
     expect(colors.background, const Color(0xFF0D0D0D));
-    expect(colors.cardSurface, const Color(0xFF181818));
-    expect(colors.surface, const Color(0xFF181818));
-    expect(colors.elevatedSurface, const Color(0xFF292B2D));
-    expect(colors.subtleSurface, const Color(0xFF222222));
-    expect(colors.overlaySurface, const Color(0xFF222222));
-    expect(colors.sheetSurface, const Color(0xFF222222));
-    expect(colors.footerSurface, const Color(0xFF181818));
-    expect(colors.primaryText, const Color(0xFFFFFFFF));
+    expect(colors.cardSurface, const Color(0xFF202020));
+    expect(colors.surface, const Color(0xFF202020));
+    expect(colors.elevatedSurface, const Color(0xFF404040));
+    expect(colors.subtleSurface, const Color(0xFF333333));
+    expect(colors.overlaySurface, const Color(0xFF404040));
+    expect(colors.sheetSurface, const Color(0xFF404040));
+    expect(colors.footerSurface, const Color(0xFF202020));
+    expect(colors.primaryText, const Color(0xFFF2F2F2));
     expect(colors.secondaryText, const Color(0xFFB4B4B4));
-    expect(colors.tertiaryText, const Color(0xFF9A9A9A));
+    expect(colors.tertiaryText, const Color(0xFFACACAC));
     expect(colors.cardDivider, const Color(0xFF282C30));
     expect(colors.border, const Color(0xFF282C30));
     expect(
@@ -35,17 +82,17 @@ void main() {
     'light mode matches the approved off-white background specification',
     () {
       final colors = AppTheme.light.extension<ButlerlySemanticColors>()!;
-      expect(colors.background, const Color(0xFFF2F3F7));
-      expect(colors.cardSurface, const Color(0xFFFFFFFF));
-      expect(colors.surface, const Color(0xFFFFFFFF));
+      expect(colors.background, const Color(0xFFE2E7EF));
+      expect(colors.cardSurface, const Color(0xFFF2F4F8));
+      expect(colors.surface, const Color(0xFFF2F4F8));
       expect(colors.elevatedSurface, const Color(0xFFFFFFFF));
-      expect(colors.subtleSurface, const Color(0xFFEBEFF5));
+      expect(colors.subtleSurface, const Color(0xFFFFFFFF));
       expect(colors.overlaySurface, const Color(0xFFFFFFFF));
       expect(colors.sheetSurface, const Color(0xFFFFFFFF));
-      expect(colors.footerSurface, const Color(0xFFF2F3F7));
+      expect(colors.footerSurface, const Color(0xFFE2E7EF));
       expect(colors.primaryText, const Color(0xFF151E2B));
       expect(colors.secondaryText, const Color(0xFF516278));
-      expect(colors.tertiaryText, const Color(0xFF516278));
+      expect(colors.tertiaryText, const Color(0xFF59697F));
       expect(colors.cardDivider, const Color(0xFFD5DEE9));
       expect(colors.border, const Color(0xFFD5DEE9));
       expect(colors.brand, const Color(0xFF7A1E3A));
@@ -54,8 +101,8 @@ void main() {
         greaterThan(colors.background.computeLuminance()),
       );
       expect(
-        colors.background.computeLuminance(),
-        greaterThan(colors.subtleSurface.computeLuminance()),
+        colors.subtleSurface.computeLuminance(),
+        greaterThan(colors.cardSurface.computeLuminance()),
       );
     },
   );
@@ -77,21 +124,14 @@ void main() {
           colors: colors,
           brightness: theme.brightness,
         );
-        final dark = theme.brightness == Brightness.dark;
         expect(buttons.primaryFill, colors.controlPrimary);
         expect(buttons.secondaryFill, colors.secondaryActionSurface);
         expect(buttons.secondaryBorder, colors.border);
         expect(buttons.secondaryText, colors.primaryText);
-        expect(
-          buttons.tertiaryFill,
-          dark ? colors.elevatedSurface : colors.subtleSurface,
-        );
+        expect(buttons.tertiaryFill, colors.tertiaryActionSurface);
         expect(buttons.chipFill, buttons.tertiaryFill);
         expect(buttons.chipBorder, colors.border);
-        expect(
-          buttons.segmentFill,
-          dark ? colors.surface : colors.subtleSurface,
-        );
+        expect(buttons.segmentFill, colors.segmentSurface);
         expect(buttons.segmentBorder, colors.border);
         expect(
           _contrast(theme.colorScheme.primary, theme.colorScheme.onPrimary),

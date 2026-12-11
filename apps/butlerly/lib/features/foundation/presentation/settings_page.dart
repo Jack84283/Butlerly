@@ -10,6 +10,7 @@ import 'package:butlerly/design_system/components/butlerly_local_protection_bann
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/foundation/presentation/legal_licenses_page.dart';
 import 'package:butlerly/features/foundation/presentation/time_zone_catalog.dart';
 import 'package:butlerly/features/help/presentation/help_copy.dart';
@@ -532,9 +533,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             _SettingsRow(
               icon: Icons.person_outline_rounded,
               title: context.l10n.text('displayName'),
-              titleStyle: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w400),
+              titleStyle: ButlerlyTypography.pageIntro(
+                Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
+              ),
               subtitle: preference?.displayName.isNotEmpty == true
                   ? preference!.displayName
                   : context.l10n.text('displayNameNotSet'),
@@ -785,9 +786,9 @@ class _DesktopMoreCard extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: ButlerlyTypography.settingTitle(
+                  Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
+                ),
               ),
             ),
           ],

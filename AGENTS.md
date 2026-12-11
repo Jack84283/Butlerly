@@ -346,3 +346,7 @@ Long-tail merchants should be learned or created from user data when encountered
 - Keep design decisions separate from implementation status; verify code, tokens, tests, and screenshots before describing a decision as implemented.
 - Remove superseded assets and references in the same change that replaces a design; keep needed audit history in Git commits, not additional current documentation files.
 - Preserve operational README files, legal assets, and CI automation inputs while those files are used.
+
+## Shared control and visual-token contract
+
+Use centralized appearance, typography, spacing, radius, size, opacity, elevation and motion roles for presentation. Compact transaction rows use the shared two-column layout and reflow for accessibility; do not fork per page. Shared button labels are centered, 14px/500 with 1.0 line height and even leading. Search controls isolate their internal decoration from standard form fields. Validate actual rendered alignment, long amounts, localization and text scaling; do not claim native verification from theme assertions alone. Document any component-specific visual exception and its rationale in DESIGN.md.

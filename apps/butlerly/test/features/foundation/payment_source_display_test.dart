@@ -9,6 +9,42 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('compact labels preserve digits and avoid ambiguous abbreviations', () {
+    final costco = PaymentSource(
+      id: PaymentSourceId('costco'),
+      name: 'Citi Costco',
+      type: PaymentSourceType.card,
+      lastFour: '9988',
+    );
+    final discover = PaymentSource(
+      id: PaymentSourceId('discover'),
+      name: 'Discover Card',
+      type: PaymentSourceType.card,
+      lastFour: '7951',
+    );
+    final cash = PaymentSource(
+      id: PaymentSourceId('cash'),
+      name: 'Cash',
+      type: PaymentSourceType.cash,
+    );
+    expect(compactPaymentSourceLabels([costco, discover, cash]), {
+      'costco': 'Citi •9988',
+      'discover': 'Discover •7951',
+      'cash': 'Cash',
+    });
+    final other = PaymentSource(
+      id: PaymentSourceId('other'),
+      name: 'Citi',
+      type: PaymentSourceType.card,
+      lastFour: '9988',
+    );
+    expect(
+      compactPaymentSourceLabels([costco, other])['costco'],
+      paymentSourceDisplayLabel(costco),
+    );
+    expect(paymentSourceDisplayLabel(costco), 'Citi Costco •••• 9988');
+  });
+
   test('credit-card display includes stored last four digits', () {
     final source = PaymentSource(
       id: PaymentSourceId('card-1'),
@@ -404,8 +440,21 @@ void main() {
       final menu = tester.widget<DropdownMenu<String>>(
         find.byType(DropdownMenu<String>),
       );
-      expect(menu.leadingIcon, isA<ButlerlyPaymentMarkIcon>());
-      expect((menu.leadingIcon! as ButlerlyPaymentMarkIcon).mark, provider);
+      expect(menu.leadingIcon, isA<Padding>());
+      final prefix = menu.leadingIcon! as Padding;
+      expect(prefix.child, isA<ButlerlyPaymentMarkIcon>());
+      expect((prefix.child! as ButlerlyPaymentMarkIcon).mark, provider);
+      final inset = prefix.padding.resolve(TextDirection.ltr);
+      expect(inset.left, greaterThan(0));
+      expect(inset.right, greaterThan(0));
+      final plate = find.byKey(
+        const ValueKey('payment-source-mark-background'),
+      );
+      final field = find.byType(DropdownMenu<String>);
+      expect(
+        tester.getTopLeft(plate.first).dx,
+        greaterThan(tester.getTopLeft(field).dx),
+      );
       // Flutter also builds the dropdown's option artwork, so more than one
       // SVG may be present even when the selected field has only one mark.
       expect(find.byType(SvgPicture), findsWidgets);
@@ -413,7 +462,7 @@ void main() {
     }
   });
 
-  testWidgets('renders transparent marks, cash and unknown fallback', (
+  testWidgets('renders white plates, cash and unknown fallback', (
     tester,
   ) async {
     final visa = PaymentSource(
@@ -448,6 +497,15 @@ void main() {
     expect(find.byType(SvgPicture), findsOneWidget);
     expect(find.text(r'$'), findsOneWidget);
     expect(find.byIcon(Icons.credit_card_outlined), findsOneWidget);
+    final plates = find.byKey(const ValueKey('payment-source-mark-background'));
+    expect(plates, findsNWidgets(3));
+    for (final plate in tester.widgetList<Container>(plates)) {
+      expect((plate.decoration! as BoxDecoration).color, Colors.white);
+    }
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.credit_card_outlined)).color,
+      const Color(0xFF946B24),
+    );
     expect(tester.takeException(), isNull);
   });
 }

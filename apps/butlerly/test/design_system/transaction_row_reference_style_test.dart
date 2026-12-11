@@ -32,20 +32,28 @@ void main() {
 
     final title = find.text('Whole Foods Market');
     final amount = find.text('−82.47 USD');
-    final metadata = find.text('Groceries · Supermarket');
+    final category = find.text('Groceries');
+    final metadata = find.text('Supermarket');
     final date = find.text('Sep 2, 2026');
     final leadingIcon = find.byKey(const Key('transaction-leading-icon'));
 
     expect(title, findsOneWidget);
     expect(amount, findsOneWidget);
+    expect(category, findsOneWidget);
     expect(metadata, findsOneWidget);
     expect(find.text('Visa ••••8421'), findsOneWidget);
     expect(date, findsOneWidget);
     expect(leadingIcon, findsOneWidget);
 
     final leadingSize = tester.getSize(leadingIcon);
-    expect(leadingSize.width, ButlerlyTransactionItemTokens.leadingIconSize);
-    expect(leadingSize.height, ButlerlyTransactionItemTokens.leadingIconSize);
+    expect(
+      leadingSize.width,
+      ButlerlyTransactionItemTokens.compactLeadingIconSize,
+    );
+    expect(
+      leadingSize.height,
+      ButlerlyTransactionItemTokens.compactLeadingIconSize,
+    );
 
     final titleText = tester.widget<Text>(title);
     final amountText = tester.widget<Text>(amount);
@@ -81,7 +89,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(date).dy,
-      greaterThan(tester.getBottomLeft(metadata).dy),
+      closeTo(tester.getTopLeft(metadata).dy, 1),
     );
   });
 
@@ -125,9 +133,9 @@ void main() {
           widget.padding ==
               EdgeInsets.fromLTRB(
                 ButlerlyTransactionItemTokens.horizontalInset,
-                ButlerlyTransactionItemTokens.topPadding,
+                ButlerlyTransactionItemTokens.compactVerticalPadding,
                 ButlerlyTransactionItemTokens.horizontalInset,
-                ButlerlyTransactionItemTokens.bottomPadding,
+                ButlerlyTransactionItemTokens.compactVerticalPadding,
               ),
     );
     expect(rowPadding, findsOneWidget);

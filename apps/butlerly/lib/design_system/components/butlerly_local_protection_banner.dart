@@ -1,5 +1,6 @@
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
 
 /// Local protection status shown on the desktop More and Privacy pages.
@@ -52,8 +53,8 @@ class ButlerlyLocalProtectionBanner extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: ButlerlyTypography.settingTitle(
+                    theme.textTheme.titleSmall ?? const TextStyle(),
                   ),
                 ),
                 Text(
