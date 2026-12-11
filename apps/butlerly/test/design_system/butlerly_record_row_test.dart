@@ -143,10 +143,7 @@ void main() {
     final classification = find.text('Transportation · Fuel');
     expect(classification, findsOneWidget);
     expect(find.byType(ButlerlyCategoryBadge), findsNothing);
-    expect(
-      tester.getCenter(date).dy,
-      closeTo(tester.getCenter(source).dy, 1),
-    );
+    expect(tester.getCenter(date).dy, closeTo(tester.getCenter(source).dy, 1));
     expect(
       tester.getTopLeft(source).dx,
       closeTo(tester.getTopLeft(classification).dx, 1),
@@ -159,7 +156,10 @@ void main() {
       find.byKey(const ValueKey('transaction-row-vertical-separator')),
       findsNothing,
     );
-    expect(find.byKey(const ValueKey('transaction-row-gradient')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('transaction-row-gradient')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     tester.view.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
@@ -428,7 +428,11 @@ void main() {
     expect(
       tester.getCenter(find.text('Sep 2, 2026')).dy,
       closeTo(
-        tester.getCenter(find.byKey(const ValueKey('transaction-row-payment-source'))).dy,
+        tester
+            .getCenter(
+              find.byKey(const ValueKey('transaction-row-payment-source')),
+            )
+            .dy,
         1,
       ),
     );
@@ -640,7 +644,9 @@ void main() {
       tester.getSemantics(find.byType(ButlerlyTransactionListItem)).label,
       contains('Aug 14, 2026'),
     );
-    final categoryText = tester.widget<Text>(find.text('$category · Restaurants'));
+    final categoryText = tester.widget<Text>(
+      find.text('$category · Restaurants'),
+    );
     expect(categoryText.maxLines, isNull);
     expect(categoryText.overflow, isNull);
     expect(categoryText.softWrap, isTrue);
@@ -658,7 +664,14 @@ void main() {
     );
     expect(
       tester.getCenter(find.text('Aug 14, 2026')).dy,
-      closeTo(tester.getCenter(find.byKey(const ValueKey('transaction-row-payment-source'))).dy, 1),
+      closeTo(
+        tester
+            .getCenter(
+              find.byKey(const ValueKey('transaction-row-payment-source')),
+            )
+            .dy,
+        1,
+      ),
     );
   });
 
