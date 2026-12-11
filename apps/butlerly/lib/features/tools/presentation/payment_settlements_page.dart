@@ -15,6 +15,7 @@ import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_inner_card.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
+import 'package:butlerly/design_system/tokens/butlerly_payment_source.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_transaction_detail_split_view.dart';
@@ -287,6 +288,7 @@ class _PaymentSettlementsPageState extends State<PaymentSettlementsPage> {
               for (final settlement in data.settlements) ...[
                 _SettlementCard(
                   settlement: settlement,
+                  source: data.sourcesById[settlement.paymentSourceId],
                   sourceName: _settlementSourceLabel(
                     context,
                     data.sources,
@@ -702,6 +704,14 @@ class _PaymentSettlementDetailPageState
               _SettlementBasicInfoCard(
                 detail: detail,
                 sourceName: sourceName,
+                sourceIcon: paymentSourceIconForId(
+                  widget.sources,
+                  settlement.paymentSourceId,
+                ),
+                fundingSourceIcon: paymentSourceIconForId(
+                  widget.sources,
+                  settlement.fundingPaymentSourceId,
+                ),
                 fundingSourceName: settlement.fundingPaymentSourceId == null
                     ? null
                     : _settlementSourceLabel(
@@ -1298,7 +1308,11 @@ class _SettlementDesktopTableState extends State<_SettlementDesktopTable> {
           arrowWidth,
           height(
             cells.source,
-            wrappedColumnWidth,
+            cells.sourceMissing
+                ? wrappedColumnWidth
+                : wrappedColumnWidth -
+                      ButlerlyPaymentSourceTokens.compactWidth -
+                      ButlerlySpacing.micro,
             maxLines: cells.sourceMissing ? null : 1,
           ),
           height(cells.date, dateWidth),
@@ -1497,11 +1511,13 @@ class _SettlementTableScrollAction extends ScrollAction {
 class _SettlementCard extends StatelessWidget {
   const _SettlementCard({
     required this.settlement,
+    required this.source,
     required this.sourceName,
     required this.onTap,
   });
 
   final PaymentSettlementDto settlement;
+  final PaymentSource? source;
   final String sourceName;
   final VoidCallback onTap;
 
@@ -1520,7 +1536,10 @@ class _SettlementCard extends StatelessWidget {
       semanticLabel: '$sourceName, $amount, $formattedDate',
       child: Row(
         children: [
-          ButlerlyActionIcon(icon: Icons.credit_score_outlined),
+          if (source case final value?)
+            ButlerlyPaymentSourceIcon(source: value)
+          else
+            const ButlerlyPaymentMarkIcon(mark: 'other'),
           const SizedBox(width: ButlerlySpacing.standard),
           Expanded(
             child: Column(
@@ -1620,11 +1639,15 @@ class _SettlementBasicInfoCard extends StatelessWidget {
     required this.detail,
     required this.sourceName,
     required this.fundingSourceName,
+    required this.sourceIcon,
+    required this.fundingSourceIcon,
   });
 
   final PaymentSettlementDetailDto detail;
   final String sourceName;
   final String? fundingSourceName;
+  final Widget? sourceIcon;
+  final Widget? fundingSourceIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -1644,10 +1667,12 @@ class _SettlementBasicInfoCard extends StatelessWidget {
           _SummaryLine(
             label: context.l10n.text('paymentSource'),
             value: sourceName,
+            icon: sourceIcon ?? const ButlerlyPaymentMarkIcon(mark: 'other'),
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementFundingSource'),
             value: fundingSourceName ?? '—',
+            icon: fundingSourceIcon,
           ),
           _SummaryLine(
             label: context.l10n.text('paymentSettlementPeriod'),
@@ -1679,18 +1704,34 @@ class _SummaryLine extends StatelessWidget {
     required this.label,
     required this.value,
     this.financialAmount = false,
+    this.icon,
   });
 
   final String label;
   final String value;
   final bool financialAmount;
+  final Widget? icon;
 
   @override
-  Widget build(BuildContext context) => ButlerlyKeyValueRow(
-    label: label,
-    value: value,
-    financialAmount: financialAmount,
-  );
+  Widget build(BuildContext context) {
+    if (icon case final mark?) {
+      return ButlerlyKeyValueRow.widget(
+        label: label,
+        valueWidget: Row(
+          children: [
+            mark,
+            const SizedBox(width: ButlerlySpacing.micro),
+            Expanded(child: Text(value, textAlign: TextAlign.end)),
+          ],
+        ),
+      );
+    }
+    return ButlerlyKeyValueRow(
+      label: label,
+      value: value,
+      financialAmount: financialAmount,
+    );
+  }
 }
 
 class _SettlementStatusChip extends StatelessWidget {
