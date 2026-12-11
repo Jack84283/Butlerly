@@ -88,10 +88,7 @@ void main() {
       tester.getTopLeft(metadata).dy,
       greaterThan(tester.getBottomLeft(title).dy),
     );
-    expect(
-      tester.getCenter(date).dy,
-      closeTo(tester.getCenter(source).dy, 1),
-    );
+    expect(tester.getCenter(date).dy, closeTo(tester.getCenter(source).dy, 1));
     expect(
       tester.getTopLeft(source).dy,
       greaterThanOrEqualTo(tester.getBottomLeft(metadata).dy),
