@@ -1137,11 +1137,9 @@ class ButlerlyCategoryBadge extends StatelessWidget {
     required this.label,
     this.categoryId,
     this.customColorId,
-    this.transactionStyle = false,
     super.key,
   });
 
-  final bool transactionStyle;
   final String label;
   final String? categoryId;
   final ButlerlyCategoryColorId? customColorId;
@@ -1203,11 +1201,7 @@ class ButlerlyCategoryBadge extends StatelessWidget {
           softWrap: true,
           style: ButlerlyTypography.badgeLabel(
             Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
-          ).copyWith(
-            color: foreground,
-            fontWeight: transactionStyle ? FontWeight.w500 : FontWeight.w600,
-            height: transactionStyle ? 1.2 : null,
-          ),
+          ).copyWith(color: foreground),
         ),
       ),
     );
@@ -1384,19 +1378,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                         )
                       : const _NeutralTransactionIcon(),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ButlerlySpacing.micro,
-                  ),
-                  child: SizedBox(
-                    height: ButlerlyTransactionItemTokens.separatorHeight,
-                    child: VerticalDivider(
-                      key: const ValueKey('transaction-row-vertical-separator'),
-                      width: ButlerlyTransactionItemTokens.dividerThickness,
-                      thickness: ButlerlyTransactionItemTokens.dividerThickness,
-                      color: context.transactionItemDivider,
-                    ),
-                  ),
+                const SizedBox(
+                  width: ButlerlyTransactionItemTokens.leadingToContentSpacing,
                 ),
                 Expanded(
                   child: Column(
@@ -1518,8 +1501,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     ),
   );
 
-  /// Compact rows share one three-line grid. At large text scales the
-  /// original stacked layout remains available instead of squeezing amounts.
+  /// Compact rows keep payment details left-aligned. At large text scales
+  /// the original stacked layout remains available instead of squeezing amounts.
   Widget _compactTwoColumnDetails(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final source = paymentSource?.trim();
@@ -1584,7 +1567,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               ],
             ),
           ),
-          if (hasCategory || hasSource) ...[
+          if (hasCategory || (showDate && meta != null)) ...[
             const SizedBox(height: ButlerlyTransactionItemTokens.headerSpacing),
             line(
               hasCategory
@@ -1593,19 +1576,23 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                       child: _categoryPill(),
                     )
                   : null,
-              hasSource
-                  ? _paymentSourceLine(context, source, trailing: true)
-                  : null,
+              showDate && meta != null ? metadata(meta!, trailing: true) : null,
               center: true,
             ),
           ],
-          if (hasSubcategory || (showDate && meta != null)) ...[
+          if (hasSubcategory) ...[
             const SizedBox(
               height: ButlerlyTransactionItemTokens.metadataSpacing,
             ),
-            line(
-              hasSubcategory ? metadata(subcategory) : null,
-              showDate && meta != null ? metadata(meta!, trailing: true) : null,
+            metadata(subcategory),
+          ],
+          if (hasSource) ...[
+            const SizedBox(
+              height: ButlerlyTransactionItemTokens.metadataSpacing,
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _paymentSourceLine(context, source, compact: true),
             ),
           ],
         ],
@@ -1767,7 +1754,6 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     categoryId: categoryId,
     customColorId: categoryColorId,
     label: categoryLabel!,
-    transactionStyle: true,
   );
 
   Widget _metadataText(BuildContext context) {
@@ -1828,18 +1814,595 @@ class ButlerlyTransactionListItem extends StatelessWidget {
     BuildContext context,
     String label, {
     bool trailing = false,
+    bool compact = false,
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final mark = paymentSourceMark ?? 'other';
       final visibleIcon = ButlerlyTransactionPaymentMark(
         mark: mark,
-        size: trailing
+        size: trailing || compact
             ? ButlerlyTransactionItemTokens.compactPaymentMarkSize
             : ButlerlyTransactionItemTokens.directionIconSize,
       );
-      final display = trailing ? compactPaymentSource ?? label : label;
+      final display = trailing || compact
+          ? compactPaymentSource ?? label
+          : label;
       final style = context.transactionItemMetadata;
-      final suffix = RegExp(r'\s+•+\s*\d{4}$').firstMatch(display);
+      final suffix = RegExp(r'\s+•+\s*\d{4}  Widget _signedAmount(BuildContext context, {bool wrap = false}) => Text(
+    amountIncludesCurrency
+        ? '${isIncome ? '+' : '-'}$amount'
+        : '${isIncome ? '+' : '−'}$amount $currency',
+    maxLines: wrap ? null : 1,
+    overflow: wrap ? TextOverflow.visible : TextOverflow.ellipsis,
+    softWrap: wrap,
+    textAlign: TextAlign.end,
+    style: context.transactionItemAmount.copyWith(
+      color: isIncome
+          ? context.colors.success
+          : variant == ButlerlyTransactionRowVariant.dashboard
+          ? context.colors.error
+          : null,
+    ),
+    textHeightBehavior: ButlerlyTransactionItemTokens.textHeightBehavior,
+  );
+
+  List<String> _categoryMetadataParts(BuildContext context) => [
+    if (!_usesCategoryPill(context) &&
+        categoryLabel != null &&
+        categoryLabel!.trim().isNotEmpty)
+      categoryLabel!.trim(),
+    if (subcategoryLabel case final value?
+        when value.trim().isNotEmpty && value.trim() != categoryLabel?.trim())
+      value.trim(),
+  ];
+
+  bool _hasMetadata(BuildContext context) =>
+      _categoryMetadataParts(context).isNotEmpty ||
+      paymentSource?.trim().isNotEmpty == true;
+
+  List<String> get _visibleTags =>
+      tags.where((value) => value.trim().isNotEmpty).toList(growable: false);
+
+  Widget _duplicateWarning(BuildContext context) {
+    final label = possibleDuplicate
+        ? possibleDuplicateLabel ?? context.l10n.text('possibleDuplicate')
+        : context.l10n.text('needsReview');
+    return Padding(
+      padding: const EdgeInsets.only(top: ButlerlySpacing.compact),
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        button: onPossibleDuplicateTap != null,
+        label: label,
+        child: InkWell(
+          onTap: onPossibleDuplicateTap,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  size: ButlerlyTransactionItemTokens.warningIconSize,
+                  color: context.transactionItemWarningIcon,
+                ),
+              ),
+              const SizedBox(width: ButlerlySpacing.micro),
+              Flexible(
+                child: ExcludeSemantics(
+                  child: Text(label, style: context.transactionItemMetadata),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NeutralTransactionIcon extends StatelessWidget {
+  const _NeutralTransactionIcon();
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    key: const Key('transaction-leading-icon'),
+    dimension: context.designTokens.mode == ButlerlyLayoutMode.compact
+        ? ButlerlyTransactionItemTokens.compactLeadingIconSize
+        : ButlerlyTransactionItemTokens.leadingIconSize,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colors.subtleSurface,
+        borderRadius: BorderRadius.circular(ButlerlyTransactionItemTokens.iconRadius),
+      ),
+      child: Icon(
+        Icons.receipt_long_outlined,
+        size: ButlerlyTransactionItemTokens.leadingIconGlyphSize,
+        color: context.colors.secondaryText,
+      ),
+    ),
+  );
+}
+
+/// Compact selection control for selectable transaction rows. The row itself
+/// owns the accessible touch target, so the control does not inflate the
+/// transaction header layout.
+class ButlerlyTransactionSelectionControl<T> extends StatelessWidget {
+  const ButlerlyTransactionSelectionControl({required this.value, super.key});
+
+  final T value;
+
+  @override
+  Widget build(BuildContext context) => Radio<T>(
+    value: value,
+    materialTapTargetSize:
+        ButlerlyTransactionItemTokens.selectionControlTapTargetSize,
+    visualDensity: ButlerlyTransactionItemTokens.selectionControlDensity,
+  );
+}
+
+/// Backwards-compatible name for callers not yet migrated to the common item.
+class ButlerlyRecordRow extends ButlerlyTransactionListItem {
+  const ButlerlyRecordRow({
+    required super.title,
+    required super.amount,
+    required super.currency,
+    super.subtitle,
+    super.meta,
+    super.categoryId,
+    super.categoryColorId,
+    super.categoryLabel,
+    super.subcategoryLabel,
+    super.paymentSource,
+    super.compactPaymentSource,
+    super.paymentSourceMark,
+    super.tags,
+    super.supportingContent,
+    super.showDate,
+    super.isIncome,
+    super.needsReview,
+    super.possibleDuplicate,
+    super.possibleDuplicateLabel,
+    super.onPossibleDuplicateTap,
+    super.selectionControl,
+    super.onTap,
+    super.showNavigationIndicator,
+    super.showCategoryPill,
+    super.amountIncludesCurrency,
+    super.compactSpacing,
+    super.variant,
+    super.key,
+  });
+}
+
+/// Shared selection control for form fields backed by canonical values.
+/// Labels are presentation-only; callers keep the selected ID/value unchanged.
+class ButlerlySelectField<T> extends StatefulWidget {
+  const ButlerlySelectField({
+    required this.label,
+    required this.value,
+    required this.entries,
+    required this.onChanged,
+    this.leadingIcon,
+    this.onCreate,
+    this.createTooltip,
+    this.onClear,
+    this.clearTooltip,
+    super.key,
+  });
+
+  final String label;
+  final T? value;
+  final List<DropdownMenuEntry<T>> entries;
+  final ValueChanged<T?> onChanged;
+
+  /// Optional icon for the current value; option icons live on each entry.
+  final Widget? leadingIcon;
+  final VoidCallback? onCreate;
+  final String? createTooltip;
+  final VoidCallback? onClear;
+  final String? clearTooltip;
+
+  @override
+  State<ButlerlySelectField<T>> createState() => _ButlerlySelectFieldState<T>();
+}
+
+class _ButlerlySelectFieldState<T> extends State<ButlerlySelectField<T>> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: _labelFor(widget.value, widget.entries),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ButlerlySelectField<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldLabel = _labelFor(oldWidget.value, oldWidget.entries);
+    final newLabel = _labelFor(widget.value, widget.entries);
+    if (oldWidget.value != widget.value || oldLabel != newLabel) {
+      _controller.value = TextEditingValue(
+        text: newLabel,
+        selection: TextSelection.collapsed(offset: newLabel.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String _labelFor(T? value, List<DropdownMenuEntry<T>> entries) {
+    if (value == null) return '';
+    for (final entry in entries) {
+      if (entry.value == value) return entry.label;
+    }
+    return value.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final selectedLabel = _labelFor(widget.value, widget.entries);
+      return Semantics(
+        container: true,
+        label: widget.label,
+        value: selectedLabel.isEmpty ? null : selectedLabel,
+        child: DropdownMenu<T>(
+          controller: _controller,
+          initialSelection: widget.value,
+          leadingIcon: widget.leadingIcon == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: ButlerlySpacing.small,
+                    end: ButlerlySpacing.micro,
+                  ),
+                  child: widget.leadingIcon,
+                ),
+          width: constraints.maxWidth,
+          menuHeight: 192,
+          label: Text(widget.label),
+          textStyle: ButlerlyTypography.formValue(
+            Theme.of(context).textTheme.bodyLarge ?? const TextStyle(),
+          ),
+          trailingIcon: widget.onCreate == null && widget.onClear == null
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.onCreate != null)
+                      IconButton(
+                        onPressed: widget.onCreate,
+                        icon: const Icon(Icons.add_circle_outline),
+                        iconSize: ButlerlySize.formFieldIconSize,
+                        tooltip: widget.createTooltip,
+                      ),
+                    if (widget.onClear != null)
+                      IconButton(
+                        onPressed: widget.onClear,
+                        icon: const Icon(Icons.clear),
+                        tooltip: widget.clearTooltip,
+                      ),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+          inputDecorationTheme: Theme.of(context).inputDecorationTheme,
+          menuStyle: MenuStyle(
+            minimumSize: WidgetStatePropertyAll(Size(constraints.maxWidth, 0)),
+            maximumSize: WidgetStatePropertyAll(
+              Size(constraints.maxWidth, double.infinity),
+            ),
+            backgroundColor: WidgetStatePropertyAll(context.colors.cardSurface),
+            surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+            side: const WidgetStatePropertyAll(BorderSide.none),
+            shape: const WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(
+                  Radius.circular(ButlerlyRadius.card),
+                ),
+              ),
+            ),
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(vertical: ButlerlySpacing.micro),
+            ),
+          ),
+          dropdownMenuEntries: [
+            for (final entry in widget.entries)
+              DropdownMenuEntry<T>(
+                value: entry.value,
+                label: entry.label,
+                labelWidget: entry.labelWidget,
+                leadingIcon: entry.leadingIcon,
+                trailingIcon: entry.trailingIcon,
+                enabled: entry.enabled,
+                style: (entry.style ?? const ButtonStyle()).copyWith(
+                  side: const WidgetStatePropertyAll(BorderSide.none),
+                  shape: const WidgetStatePropertyAll(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(
+                        Radius.circular(ButlerlyRadius.standard),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+          onSelected: widget.onChanged,
+        ),
+      );
+    },
+  );
+}
+
+class ButlerlyEmptyState extends StatelessWidget {
+  const ButlerlyEmptyState({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: '$title. $message',
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: ButlerlySize.stateContentWidth,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(ButlerlySpacing.large),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 48, color: context.colors.secondaryText),
+              const SizedBox(height: ButlerlySpacing.standard),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: ButlerlySpacing.compact),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: context.colors.secondaryText,
+                ),
+              ),
+              if (actionLabel != null) ...[
+                const SizedBox(height: ButlerlySpacing.section),
+                FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+              ],
+              if (secondaryActionLabel != null)
+                TextButton(
+                  onPressed: onSecondaryAction,
+                  child: Text(secondaryActionLabel!),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ButlerlyErrorState extends StatelessWidget {
+  const ButlerlyErrorState({
+    required this.title,
+    required this.message,
+    required this.preserved,
+    required this.actionLabel,
+    required this.onAction,
+    super.key,
+  });
+
+  final String title;
+  final String? message;
+  final String preserved;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) => ButlerlyEmptyState(
+    icon: Icons.error_outline_rounded,
+    title: title,
+    message: message == null ? preserved : '$message\n$preserved',
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
+}
+
+class ButlerlyLoadingState extends StatelessWidget {
+  const ButlerlyLoadingState({this.message, super.key});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: message,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(ButlerlySpacing.large),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            if (message != null) ...[
+              const SizedBox(height: ButlerlySpacing.standard),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class ButlerlyReviewCard extends StatelessWidget {
+  const ButlerlyReviewCard({
+    required this.title,
+    required this.reason,
+    required this.recommendation,
+    required this.primaryLabel,
+    required this.onPrimary,
+    this.editLabel,
+    this.dismissLabel,
+    this.onEdit,
+    this.onDismiss,
+    super.key,
+  });
+
+  final String title;
+  final String reason;
+  final String recommendation;
+  final String primaryLabel;
+  final VoidCallback onPrimary;
+  final String? editLabel;
+  final String? dismissLabel;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) => ButlerlyCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.flag_outlined, color: context.colors.warning),
+            const SizedBox(width: ButlerlySpacing.compact),
+            Expanded(
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          ],
+        ),
+        const SizedBox(height: ButlerlySpacing.small),
+        Text(reason, style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: ButlerlySpacing.small),
+        Text(recommendation, style: Theme.of(context).textTheme.bodyLarge),
+        const SizedBox(height: ButlerlySpacing.standard),
+        Wrap(
+          spacing: ButlerlySpacing.compact,
+          runSpacing: ButlerlySpacing.compact,
+          children: [
+            FilledButton(onPressed: onPrimary, child: Text(primaryLabel)),
+            if (onEdit != null)
+              OutlinedButton(
+                onPressed: onEdit,
+                child: Text(editLabel ?? context.l10n.text('edit')),
+              ),
+            if (onDismiss != null)
+              TextButton(
+                onPressed: onDismiss,
+                child: Text(dismissLabel ?? context.l10n.text('dismiss')),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class ButlerlySourcePreview extends StatelessWidget {
+  const ButlerlySourcePreview({
+    required this.title,
+    required this.subtitle,
+    this.onOpen,
+    super.key,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) => ButlerlyCard(
+    onTap: onOpen,
+    semanticLabel: '$title, $subtitle',
+    child: Row(
+      children: [
+        Container(
+          width: ButlerlySize.sourcePreviewWidth,
+          height: ButlerlySize.sourcePreviewHeight,
+          decoration: BoxDecoration(
+            color: context.colors.subtleSurface,
+            borderRadius: BorderRadius.circular(ButlerlyRadius.small),
+            border: Border.all(color: context.colors.border),
+          ),
+          child: Icon(
+            Icons.receipt_long_outlined,
+            color: context.colors.secondaryText,
+          ),
+        ),
+        const SizedBox(width: ButlerlySpacing.standard),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: ButlerlySpacing.micro),
+              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+        const Icon(Icons.chevron_right_rounded),
+      ],
+    ),
+  );
+}
+
+class ButlerlyOfflineBanner extends StatelessWidget {
+  const ButlerlyOfflineBanner({required this.message, super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: message,
+    child: Container(
+      padding: const EdgeInsets.all(ButlerlySpacing.small),
+      decoration: BoxDecoration(
+        color: context.colors.info.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(ButlerlyRadius.standard),
+        border: Border.all(color: context.colors.info.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_outlined, color: context.colors.info),
+          const SizedBox(width: ButlerlySpacing.compact),
+          Expanded(child: Text(message)),
+        ],
+      ),
+    ),
+  );
+}
+).firstMatch(display);
       final digits = suffix?.group(0)?.trim();
       double measure(String text) {
         final painter = TextPainter(
