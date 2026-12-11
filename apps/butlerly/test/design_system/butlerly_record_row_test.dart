@@ -140,10 +140,17 @@ void main() {
       closeTo(tester.getTopLeft(find.text('ARCO')).dy, 1),
     );
     expect(
-      tester.getTopLeft(date).dy,
-      closeTo(tester.getTopLeft(find.text('Fuel')).dy, 1),
+      tester.getCenter(date).dy,
+      closeTo(tester.getCenter(find.byType(ButlerlyCategoryBadge)).dy, 1),
     );
     expect(find.byType(ButlerlyCategoryBadge), findsOneWidget);
+    final source = find.byKey(const ValueKey('transaction-row-payment-source'));
+    expect(tester.getTopLeft(source).dx,
+        closeTo(tester.getTopLeft(find.text('Fuel')).dx, 1));
+    expect(tester.getTopLeft(source).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('Fuel')).dy));
+    expect(find.byKey(const ValueKey('transaction-row-vertical-separator')), findsNothing);
+    expect(find.byKey(const ValueKey('transaction-row-gradient')), findsOneWidget);
     expect(tester.takeException(), isNull);
     tester.view.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
@@ -206,8 +213,8 @@ void main() {
       );
       if (size.width < ButlerlySize.compactBreakpoint) {
         expect(
-          tester.getCenter(sourceRow).dy,
-          closeTo(tester.getCenter(category).dy, 4),
+          tester.getTopLeft(sourceRow).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(find.text('Restaurants')).dy),
         );
       } else {
         expect(
@@ -411,8 +418,8 @@ void main() {
     expect(find.text('Vacation · Family'), findsOneWidget);
     expect(find.text('Sep 2, 2026'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Sep 2, 2026')).dy,
-      closeTo(tester.getTopLeft(find.text('Supermarket')).dy, 1),
+      tester.getCenter(find.text('Sep 2, 2026')).dy,
+      closeTo(tester.getCenter(find.byType(ButlerlyCategoryBadge)).dy, 1),
     );
     expect(find.byIcon(Icons.arrow_downward_rounded), findsNothing);
     expect(
@@ -457,8 +464,8 @@ void main() {
         ),
       );
       expect(
-        tester.getTopLeft(find.text('Sep 2, 2026')).dy,
-        greaterThan(tester.getBottomLeft(find.text('Groceries')).dy),
+        tester.getCenter(find.text('Sep 2, 2026')).dy,
+        closeTo(tester.getCenter(find.byType(ButlerlyCategoryBadge)).dy, 1),
       );
     },
   );
@@ -640,11 +647,11 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.textContaining('Visa ••••8421')).dy,
-      lessThan(tester.getTopLeft(find.textContaining('Restaurants')).dy),
+      greaterThan(tester.getTopLeft(find.textContaining('Restaurants')).dy),
     );
     expect(
       tester.getTopLeft(find.text('Aug 14, 2026')).dy,
-      greaterThan(tester.getTopLeft(find.textContaining('Visa ••••8421')).dy),
+      lessThan(tester.getTopLeft(find.textContaining('Visa ••••8421')).dy),
     );
   });
 
@@ -981,7 +988,7 @@ void main() {
     final tags = tester.getRect(find.text('Groceries'));
     expect(
       tester.getTopLeft(find.text('Visa')).dy,
-      lessThan(tester.getBottomLeft(find.text('Food')).dy),
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('Food')).dy),
     );
     expect(
       tags.top - metadata.bottom,
