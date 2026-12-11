@@ -1357,7 +1357,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsetsDirectional.only(
-                    start: ButlerlyTransactionItemTokens.categoryIconLeadingInset,
+                    start:
+                        ButlerlyTransactionItemTokens.categoryIconLeadingInset,
                     top: ButlerlyTransactionItemTokens.leadingIconTopInset,
                   ),
                   child: categoryId != null
@@ -1373,8 +1374,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                               ? ButlerlyTransactionItemTokens
                                     .compactLeadingIconSize
                               : ButlerlyTransactionItemTokens.leadingIconSize,
-                          glyphSize:
-                              ButlerlyTransactionItemTokens.leadingIconGlyphSize,
+                          glyphSize: ButlerlyTransactionItemTokens
+                              .leadingIconGlyphSize,
                         )
                       : const _NeutralTransactionIcon(),
                 ),
@@ -1449,7 +1450,8 @@ class ButlerlyTransactionListItem extends StatelessWidget {
                                       (_usesCategoryPill(context) &&
                                           categoryLabel?.trim().isNotEmpty ==
                                               true)
-                                  ? ButlerlyTransactionItemTokens.metadataSpacing
+                                  ? ButlerlyTransactionItemTokens
+                                        .metadataSpacing
                                   : ButlerlyTransactionItemTokens.headerSpacing,
                             ),
                             child: Text(
@@ -1565,10 +1567,12 @@ class ButlerlyTransactionListItem extends StatelessWidget {
           ),
           if (hasCategory || hasSubcategory) ...[
             const SizedBox(height: ButlerlyTransactionItemTokens.headerSpacing),
-            metadata([
-              if (hasCategory) category,
-              if (hasSubcategory) subcategory,
-            ].join(' · ')),
+            metadata(
+              [
+                if (hasCategory) category,
+                if (hasSubcategory) subcategory,
+              ].join(' · '),
+            ),
           ],
           if (hasSource || (showDate && meta != null)) ...[
             const SizedBox(
@@ -1947,7 +1951,9 @@ class _NeutralTransactionIcon extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.subtleSurface,
-        borderRadius: BorderRadius.circular(ButlerlyTransactionItemTokens.iconRadius),
+        borderRadius: BorderRadius.circular(
+          ButlerlyTransactionItemTokens.iconRadius,
+        ),
       ),
       child: Icon(
         Icons.receipt_long_outlined,
