@@ -318,7 +318,13 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: '/privacy-data',
-          builder: (_, _) => const PrivacyDataPage(),
+          builder: (_, state) => PrivacyDataPage(
+            section: switch (state.uri.queryParameters['section']) {
+              'backup' => PrivacyDataSection.backup,
+              'manage' => PrivacyDataSection.manage,
+              _ => PrivacyDataSection.all,
+            },
+          ),
         ),
         GoRoute(
           path: '/master-data',
