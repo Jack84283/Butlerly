@@ -275,7 +275,10 @@ void main() {
       tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
       PrivacyDataSection.manage,
     );
-    expect(find.byKey(const ValueKey('mobile-privacy-restore-merge')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('mobile-privacy-restore-merge')),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('desktop-privacy-backup')), findsNothing);
   });
 
