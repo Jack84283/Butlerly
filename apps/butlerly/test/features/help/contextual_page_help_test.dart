@@ -106,14 +106,14 @@ void main() {
       final visual = find.byKey(const ValueKey('page-context-help-visual'));
       expect(visual, findsOneWidget);
       expect(tester.getSize(visual), const Size.square(32));
-      // The 12px leading inset is separate from the 44px touch target.
+      // The 12px leading and trailing insets surround the 44px touch target.
       expect(
         find.ancestor(
           of: help,
           matching: find.byWidgetPredicate(
             (widget) =>
                 widget is Padding &&
-                widget.padding == const EdgeInsets.only(left: 12),
+                widget.padding == const EdgeInsets.only(left: 12, right: 12),
           ),
         ),
         findsOneWidget,
