@@ -157,7 +157,10 @@ void main() {
       );
       expect(
         tester.getTopRight(find.byKey(const ValueKey('page-context-help'))).dx,
-        closeTo(tester.getTopRight(headerContent).dx, 0.01),
+        closeTo(
+          tester.getTopRight(headerContent).dx - ButlerlySize.contentGutter,
+          0.01,
+        ),
       );
       final brand = find.text('Butlerly');
       final brandIcon = find.descendant(
@@ -241,7 +244,10 @@ void main() {
     final summaryCard = find.byKey(const ValueKey('home-summary-card'));
     expect(
       tester.getTopRight(find.byKey(const ValueKey('page-context-help'))).dx,
-      closeTo(tester.getTopRight(summaryCard).dx, 0.01),
+      closeTo(
+        tester.getTopRight(summaryCard).dx - ButlerlySize.contentGutter,
+        0.01,
+      ),
     );
   });
 
@@ -1385,7 +1391,10 @@ void main() {
       final headerContent = find.byKey(const ValueKey('home-header-content'));
       expect(
         tester.getTopRight(find.byKey(const ValueKey('page-context-help'))).dx,
-        closeTo(tester.getTopRight(headerContent).dx, 0.01),
+        closeTo(
+          tester.getTopRight(headerContent).dx - ButlerlySize.contentGutter,
+          0.01,
+        ),
       );
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('home-trend-card')),
