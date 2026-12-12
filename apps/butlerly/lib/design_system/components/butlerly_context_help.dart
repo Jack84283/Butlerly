@@ -167,9 +167,7 @@ class ButlerlyContextHelpButton extends StatelessWidget {
         left: visualGapAfterAdd == null
             ? ButlerlySpacing.small
             : visualGapAfterAdd! - (ButlerlySize.minimumTarget - 32) / 2,
-        right: ButlerlyDesktopHeaderScope.isActive(context)
-            ? ButlerlySpacing.small
-            : ButlerlySpacing.none,
+        right: ButlerlySize.contentGutter,
       ),
       child: Semantics(
         container: true,
