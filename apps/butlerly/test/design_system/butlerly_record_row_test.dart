@@ -865,7 +865,7 @@ void main() {
 
     expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
     expect(find.byType(Divider), findsNothing);
-    final rows = find.byKey(const ValueKey('transaction-row-gradient'));
+    final rows = find.byType(ButlerlyTransactionListItem);
     expect(rows, findsNWidgets(2));
     expect(
       tester.getTopLeft(rows.last).dy - tester.getBottomLeft(rows.first).dy,
