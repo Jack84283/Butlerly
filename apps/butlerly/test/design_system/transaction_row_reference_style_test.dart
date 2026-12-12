@@ -91,7 +91,10 @@ void main() {
     expect(tester.getCenter(date).dy, closeTo(tester.getCenter(source).dy, 1));
     expect(
       tester.getTopLeft(source).dy,
-      greaterThanOrEqualTo(tester.getBottomLeft(metadata).dy),
+      greaterThanOrEqualTo(
+        tester.getBottomLeft(metadata).dy +
+            ButlerlyTransactionItemTokens.compactPaymentRowSpacing,
+      ),
     );
     expect(
       tester.getTopLeft(source).dx,
@@ -141,7 +144,7 @@ void main() {
                 ButlerlyTransactionItemTokens.horizontalInset,
                 ButlerlyTransactionItemTokens.compactVerticalPadding,
                 ButlerlyTransactionItemTokens.horizontalInset,
-                ButlerlyTransactionItemTokens.compactVerticalPadding,
+                ButlerlyTransactionItemTokens.compactBottomPadding,
               ),
     );
     expect(rowPadding, findsOneWidget);
