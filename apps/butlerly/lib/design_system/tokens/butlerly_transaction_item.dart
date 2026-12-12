@@ -9,6 +9,34 @@ import 'package:flutter/material.dart';
 abstract final class ButlerlyTransactionItemTokens {
   /// Reference-inspired row geometry. Components consume these semantic values
   /// instead of embedding presentation numbers in individual transaction rows.
+  static const rowRadius = 12.0;
+  static const rowGap = 6.0;
+  static const iconRadius = 12.0;
+  static const gradientBlend = 0.08;
+
+  static LinearGradient rowGradient(ButlerlySemanticColors colors) =>
+      LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(
+            colors.cardSurface,
+            colors.elevatedSurface,
+            gradientBlend,
+          )!,
+          Color.lerp(colors.cardSurface, colors.background, gradientBlend)!,
+        ],
+      );
+
+  static LinearGradient iconGradient(Color color) => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color.lerp(color, Colors.white, gradientBlend)!,
+      Color.lerp(color, Colors.black, 0.18)!,
+    ],
+  );
+
   static const horizontalInset = ButlerlySpacing.compact;
   static const topPadding = ButlerlySpacing.small;
   static const bottomPadding = ButlerlySpacing.small;

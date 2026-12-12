@@ -139,11 +139,27 @@ void main() {
       tester.getTopLeft(amount).dy,
       closeTo(tester.getTopLeft(find.text('ARCO')).dy, 1),
     );
+    final source = find.byKey(const ValueKey('transaction-row-payment-source'));
+    final classification = find.text('Transportation · Fuel');
+    expect(classification, findsOneWidget);
+    expect(find.byType(ButlerlyCategoryBadge), findsNothing);
+    expect(tester.getCenter(date).dy, closeTo(tester.getCenter(source).dy, 1));
     expect(
-      tester.getTopLeft(date).dy,
-      closeTo(tester.getTopLeft(find.text('Fuel')).dy, 1),
+      tester.getTopLeft(source).dx,
+      closeTo(tester.getTopLeft(classification).dx, 1),
     );
-    expect(find.byType(ButlerlyCategoryBadge), findsOneWidget);
+    expect(
+      tester.getTopLeft(source).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(classification).dy),
+    );
+    expect(
+      find.byKey(const ValueKey('transaction-row-vertical-separator')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('transaction-row-gradient')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     tester.view.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
@@ -183,7 +199,7 @@ void main() {
       await tester.pumpAndSettle();
       final category = find.text(
         size.width < ButlerlySize.compactBreakpoint
-            ? 'Dining'
+            ? 'Dining · Restaurants'
             : 'Dining · Restaurants ·',
       );
       final payment = find.text('WeChat Pay');
@@ -206,8 +222,8 @@ void main() {
       );
       if (size.width < ButlerlySize.compactBreakpoint) {
         expect(
-          tester.getCenter(sourceRow).dy,
-          closeTo(tester.getCenter(category).dy, 4),
+          tester.getTopLeft(sourceRow).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(category).dy),
         );
       } else {
         expect(
@@ -401,8 +417,7 @@ void main() {
     );
 
     expect(find.text('−82.47 USD'), findsOneWidget);
-    expect(find.text('Groceries'), findsOneWidget);
-    expect(find.text('Supermarket'), findsOneWidget);
+    expect(find.text('Groceries · Supermarket'), findsOneWidget);
     expect(find.text('Visa ••••8421'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('transaction-row-payment-source')),
@@ -411,8 +426,15 @@ void main() {
     expect(find.text('Vacation · Family'), findsOneWidget);
     expect(find.text('Sep 2, 2026'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Sep 2, 2026')).dy,
-      closeTo(tester.getTopLeft(find.text('Supermarket')).dy, 1),
+      tester.getCenter(find.text('Sep 2, 2026')).dy,
+      closeTo(
+        tester
+            .getCenter(
+              find.byKey(const ValueKey('transaction-row-payment-source')),
+            )
+            .dy,
+        1,
+      ),
     );
     expect(find.byIcon(Icons.arrow_downward_rounded), findsNothing);
     expect(
@@ -458,7 +480,7 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.text('Sep 2, 2026')).dy,
-        greaterThan(tester.getBottomLeft(find.text('Groceries')).dy),
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('Groceries')).dy),
       );
     },
   );
@@ -603,7 +625,7 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.text(category), findsOneWidget);
+    expect(find.text('$category · Restaurants'), findsOneWidget);
     expect(find.textContaining('Restaurants'), findsOneWidget);
     expect(find.textContaining('Visa ••••8421'), findsOneWidget);
     expect(find.text('Aug 14, 2026'), findsOneWidget);
@@ -622,7 +644,9 @@ void main() {
       tester.getSemantics(find.byType(ButlerlyTransactionListItem)).label,
       contains('Aug 14, 2026'),
     );
-    final categoryText = tester.widget<Text>(find.text(category));
+    final categoryText = tester.widget<Text>(
+      find.text('$category · Restaurants'),
+    );
     expect(categoryText.maxLines, isNull);
     expect(categoryText.overflow, isNull);
     expect(categoryText.softWrap, isTrue);
@@ -631,20 +655,23 @@ void main() {
       closeTo(tester.getTopLeft(find.text('Coffee shop purchase')).dy, 0.1),
     );
     expect(
-      tester.getTopLeft(find.text(category)).dy,
+      tester.getTopLeft(find.text('$category · Restaurants')).dy,
       greaterThan(tester.getTopLeft(find.text('Coffee shop purchase')).dy),
     );
     expect(
-      tester.getTopLeft(find.textContaining('Restaurants')).dy,
-      greaterThan(tester.getTopLeft(find.text(category)).dy),
-    );
-    expect(
       tester.getTopLeft(find.textContaining('Visa ••••8421')).dy,
-      lessThan(tester.getTopLeft(find.textContaining('Restaurants')).dy),
+      greaterThan(tester.getTopLeft(find.textContaining('Restaurants')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Aug 14, 2026')).dy,
-      greaterThan(tester.getTopLeft(find.textContaining('Visa ••••8421')).dy),
+      tester.getCenter(find.text('Aug 14, 2026')).dy,
+      closeTo(
+        tester
+            .getCenter(
+              find.byKey(const ValueKey('transaction-row-payment-source')),
+            )
+            .dy,
+        1,
+      ),
     );
   });
 
@@ -671,17 +698,15 @@ void main() {
       ),
     );
 
-    final badge = find.byType(ButlerlyCategoryBadge);
-    expect(badge, findsOneWidget);
+    expect(find.byType(ButlerlyCategoryBadge), findsNothing);
+    final icon = find.byKey(const Key('transaction-leading-icon'));
     final decoratedBox = tester.widget<DecoratedBox>(
-      find.descendant(of: badge, matching: find.byType(DecoratedBox)),
+      find.descendant(of: icon, matching: find.byType(DecoratedBox)),
     );
     final decoration = decoratedBox.decoration as BoxDecoration;
     expect(
-      decoration.color,
-      categoryColor.withValues(
-        alpha: ButlerlyTransactionItemTokens.categoryBadgeBackgroundOpacityDark,
-      ),
+      decoration.gradient,
+      ButlerlyTransactionItemTokens.iconGradient(categoryColor),
     );
     expect(find.text('Work projects'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -734,7 +759,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Restaurants'), findsOneWidget);
+    expect(find.text('Food · Restaurants'), findsOneWidget);
     expect(find.text('Visa'), findsOneWidget);
     expect(find.text('Restaurants · Visa'), findsNothing);
     expect(find.text(' · '), findsNothing);
@@ -812,7 +837,7 @@ void main() {
     expect(find.bySemanticsLabel('Necesita revisión'), findsOneWidget);
   });
 
-  testWidgets('income uses upward direction and list dividers omit the last', (
+  testWidgets('income uses upward direction and list rows use spacing', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -839,7 +864,13 @@ void main() {
     );
 
     expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
-    expect(find.byType(Divider), findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
+    final rows = find.byType(ButlerlyTransactionListItem);
+    expect(rows, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(rows.last).dy - tester.getBottomLeft(rows.first).dy,
+      closeTo(ButlerlyTransactionItemTokens.rowGap, 1),
+    );
   });
 
   testWidgets('item typography comes from semantic transaction styles', (
@@ -946,7 +977,9 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.text('Food')).style?.fontSize,
-        entry.badge,
+        entry.size.width < ButlerlySize.compactBreakpoint
+            ? entry.meta
+            : entry.badge,
       );
       expect(
         tester.getSize(find.byType(ButlerlyRecordRow)).height,
@@ -981,7 +1014,7 @@ void main() {
     final tags = tester.getRect(find.text('Groceries'));
     expect(
       tester.getTopLeft(find.text('Visa')).dy,
-      lessThan(tester.getBottomLeft(find.text('Food')).dy),
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('Food')).dy),
     );
     expect(
       tags.top - metadata.bottom,

@@ -1,6 +1,7 @@
 import 'package:butlerly/design_system/category/butlerly_category_identity.dart';
 import 'package:butlerly/design_system/tokens/butlerly_category_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/design_system/tokens/butlerly_transaction_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -13,6 +14,7 @@ class ButlerlyCategoryIcon extends StatelessWidget {
     this.semanticLabel,
     this.containerSize = ButlerlySize.categoryIconContainer,
     this.glyphSize = ButlerlySize.categoryIconGlyph,
+    this.transactionStyle = false,
     super.key,
   });
 
@@ -23,6 +25,7 @@ class ButlerlyCategoryIcon extends StatelessWidget {
   final String? semanticLabel;
   final double containerSize;
   final double glyphSize;
+  final bool transactionStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +51,20 @@ class ButlerlyCategoryIcon extends StatelessWidget {
         dimension: containerSize,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: ButlerlyCategoryColors.color(identity.categoryColorId),
-            shape: BoxShape.circle,
+            color: transactionStyle
+                ? null
+                : ButlerlyCategoryColors.color(identity.categoryColorId),
+            gradient: transactionStyle
+                ? ButlerlyTransactionItemTokens.iconGradient(
+                    ButlerlyCategoryColors.color(identity.categoryColorId),
+                  )
+                : null,
+            shape: transactionStyle ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: transactionStyle
+                ? BorderRadius.circular(
+                    ButlerlyTransactionItemTokens.iconRadius,
+                  )
+                : null,
           ),
           child: Center(
             child: SvgPicture.asset(
