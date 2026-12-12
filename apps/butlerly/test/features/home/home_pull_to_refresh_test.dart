@@ -159,9 +159,9 @@ void main() {
       find.byKey(const ValueKey('home-summary-card')),
       find.byKey(const ValueKey('home-trend-card')),
       find.byKey(const ValueKey('home-category-card')),
-      find.byKey(const ValueKey('home-attention-card')),
       find.byKey(const ValueKey('home-recent-card')),
       find.byKey(const ValueKey('home-insight-card')),
+      find.byKey(const ValueKey('home-attention-card')),
     ];
     for (final card in cards) {
       expect(card, findsOneWidget);
@@ -492,7 +492,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Home places attention and insight cards around recent activity', (
+  testWidgets('Home places attention after recent activity and insights', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -536,9 +536,9 @@ void main() {
       find.byKey(const ValueKey('home-summary-card')),
       find.byKey(const ValueKey('home-trend-card')),
       find.byKey(const ValueKey('home-category-card')),
-      find.byKey(const ValueKey('home-attention-card')),
       find.byKey(const ValueKey('home-recent-card')),
       find.byKey(const ValueKey('home-insight-card')),
+      find.byKey(const ValueKey('home-attention-card')),
     ];
     for (final card in cards) {
       expect(card, findsOneWidget);
