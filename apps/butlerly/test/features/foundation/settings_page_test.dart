@@ -187,6 +187,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(appRouter.routeInformationProvider.value.uri.path, '/privacy-data');
     expect(find.byType(PrivacyDataPage), findsOneWidget);
+    expect(
+      tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
+      PrivacyDataSection.manage,
+    );
+    expect(
+      find.byKey(const ValueKey('mobile-privacy-restore-merge')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('desktop-privacy-backup')), findsNothing);
 
     appRouter.go('/settings');
     await tester.pumpAndSettle();
@@ -262,6 +271,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(appRouter.routeInformationProvider.value.uri.path, '/privacy-data');
     expect(find.byType(PrivacyDataPage), findsOneWidget);
+    expect(
+      tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
+      PrivacyDataSection.manage,
+    );
+    expect(find.byKey(const ValueKey('mobile-privacy-restore-merge')), findsNothing);
+    expect(find.byKey(const ValueKey('desktop-privacy-backup')), findsNothing);
   });
 
   testWidgets('compact secondary settings destinations have back affordance', (
