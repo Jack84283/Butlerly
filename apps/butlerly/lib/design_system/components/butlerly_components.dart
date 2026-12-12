@@ -1291,7 +1291,7 @@ class ButlerlyTransactionListItem extends StatelessWidget {
         : context.designTokens.transactionGeometry.verticalPadding,
     context.designTokens.transactionGeometry.horizontalInset,
     context.designTokens.mode == ButlerlyLayoutMode.compact
-        ? ButlerlyTransactionItemTokens.compactVerticalPadding
+        ? ButlerlyTransactionItemTokens.compactBottomPadding
         : context.designTokens.transactionGeometry.verticalPadding,
   );
 
@@ -1575,8 +1575,10 @@ class ButlerlyTransactionListItem extends StatelessWidget {
             ),
           ],
           if (hasSource || (showDate && meta != null)) ...[
-            const SizedBox(
-              height: ButlerlyTransactionItemTokens.metadataSpacing,
+            SizedBox(
+              height: hasCategory || hasSubcategory
+                  ? ButlerlyTransactionItemTokens.compactPaymentRowSpacing
+                  : ButlerlyTransactionItemTokens.metadataSpacing,
             ),
             line(
               hasSource
