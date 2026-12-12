@@ -75,7 +75,7 @@ void main() {
       helpPadding.padding,
       const EdgeInsets.only(
         left: ButlerlySpacing.small,
-        right: ButlerlySpacing.small,
+        right: ButlerlySize.contentGutter,
       ),
     );
     final action = tester.getRect(
