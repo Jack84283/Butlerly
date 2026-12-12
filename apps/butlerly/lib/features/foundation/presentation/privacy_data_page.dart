@@ -1356,7 +1356,6 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                 trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
                 onTap: () => _restore(LocalRestoreMode.replace),
               ),
-
             ],
             if (_showBackup && _showManage) const Divider(),
             if (_showManage) ...[
