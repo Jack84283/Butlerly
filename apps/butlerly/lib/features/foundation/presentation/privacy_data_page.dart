@@ -1109,13 +1109,12 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   bool get _showBackup => widget.section != PrivacyDataSection.manage;
   bool get _showManage => widget.section != PrivacyDataSection.backup;
 
-  String _pageTitle(BuildContext context) => context.l10n.text(
-    switch (widget.section) {
-      PrivacyDataSection.backup => 'backupRecoveryTitle',
-      PrivacyDataSection.manage => 'managePrivacyData',
-      PrivacyDataSection.all => 'privacyAndData',
-    },
-  );
+  String _pageTitle(BuildContext context) =>
+      context.l10n.text(switch (widget.section) {
+        PrivacyDataSection.backup => 'backupRecoveryTitle',
+        PrivacyDataSection.manage => 'managePrivacyData',
+        PrivacyDataSection.all => 'privacyAndData',
+      });
 
   Widget _desktopPrivacyPage(BuildContext context) {
     final l10n = context.l10n;
