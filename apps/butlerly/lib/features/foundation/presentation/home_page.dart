@@ -680,10 +680,10 @@ double _homeHeaderExtent(
   const brandIconSize = 28.0;
   final halfRowWidth = (availableWidth - ButlerlySpacing.compact) / 2;
   final brandWidth = stackedTopRow ? availableWidth : halfRowWidth;
-  // The Help action takes 44px plus its existing 12px leading inset.
+  // The Help action takes 44px plus its leading and trailing insets.
   // Measure the selector against the same width it gets in the actual row.
   final rightWidth = stackedTopRow ? availableWidth : halfRowWidth;
-  final monthWidth = (rightWidth - (hasHelp ? 56.0 : 0.0))
+  final monthWidth = (rightWidth - (hasHelp ? 56.0 + ButlerlySize.contentGutter : 0.0))
       .clamp(1.0, double.infinity)
       .toDouble();
   final brandNameWidth = (brandWidth - brandIconSize - ButlerlySpacing.compact)
@@ -767,7 +767,7 @@ class _HomePinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             ButlerlySize.contentGutter,
-            ButlerlySpacing.small,
+            ButlerlySpacing.none,
             ButlerlySize.contentGutter,
             0,
           ),
