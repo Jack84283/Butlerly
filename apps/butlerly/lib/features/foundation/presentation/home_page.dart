@@ -683,9 +683,10 @@ double _homeHeaderExtent(
   // The Help action takes 44px plus its leading and trailing insets.
   // Measure the selector against the same width it gets in the actual row.
   final rightWidth = stackedTopRow ? availableWidth : halfRowWidth;
-  final monthWidth = (rightWidth - (hasHelp ? 56.0 + ButlerlySize.contentGutter : 0.0))
-      .clamp(1.0, double.infinity)
-      .toDouble();
+  final monthWidth =
+      (rightWidth - (hasHelp ? 56.0 + ButlerlySize.contentGutter : 0.0))
+          .clamp(1.0, double.infinity)
+          .toDouble();
   final brandNameWidth = (brandWidth - brandIconSize - ButlerlySpacing.compact)
       .clamp(1.0, double.infinity)
       .toDouble();
