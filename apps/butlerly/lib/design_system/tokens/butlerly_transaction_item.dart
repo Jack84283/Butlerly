@@ -45,7 +45,7 @@ abstract final class ButlerlyTransactionItemTokens {
   static const compactLeadingIconSize = ButlerlySize.categoryIconContainer;
   static const compactMinimumRowHeight = 72.0;
   static const compactVerticalPadding = ButlerlySpacing.compact;
-  static const compactBottomPadding = ButlerlySpacing.micro;
+  static const compactBottomPadding = ButlerlySpacing.compact;
   static const compactPaymentRowSpacing = ButlerlySpacing.microSmall;
   static const compactPaymentMarkSize = ButlerlySize.standardIcon;
   static const compactPaymentMarkWidth =
