@@ -260,6 +260,28 @@ void main() {
     }
   });
 
+  test('archived aliases are excluded from exact ownership', () async {
+    final merchant = Merchant(
+      id: MerchantId('shop'),
+      name: 'Example Shop',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('archived-alias'),
+          merchantId: MerchantId('shop'),
+          alias: 'Old descriptor',
+          status: MerchantMatchingStatus.archived,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final repository = _IndexedMerchants([merchant]);
+    final resolver = MerchantResolutionService(repository);
+    expect(await resolver.resolve('Old descriptor'), isNull);
+    expect(repository.lookups, ['old descriptor']);
+    expect(repository.catalogReads, 1);
+  });
+
   test('unknown exact descriptor uses conservative fallback', () async {
     final merchant = Merchant(id: MerchantId('shop'), name: 'Starbucks');
     final repository = _IndexedMerchants([merchant]);
