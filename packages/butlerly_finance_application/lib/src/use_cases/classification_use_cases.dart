@@ -39,10 +39,9 @@ final class ProposeTransactionClassification {
     String? description,
     TransactionId? excludeTransactionId,
   }) => runApplication('propose transaction classification', () async {
-    final allMerchants = await merchants.listAll();
     final merchant = merchantId == null
-        ? resolveMerchantFromEvidence(allMerchants, description)
-        : allMerchants.where((value) => value.id == merchantId).firstOrNull;
+        ? await MerchantResolutionService(merchants).resolve(description)
+        : await merchants.findById(merchantId);
     final normalizedDescription = normalizeMerchantName(description ?? '');
     final candidates = historical == null
         ? (await transactions.listAll())
@@ -99,6 +98,128 @@ final class ProposeTransactionClassification {
       reason: 'no confirmed history or merchant default matched',
     );
   });
+}
+
+/// Read-only recognition shared by classification and statement intake.
+/// Fuzzy matching remains opt-in to preserve channel-specific behavior.
+final class MerchantResolutionService {
+  const MerchantResolutionService(this.repository);
+
+  final MerchantRepository repository;
+
+  Future<Merchant?> resolve(
+    String? text, {
+    Future<List<Merchant>> Function()? loadCatalog,
+    bool allowFuzzy = false,
+  }) async {
+    final normalized = normalizeMerchantName(text ?? '');
+    if (normalized.isEmpty) return null;
+    final owners = await _exactOwners(normalized);
+    if (owners != null && owners.isNotEmpty) {
+      return owners.length == 1 && owners.single.status == MerchantStatus.active
+          ? owners.single
+          : null;
+    }
+    final values = await (loadCatalog?.call() ?? repository.listAll());
+    return resolveMerchantFromEvidence(
+      values,
+      text,
+      fallback: allowFuzzy
+          ? () =>
+                _compactMerchantMatch(values, normalized) ??
+                _spellingMerchantMatch(values, normalized)
+          : null,
+    );
+  }
+
+  Future<bool> hasAmbiguousOwnership(String? text) async {
+    final normalized = normalizeMerchantName(text ?? '');
+    if (normalized.isEmpty) return false;
+    final owners = await _exactOwners(normalized);
+    if (owners != null && owners.isNotEmpty) {
+      return owners.length > 1 || owners.single.status != MerchantStatus.active;
+    }
+    return hasAmbiguousMerchantOwnership(await repository.listAll(), text);
+  }
+
+  Future<List<Merchant>?> _exactOwners(String normalized) async {
+    final source = repository;
+    if (source is! IndexedMerchantDescriptorRepository) return null;
+    return (source as IndexedMerchantDescriptorRepository)
+        .findExactDescriptorOwners(normalized);
+  }
+
+  // Recognize spacing variations without guessing a different business.
+  static Merchant? _compactMerchantMatch(
+    List<Merchant> values,
+    String normalized,
+  ) {
+    final compact = normalized.replaceAll(' ', '');
+    if (compact.length < 5) return null;
+    final matches = values.where((merchant) {
+      if (merchant.status != MerchantStatus.active) return false;
+      return merchant.normalizedName.replaceAll(' ', '') == compact ||
+          merchant.aliases.any(
+            (alias) =>
+                alias.status == MerchantMatchingStatus.active &&
+                alias.normalizedAlias.replaceAll(' ', '') == compact,
+          );
+    }).toList();
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  // Only one edit in a long token, with every other token unchanged.
+  static Merchant? _spellingMerchantMatch(
+    List<Merchant> values,
+    String normalized,
+  ) {
+    final tokens = normalized.split(' ');
+    final matches = values.where((merchant) {
+      if (merchant.status != MerchantStatus.active) return false;
+      final names = [
+        merchant.normalizedName,
+        ...merchant.aliases
+            .where((alias) => alias.status == MerchantMatchingStatus.active)
+            .map((alias) => alias.normalizedAlias),
+      ];
+      return names.any((name) {
+        final other = name.split(' ');
+        if (tokens.length != other.length) return false;
+        var differences = 0;
+        for (var i = 0; i < tokens.length; i++) {
+          if (tokens[i] == other[i]) continue;
+          if (++differences > 1 ||
+              tokens[i].length < 6 ||
+              other[i].length < 6 ||
+              !_oneMerchantEdit(tokens[i], other[i])) {
+            return false;
+          }
+        }
+        return differences == 1;
+      });
+    }).toList();
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  static bool _oneMerchantEdit(String a, String b) {
+    if ((a.length - b.length).abs() > 1) return false;
+    if (a.length > b.length) return _oneMerchantEdit(b, a);
+    var i = 0;
+    var j = 0;
+    var edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] == b[j]) {
+        i++;
+        j++;
+      } else {
+        if (++edits > 1) return false;
+        if (a.length == b.length) i++;
+        j++;
+      }
+    }
+    return edits + b.length - j == 1;
+  }
+
 }
 
 /// Exact ownership conflicts must not fall through to text reconciliation.
