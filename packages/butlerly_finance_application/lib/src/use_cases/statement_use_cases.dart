@@ -657,11 +657,14 @@ final class StatementServices {
     List<StatementRow> rows,
   ) async {
     if (merchants == null || rows.isEmpty) return List.unmodifiable(rows);
-    final catalog = await merchants!.listAll();
+    Future<List<Merchant>>? catalog;
     return Future.wait([
       for (final row in rows)
         _merchantRecognitionEligible(row)
-            ? _resolveMerchantForAssessment(row, catalog: catalog)
+            ? _resolveMerchantForAssessment(
+                row,
+                loadCatalog: () => catalog ??= merchants!.listAll(),
+              )
             : Future.value(row),
     ]);
   }
@@ -727,7 +730,7 @@ final class StatementServices {
 
   Future<StatementRow> _resolveMerchantForAssessment(
     StatementRow row, {
-    List<Merchant>? catalog,
+    Future<List<Merchant>> Function()? loadCatalog,
   }) async {
     if (merchants == null ||
         _merchantExplicitlyCleared(row) ||
@@ -743,13 +746,24 @@ final class StatementServices {
           ? row
           : _copyWithInferredMerchant(row, null);
     }
-    final values = catalog ?? await merchants!.listAll();
     final normalized = normalizeMerchantName(text);
     if (normalized.isEmpty) {
       return row.merchantId == null
           ? row
           : _copyWithInferredMerchant(row, null);
     }
+    final repository = merchants!;
+    if (repository is IndexedMerchantDescriptorRepository) {
+      final owners = await repository.findExactAliasOwners(normalized);
+      if (owners.isNotEmpty) {
+        final owner = owners.length == 1 &&
+                owners.single.status == MerchantStatus.active
+            ? owners.single
+            : null;
+        return _copyWithInferredMerchant(row, owner?.id.value);
+      }
+    }
+    final values = await (loadCatalog?.call() ?? repository.listAll());
     final merchant = resolveMerchantFromEvidence(
       values,
       text,
