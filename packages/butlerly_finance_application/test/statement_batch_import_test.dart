@@ -220,6 +220,7 @@ void main() {
         updatedAt: now,
       );
       await statements.saveRows([row]);
+      final before = await transactions.listAll();
       final result = await service.recognizeMerchants([row]);
       expect((result as ApplicationSuccess<Map<String, String>>).value, {
         'indexed': 'shop',
@@ -228,7 +229,7 @@ void main() {
       expect(repository.lookups, ['example shop']);
       expect(statements.rows.single.originalText, descriptor);
       expect(statements.rows.single.merchantDescriptor, descriptor);
-      expect(await transactions.listAll(), isEmpty);
+      expect(await transactions.listAll(), orderedEquals(before));
     },
   );
 
@@ -2835,7 +2836,8 @@ final class _Merchants implements MerchantRepository {
   _Merchants([this.values = const []]);
   final List<Merchant> values;
   @override
-  Future<Merchant?> findById(MerchantId id) async => null;
+  Future<Merchant?> findById(MerchantId id) async =>
+      values.where((value) => value.id == id).firstOrNull;
 
   @override
   Future<List<Merchant>> listAll() async => values;
