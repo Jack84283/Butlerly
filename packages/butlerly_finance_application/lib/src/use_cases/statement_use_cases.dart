@@ -722,9 +722,9 @@ final class StatementServices {
   Future<bool> _hasAmbiguousMerchant(StatementRow row) async {
     if (merchants == null || _merchantExplicitlySelected(row)) return false;
     final descriptor = _merchantDescriptor(row);
-    return MerchantResolutionService(merchants!).hasAmbiguousOwnership(
-      descriptor.isEmpty ? row.description : descriptor,
-    );
+    return MerchantResolutionService(
+      merchants!,
+    ).hasAmbiguousOwnership(descriptor.isEmpty ? row.description : descriptor);
   }
 
   Future<StatementRow> _resolveMerchantForAssessment(
@@ -751,11 +751,9 @@ final class StatementServices {
           ? row
           : _copyWithInferredMerchant(row, null);
     }
-    final merchant = await MerchantResolutionService(merchants!).resolve(
-      text,
-      loadCatalog: loadCatalog,
-      allowFuzzy: true,
-    );
+    final merchant = await MerchantResolutionService(
+      merchants!,
+    ).resolve(text, loadCatalog: loadCatalog, allowFuzzy: true);
     if (merchant == null) {
       return row.merchantId == null
           ? row
