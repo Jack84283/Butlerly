@@ -161,7 +161,9 @@ void main() {
       );
       final helpVisual = find.byKey(const ValueKey('page-context-help-visual'));
       expect(
-        tester.getTopRight(find.byKey(const ValueKey('home-header-surface'))).dx -
+        tester
+                .getTopRight(find.byKey(const ValueKey('home-header-surface')))
+                .dx -
             tester.getTopRight(helpVisual).dx,
         closeTo(
           ButlerlySize.contentGutter + (ButlerlySize.minimumTarget - 32) / 2,
