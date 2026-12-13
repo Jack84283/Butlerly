@@ -191,10 +191,10 @@ abstract interface class MerchantRepository {
   Future<List<Merchant>> listAll();
 }
 
-/// Optional indexed lookup capability. Returns all exact alias owners,
+/// Optional indexed lookup capability. Returns active canonical and active alias owners,
 /// including archived merchants, so callers can reject ambiguous ownership.
 abstract interface class IndexedMerchantDescriptorRepository {
-  Future<List<Merchant>> findExactAliasOwners(String normalizedDescriptor);
+  Future<List<Merchant>> findExactDescriptorOwners(String normalizedDescriptor);
 }
 
 abstract interface class MerchantAliasRepository {
