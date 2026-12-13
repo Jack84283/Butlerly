@@ -194,6 +194,59 @@ void main() {
     },
   );
 
+  test('indexed recognition preserves evidence without catalog reads', () async {
+    final merchant = Merchant(id: MerchantId('shop'), name: 'Example Shop');
+    final repository = _IndexedMerchants([merchant]);
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: repository,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    const descriptor = 'EXAMPLE SHOP #1234';
+    final row = StatementRow(
+      id: 'indexed',
+      statementId: 'statement',
+      position: 0,
+      originalText: descriptor,
+      merchantDescriptor: descriptor,
+      status: StatementRowStatus.pending,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await statements.saveRows([row]);
+    final result = await service.recognizeMerchants([row]);
+    expect((result as ApplicationSuccess<Map<String, String>>).value, {
+      'indexed': 'shop',
+    });
+    expect(repository.catalogReads, 0);
+    expect(statements.rows.single.originalText, descriptor);
+    expect(statements.rows.single.merchantDescriptor, descriptor);
+    expect(await transactions.listAll(), isEmpty);
+  });
+
+  test('indexed ambiguity and archived ownership block fallback', () async {
+    final active = Merchant(id: MerchantId('active'), name: 'Example Shop');
+    final archived = Merchant(
+      id: MerchantId('archived'),
+      name: 'Archived Shop',
+      status: MerchantStatus.archived,
+    );
+    for (final owners in [
+      [active, archived],
+      [archived],
+    ]) {
+      final repository = _IndexedMerchants(owners);
+      final resolver = MerchantResolutionService(repository);
+      expect(await resolver.resolve('Example Shop', allowFuzzy: true), isNull);
+      expect(await resolver.hasAmbiguousOwnership('Example Shop'), isTrue);
+      expect(repository.catalogReads, 0);
+    }
+  });
+
   test('unconfirmed inferred merchant does not block recognition', () async {
     final recognizedService = StatementServices(
       statements,
@@ -2728,6 +2781,32 @@ final class _Merchants implements MerchantRepository {
 
   @override
   Future<List<Merchant>> listAll() async => values;
+
+  @override
+  Future<void> save(Merchant merchant) async {}
+}
+
+final class _IndexedMerchants
+    implements MerchantRepository, IndexedMerchantDescriptorRepository {
+  _IndexedMerchants(this.owners);
+
+  final List<Merchant> owners;
+  int catalogReads = 0;
+
+  @override
+  Future<List<Merchant>> findExactDescriptorOwners(
+    String normalizedDescriptor,
+  ) async => owners;
+
+  @override
+  Future<Merchant?> findById(MerchantId id) async =>
+      owners.where((value) => value.id == id).firstOrNull;
+
+  @override
+  Future<List<Merchant>> listAll() async {
+    catalogReads++;
+    return owners;
+  }
 
   @override
   Future<void> save(Merchant merchant) async {}
