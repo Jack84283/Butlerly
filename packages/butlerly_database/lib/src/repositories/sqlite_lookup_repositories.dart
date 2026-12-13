@@ -139,7 +139,7 @@ final class SqliteMerchantRepository
   });
 
   @override
-  Future<List<Merchant>> findExactAliasOwners(
+  Future<List<Merchant>> findExactDescriptorOwners(
     String normalizedDescriptor,
   ) async {
     if (normalizedDescriptor.isEmpty) return const [];
