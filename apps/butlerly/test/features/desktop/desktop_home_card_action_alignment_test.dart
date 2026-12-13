@@ -190,11 +190,11 @@ void main() {
         category,
       ].map((rect) => rect.bottom).reduce((a, b) => a > b ? a : b);
       expect(recent.top - breakdownBottom, closeTo(12, 0.5));
-      verticalGap(recent, actions);
+      verticalGap(recent, insights);
       if (width >= 700) {
-        horizontalGap(actions, insights);
+        horizontalGap(insights, actions);
       } else {
-        verticalGap(actions, insights);
+        verticalGap(insights, actions);
       }
       expect(tester.takeException(), isNull);
     });

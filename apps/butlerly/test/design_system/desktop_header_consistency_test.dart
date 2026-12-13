@@ -75,7 +75,7 @@ void main() {
       helpPadding.padding,
       const EdgeInsets.only(
         left: ButlerlySpacing.small,
-        right: ButlerlySpacing.small,
+        right: ButlerlySize.contentGutter,
       ),
     );
     final action = tester.getRect(
@@ -191,7 +191,10 @@ void main() {
             find.byKey(const ValueKey('page-context-help-padding')),
           )
           .padding,
-      const EdgeInsets.only(left: ButlerlySpacing.small),
+      const EdgeInsets.only(
+        left: ButlerlySpacing.small,
+        right: ButlerlySize.contentGutter,
+      ),
     );
     expect(tester.takeException(), isNull);
   });

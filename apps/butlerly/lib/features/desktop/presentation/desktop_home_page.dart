@@ -1157,20 +1157,20 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
-                                          Expanded(child: actions),
+                                          Expanded(child: insights),
                                           const SizedBox(
                                             width: ButlerlySpacing.cardGap,
                                           ),
-                                          Expanded(child: insights),
+                                          Expanded(child: actions),
                                         ],
                                       ),
                                     )
                                   else ...[
-                                    actions,
+                                    insights,
                                     const SizedBox(
                                       height: ButlerlySpacing.cardGap,
                                     ),
-                                    insights,
+                                    actions,
                                   ],
                                 ],
                               );

@@ -119,6 +119,7 @@ class ButlerlyContextHelpButton extends StatelessWidget {
   const ButlerlyContextHelpButton({
     this.articleId,
     this.visualGapAfterAdd,
+    this.trailingInsetProvidedByParent = false,
     this.onPressed,
     super.key,
   });
@@ -132,6 +133,9 @@ class ButlerlyContextHelpButton extends StatelessWidget {
   /// Requested gap between the preceding 32px header Add circle and this
   /// 32px Help circle. The Help hit target remains 44px.
   final double? visualGapAfterAdd;
+
+  /// True when the host already supplies the standard trailing content gutter.
+  final bool trailingInsetProvidedByParent;
 
   static String? articleForContext(BuildContext context) {
     final router = GoRouter.maybeOf(context);
@@ -167,9 +171,9 @@ class ButlerlyContextHelpButton extends StatelessWidget {
         left: visualGapAfterAdd == null
             ? ButlerlySpacing.small
             : visualGapAfterAdd! - (ButlerlySize.minimumTarget - 32) / 2,
-        right: ButlerlyDesktopHeaderScope.isActive(context)
-            ? ButlerlySpacing.small
-            : ButlerlySpacing.none,
+        right: trailingInsetProvidedByParent
+            ? ButlerlySpacing.none
+            : ButlerlySize.contentGutter,
       ),
       child: Semantics(
         container: true,

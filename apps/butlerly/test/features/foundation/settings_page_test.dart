@@ -187,6 +187,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(appRouter.routeInformationProvider.value.uri.path, '/privacy-data');
     expect(find.byType(PrivacyDataPage), findsOneWidget);
+    expect(
+      tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
+      PrivacyDataSection.manage,
+    );
+    expect(
+      find.byKey(const ValueKey('mobile-privacy-restore-merge')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('desktop-privacy-backup')), findsNothing);
 
     appRouter.go('/settings');
     await tester.pumpAndSettle();
@@ -262,7 +271,135 @@ void main() {
     await tester.pumpAndSettle();
     expect(appRouter.routeInformationProvider.value.uri.path, '/privacy-data');
     expect(find.byType(PrivacyDataPage), findsOneWidget);
+    expect(
+      tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
+      PrivacyDataSection.manage,
+    );
+    expect(
+      find.byKey(const ValueKey('mobile-privacy-restore-merge')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('desktop-privacy-backup')), findsNothing);
   });
+
+  for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+    testWidgets('privacy shortcuts isolate their actions and return at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      appRouter.go('/settings');
+      addTearDown(() => appRouter.go('/'));
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp.router(
+            routerConfig: appRouter,
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final desktop = size.width >= ButlerlySize.wideBreakpoint;
+      final prefix = desktop ? 'desktop' : 'mobile';
+      final merge = find.byKey(ValueKey('$prefix-privacy-restore-merge'));
+      final replace = find.byKey(ValueKey('$prefix-privacy-restore-replace'));
+      final export = find.byKey(ValueKey('$prefix-privacy-export'));
+      final backup = find.text('Back up now');
+      final erase = find.text('Erase all local data');
+
+      Future<void> openShortcut(String label, String section) async {
+        final target = find.text(label);
+        for (var attempt = 0; attempt < 12; attempt++) {
+          if (target.evaluate().isNotEmpty) break;
+          await tester.drag(
+            find.byType(CustomScrollView).first,
+            const Offset(0, -250),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(target, findsOneWidget);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        final uri = appRouter.routeInformationProvider.value.uri;
+        expect(uri.path, '/privacy-data');
+        expect(uri.queryParameters['section'], section);
+      }
+
+      Future<void> returnToSettings() async {
+        final back = find.byIcon(Icons.arrow_back_rounded);
+        expect(back, findsOneWidget);
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        expect(appRouter.routeInformationProvider.value.uri.path, '/settings');
+        expect(find.byType(SettingsPage), findsOneWidget);
+      }
+
+      Future<void> expectManageActions() async {
+        // A compact ListView may build the reset tile only after scrolling.
+        if (erase.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            erase,
+            200,
+            scrollable: find
+                .descendant(
+                  of: find.byType(PrivacyDataPage),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+        }
+        expect(erase, findsOneWidget);
+        expect(export, findsOneWidget);
+      }
+
+      await openShortcut('Backup & Recovery', 'backup');
+      expect(
+        tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
+        PrivacyDataSection.backup,
+      );
+      expect(backup, findsOneWidget);
+      expect(merge, findsOneWidget);
+      expect(replace, findsOneWidget);
+      expect(export, findsNothing);
+      expect(erase, findsNothing);
+      await returnToSettings();
+
+      await openShortcut('Manage privacy & data', 'manage');
+      expect(
+        tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
+        PrivacyDataSection.manage,
+      );
+      expect(backup, findsNothing);
+      expect(merge, findsNothing);
+      expect(replace, findsNothing);
+      await expectManageActions();
+      await returnToSettings();
+
+      appRouter.go('/privacy-data');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<PrivacyDataPage>(find.byType(PrivacyDataPage)).section,
+        PrivacyDataSection.all,
+      );
+      expect(backup, findsOneWidget);
+      expect(merge, findsOneWidget);
+      expect(replace, findsOneWidget);
+      await expectManageActions();
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('compact secondary settings destinations have back affordance', (
     tester,

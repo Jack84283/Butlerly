@@ -357,19 +357,6 @@ class _HomePageState extends State<HomePage> {
                 ),
         ),
         SizedBox(height: context.designTokens.geometry.cardGap),
-        _AttentionSection(
-          uncategorizedTransactionCount: data.uncategorizedTransactionCount,
-          possibleDuplicateCount: data.possibleDuplicateCount,
-          merchantReviewCount: data.merchantReviewCount,
-          reviewCount: data.reviewCount,
-          duplicateUnavailable: data.duplicateUnavailable,
-          reviewUnavailable: reviewUnavailable,
-          unavailableTitleKey: overviewUnavailable ? unavailableTitleKey : null,
-          unavailableBodyKey: overviewUnavailable ? unavailableBodyKey : null,
-          onRetry: _refresh,
-          period: canOpenReview ? period : null,
-        ),
-        SizedBox(height: context.designTokens.geometry.cardGap),
         _HomeRecentActivity(
           transactions: data.transactions,
           masterData: data.masterData,
@@ -395,6 +382,19 @@ class _HomePageState extends State<HomePage> {
               : () => context.push(
                   _periodRoute('/insights', period, currentMonth: currentMonth),
                 ),
+        ),
+        SizedBox(height: context.designTokens.geometry.cardGap),
+        _AttentionSection(
+          uncategorizedTransactionCount: data.uncategorizedTransactionCount,
+          possibleDuplicateCount: data.possibleDuplicateCount,
+          merchantReviewCount: data.merchantReviewCount,
+          reviewCount: data.reviewCount,
+          duplicateUnavailable: data.duplicateUnavailable,
+          reviewUnavailable: reviewUnavailable,
+          unavailableTitleKey: overviewUnavailable ? unavailableTitleKey : null,
+          unavailableBodyKey: overviewUnavailable ? unavailableBodyKey : null,
+          onRetry: _refresh,
+          period: canOpenReview ? period : null,
         ),
         const SizedBox(height: ButlerlySpacing.structural),
       ],
@@ -680,12 +680,16 @@ double _homeHeaderExtent(
   const brandIconSize = 28.0;
   final halfRowWidth = (availableWidth - ButlerlySpacing.compact) / 2;
   final brandWidth = stackedTopRow ? availableWidth : halfRowWidth;
-  // The Help action takes 44px plus its existing 12px leading inset.
+  // Home's outer content gutter already supplies the Help trailing inset.
   // Measure the selector against the same width it gets in the actual row.
   final rightWidth = stackedTopRow ? availableWidth : halfRowWidth;
-  final monthWidth = (rightWidth - (hasHelp ? 56.0 : 0.0))
-      .clamp(1.0, double.infinity)
-      .toDouble();
+  final monthWidth =
+      (rightWidth -
+              (hasHelp
+                  ? ButlerlySize.minimumTarget + ButlerlySpacing.small
+                  : 0.0))
+          .clamp(1.0, double.infinity)
+          .toDouble();
   final brandNameWidth = (brandWidth - brandIconSize - ButlerlySpacing.compact)
       .clamp(1.0, double.infinity)
       .toDouble();
@@ -702,7 +706,10 @@ double _homeHeaderExtent(
   final monthHeight = monthButtonHeight(monthWidth);
   final topRowHeight = stackedTopRow
       ? brandTitleHeight + ButlerlySpacing.small + monthHeight
-      : math.max(brandTitleHeight, monthHeight);
+      : math.max(
+          ButlerlySize.pageToolbarHeight,
+          math.max(brandTitleHeight, monthHeight),
+        );
   final greetingHeight = maxMeasured(
     greetingLabels,
     greetingStyle,
@@ -757,7 +764,8 @@ class _HomePinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) => ColoredBox(
     key: const ValueKey('home-header-surface'),
     color: context.colors.background,
-    child: Center(
+    child: Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth:
@@ -767,7 +775,7 @@ class _HomePinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             ButlerlySize.contentGutter,
-            ButlerlySpacing.small,
+            ButlerlySpacing.none,
             ButlerlySize.contentGutter,
             0,
           ),
@@ -852,7 +860,10 @@ class _HomeHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Flexible(child: monthButton),
-                  const ButlerlyContextHelpButton(articleId: 'ch-12'),
+                  const ButlerlyContextHelpButton(
+                    articleId: 'ch-12',
+                    trailingInsetProvidedByParent: true,
+                  ),
                 ],
               )
             : monthButton;
@@ -874,7 +885,7 @@ class _HomeHeader extends StatelessWidget {
                 children: [
                   Expanded(
                     child: SizedBox(
-                      height: ButlerlySize.minimumTarget,
+                      height: ButlerlySize.pageToolbarHeight,
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: brand,

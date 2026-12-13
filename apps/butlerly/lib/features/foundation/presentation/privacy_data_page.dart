@@ -373,8 +373,16 @@ Future<void> showBackupMissingEvidenceDialog(
   },
 );
 
+enum PrivacyDataSection { all, backup, manage }
+
 class PrivacyDataPage extends ConsumerStatefulWidget {
-  const PrivacyDataPage({this.shareClient, super.key});
+  const PrivacyDataPage({
+    this.shareClient,
+    this.section = PrivacyDataSection.all,
+    super.key,
+  });
+
+  final PrivacyDataSection section;
 
   @visibleForTesting
   final share.SharePlus? shareClient;
@@ -1098,6 +1106,16 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
     }
   }
 
+  bool get _showBackup => widget.section != PrivacyDataSection.manage;
+  bool get _showManage => widget.section != PrivacyDataSection.backup;
+
+  String _pageTitle(BuildContext context) =>
+      context.l10n.text(switch (widget.section) {
+        PrivacyDataSection.backup => 'backupRecoveryTitle',
+        PrivacyDataSection.manage => 'managePrivacyData',
+        PrivacyDataSection.all => 'privacyAndData',
+      });
+
   Widget _desktopPrivacyPage(BuildContext context) {
     final l10n = context.l10n;
     final backup = _DesktopPrivacyCard(
@@ -1179,7 +1197,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       ],
     );
     return ButlerlyPage(
-      title: l10n.text('privacyAndData'),
+      title: _pageTitle(context),
       subtitle: l10n.text('desktopPrivacySubtitle'),
       fullWidth: true,
       leading: IconButton(
@@ -1197,6 +1215,21 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
         const SizedBox(height: ButlerlySpacing.standard),
         LayoutBuilder(
           builder: (context, constraints) {
+            if (widget.section == PrivacyDataSection.backup) {
+              return backup;
+            }
+            if (widget.section == PrivacyDataSection.manage) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  export,
+                  const SizedBox(height: ButlerlySpacing.cardGap),
+                  management,
+                  const SizedBox(height: ButlerlySpacing.cardGap),
+                  danger,
+                ],
+              );
+            }
             if (constraints.maxWidth < 650) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1272,7 +1305,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/settings'),
         ),
-        title: Text(context.l10n.text('privacyAndData')),
+        title: Text(_pageTitle(context)),
         actions: const [ButlerlyContextHelpButton(articleId: 'ch-20')],
       ),
       body: ButlerlyResponsiveBody(
@@ -1284,82 +1317,86 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
             ButlerlySectionHeader(
               title: context.l10n.text('localDataControls'),
             ),
-            ListTile(
-              enabled: !_busy,
-              leading: Icon(_privacyIcon(context, Icons.backup_outlined)),
-              title: Text(context.l10n.text('backUpNowAction')),
-              subtitle: Text(
-                _backupStatusDescription(context),
-                style: _subtitleStyle(context),
+            if (_showBackup) ...[
+              ListTile(
+                enabled: !_busy,
+                leading: Icon(_privacyIcon(context, Icons.backup_outlined)),
+                title: Text(context.l10n.text('backUpNowAction')),
+                subtitle: Text(
+                  _backupStatusDescription(context),
+                  style: _subtitleStyle(context),
+                ),
+                trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
+                onTap: _backup,
               ),
-              trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
-              onTap: _backup,
-            ),
-            const Divider(),
-            ListTile(
-              key: const ValueKey('mobile-privacy-restore-merge'),
-              enabled: !_busy,
-              leading: Icon(_privacyIcon(context, Icons.merge_type_outlined)),
-              title: Text(context.l10n.backupText('restoreMerge')),
-              subtitle: Text(
-                context.l10n.backupText('mergeSubtitle'),
-                style: _subtitleStyle(context),
+              const Divider(),
+              ListTile(
+                key: const ValueKey('mobile-privacy-restore-merge'),
+                enabled: !_busy,
+                leading: Icon(_privacyIcon(context, Icons.merge_type_outlined)),
+                title: Text(context.l10n.backupText('restoreMerge')),
+                subtitle: Text(
+                  context.l10n.backupText('mergeSubtitle'),
+                  style: _subtitleStyle(context),
+                ),
+                trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
+                onTap: () => _restore(LocalRestoreMode.merge),
               ),
-              trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
-              onTap: () => _restore(LocalRestoreMode.merge),
-            ),
-            const Divider(),
-            ListTile(
-              key: const ValueKey('mobile-privacy-restore-replace'),
-              enabled: !_busy,
-              leading: Icon(_privacyIcon(context, Icons.restore_outlined)),
-              title: Text(context.l10n.backupText('restoreReplace')),
-              subtitle: Text(
-                context.l10n.backupText('restoreSubtitle'),
-                style: _subtitleStyle(context),
+              const Divider(),
+              ListTile(
+                key: const ValueKey('mobile-privacy-restore-replace'),
+                enabled: !_busy,
+                leading: Icon(_privacyIcon(context, Icons.restore_outlined)),
+                title: Text(context.l10n.backupText('restoreReplace')),
+                subtitle: Text(
+                  context.l10n.backupText('restoreSubtitle'),
+                  style: _subtitleStyle(context),
+                ),
+                trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
+                onTap: () => _restore(LocalRestoreMode.replace),
               ),
-              trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
-              onTap: () => _restore(LocalRestoreMode.replace),
-            ),
-            const Divider(),
-            ListTile(
-              key: const ValueKey('mobile-privacy-export'),
-              enabled: !_busy,
-              isThreeLine: true,
-              leading: Icon(_privacyIcon(context, Icons.download_outlined)),
-              title: Text(context.l10n.text('exportToFile')),
-              subtitle: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.text('exportScopeBody'),
-                    style: _subtitleStyle(context),
-                  ),
-                  const SizedBox(height: ButlerlySpacing.micro),
-                  _ExportPrivacyWarning(
-                    message: context.l10n.text('exportWarningBody'),
-                  ),
-                ],
+            ],
+            if (_showBackup && _showManage) const Divider(),
+            if (_showManage) ...[
+              ListTile(
+                key: const ValueKey('mobile-privacy-export'),
+                enabled: !_busy,
+                isThreeLine: true,
+                leading: Icon(_privacyIcon(context, Icons.download_outlined)),
+                title: Text(context.l10n.text('exportToFile')),
+                subtitle: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.l10n.text('exportScopeBody'),
+                      style: _subtitleStyle(context),
+                    ),
+                    const SizedBox(height: ButlerlySpacing.micro),
+                    _ExportPrivacyWarning(
+                      message: context.l10n.text('exportWarningBody'),
+                    ),
+                  ],
+                ),
+                trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
+                onTap: _export,
               ),
-              trailing: Icon(_privacyIcon(context, Icons.chevron_right)),
-              onTap: _export,
-            ),
-            const Divider(),
-            ListTile(
-              enabled: !_busy,
-              leading: Icon(
-                _privacyIcon(context, Icons.delete_forever_outlined),
+              const Divider(),
+              ListTile(
+                enabled: !_busy,
+                leading: Icon(
+                  _privacyIcon(context, Icons.delete_forever_outlined),
+                ),
+                title: Text(context.l10n.text('resetAllData')),
+                subtitle: Text(
+                  context.l10n.text('eraseScopeBody'),
+                  style: _subtitleStyle(context),
+                ),
+                textColor: Theme.of(context).colorScheme.error,
+                iconColor: Theme.of(context).colorScheme.error,
+                onTap: _confirmErase,
               ),
-              title: Text(context.l10n.text('resetAllData')),
-              subtitle: Text(
-                context.l10n.text('eraseScopeBody'),
-                style: _subtitleStyle(context),
-              ),
-              textColor: Theme.of(context).colorScheme.error,
-              iconColor: Theme.of(context).colorScheme.error,
-              onTap: _confirmErase,
-            ),
+            ],
             if (_busy)
               const KeyedSubtree(
                 key: ValueKey('privacy-restore-busy'),

@@ -159,6 +159,17 @@ void main() {
         tester.getTopRight(find.byKey(const ValueKey('page-context-help'))).dx,
         closeTo(tester.getTopRight(headerContent).dx, 0.01),
       );
+      final helpVisual = find.byKey(const ValueKey('page-context-help-visual'));
+      expect(
+        tester
+                .getTopRight(find.byKey(const ValueKey('home-header-surface')))
+                .dx -
+            tester.getTopRight(helpVisual).dx,
+        closeTo(
+          ButlerlySize.contentGutter + (ButlerlySize.minimumTarget - 32) / 2,
+          0.01,
+        ),
+      );
       final brand = find.text('Butlerly');
       final brandIcon = find.descendant(
         of: find.byKey(const ValueKey('home-header-context')),
@@ -200,6 +211,13 @@ void main() {
         reason: 'The device tagline should occupy one visual line',
       );
       final topRow = find.byKey(const ValueKey('home-brand-month-help-row'));
+      final headerSurface = find.byKey(const ValueKey('home-header-surface'));
+      expect(tester.getSize(topRow).height, ButlerlySize.pageToolbarHeight);
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('page-context-help'))).dy -
+            tester.getTopLeft(headerSurface).dy,
+        closeTo(ButlerlySize.pageToolbarHeight / 2, 0.01),
+      );
       expect(
         tester.getTopLeft(brandTagline).dy,
         closeTo(tester.getBottomLeft(topRow).dy, 1.0),
