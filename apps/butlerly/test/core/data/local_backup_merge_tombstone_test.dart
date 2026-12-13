@@ -5,6 +5,8 @@ import 'package:butlerly/core/data/local_backup_manager.dart';
 import 'package:butlerly/core/data/local_data_manager.dart';
 import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
+import 'package:butlerly_database/butlerly_database.dart';
+import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -132,10 +134,39 @@ void main() {
         'updated_at': time,
       });
     }
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.unique',
+      'merchant_id': 'remote',
+      'alias': 'Unique remote descriptor',
+      'normalized_alias': 'unique remote descriptor',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
+    Future<void> verifyResolution(_Fixture fixture) async {
+      final repository = SqliteMerchantRepository(
+        fixture.database.persistenceDatabase,
+      );
+      final resolver = MerchantResolutionService(repository);
+      expect(
+        (await resolver.resolve('Unique remote descriptor'))?.id.value,
+        'remote',
+      );
+      expect(await resolver.resolve('Shared descriptor'), isNull);
+      expect(await resolver.hasAmbiguousOwnership('Shared descriptor'), isTrue);
+      final indexes = await fixture.database.database.rawQuery(
+        "PRAGMA index_list('merchants')",
+      );
+      expect(
+        indexes.map((row) => row['name']),
+        contains('idx_merchants_descriptor'),
+      );
+    }
+
     final builtIns = await target.database.database.query(
       'merchant_aliases',
-      where: 'id NOT IN (?, ?)',
-      whereArgs: ['alias.local', 'alias.remote'],
+      where: 'id NOT IN (?, ?, ?)',
+      whereArgs: ['alias.local', 'alias.remote', 'alias.unique'],
       orderBy: 'id',
     );
     final incoming = File(
@@ -157,16 +188,18 @@ void main() {
     expect(
       await db.query(
         'merchant_aliases',
-        where: 'id NOT IN (?, ?)',
+        where: 'id NOT IN (?, ?, ?)',
         whereArgs: ['alias.local', 'alias.remote'],
         orderBy: 'id',
       ),
       builtIns,
     );
     expect(await db.query('merchant_alias_restore_context'), isEmpty);
+    await verifyResolution(target);
     final merged = File(path.join(target.root.path, 'merged.butlerlybackup'));
     await target.manager.createBackup(merged);
     await source.manager.restore(merged, mode: LocalRestoreMode.replace);
+    await verifyResolution(source);
     expect(
       await source.database.database.query('merchant_aliases', orderBy: 'id'),
       await db.query('merchant_aliases', orderBy: 'id'),
