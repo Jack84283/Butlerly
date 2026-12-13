@@ -75,6 +75,7 @@ void main() {
       await aliases.save(alias);
       await patterns.save(pattern);
       await rules.save(rule);
+      await database.connection.execute('DROP INDEX idx_merchants_descriptor');
       await database.close();
 
       database = await openDatabase();
@@ -93,6 +94,34 @@ void main() {
         createdAt: now,
         updatedAt: now,
       );
+      final lookup = SqliteMerchantRepository(database);
+      expect(
+        (await lookup.findExactDescriptorOwners(
+          alias.normalizedAlias,
+        )).single.id,
+        merchant.id,
+      );
+      expect(
+        (await lookup.findExactDescriptorOwners(
+          merchant.normalizedName,
+        )).single.id,
+        merchant.id,
+      );
+      expect(
+        await lookup.findExactDescriptorOwners('unmatched descriptor'),
+        isEmpty,
+      );
+      final plan = await database.connection.rawQuery(
+        "EXPLAIN QUERY PLAN SELECT DISTINCT m.* FROM merchant_aliases a "
+        "JOIN merchants m ON m.id = a.merchant_id "
+        "WHERE a.normalized_alias = ? AND a.status = 'active' "
+        "UNION SELECT m.* FROM merchants m "
+        "WHERE m.normalized_name = ? AND m.status = 'active'",
+        [alias.normalizedAlias, alias.normalizedAlias],
+      );
+      final details = plan.map((row) => row['detail']).join(' ');
+      expect(details, contains('idx_merchant_aliases_descriptor'));
+      expect(details, contains('idx_merchants_descriptor'));
       final repository = SqliteMerchantAliasRepository(database);
       await expectLater(
         repository.save(otherAlias),

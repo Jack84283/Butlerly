@@ -657,11 +657,14 @@ final class StatementServices {
     List<StatementRow> rows,
   ) async {
     if (merchants == null || rows.isEmpty) return List.unmodifiable(rows);
-    final catalog = await merchants!.listAll();
+    Future<List<Merchant>>? catalog;
     return Future.wait([
       for (final row in rows)
         _merchantRecognitionEligible(row)
-            ? _resolveMerchantForAssessment(row, catalog: catalog)
+            ? _resolveMerchantForAssessment(
+                row,
+                loadCatalog: () => catalog ??= merchants!.listAll(),
+              )
             : Future.value(row),
     ]);
   }
@@ -719,15 +722,14 @@ final class StatementServices {
   Future<bool> _hasAmbiguousMerchant(StatementRow row) async {
     if (merchants == null || _merchantExplicitlySelected(row)) return false;
     final descriptor = _merchantDescriptor(row);
-    return hasAmbiguousMerchantOwnership(
-      await merchants!.listAll(),
-      descriptor.isEmpty ? row.description : descriptor,
-    );
+    return MerchantResolutionService(
+      merchants!,
+    ).hasAmbiguousOwnership(descriptor.isEmpty ? row.description : descriptor);
   }
 
   Future<StatementRow> _resolveMerchantForAssessment(
     StatementRow row, {
-    List<Merchant>? catalog,
+    Future<List<Merchant>> Function()? loadCatalog,
   }) async {
     if (merchants == null ||
         _merchantExplicitlyCleared(row) ||
@@ -743,97 +745,21 @@ final class StatementServices {
           ? row
           : _copyWithInferredMerchant(row, null);
     }
-    final values = catalog ?? await merchants!.listAll();
     final normalized = normalizeMerchantName(text);
     if (normalized.isEmpty) {
       return row.merchantId == null
           ? row
           : _copyWithInferredMerchant(row, null);
     }
-    final merchant = resolveMerchantFromEvidence(
-      values,
-      text,
-      fallback: () =>
-          _compactMerchantMatch(values, normalized) ??
-          _spellingMerchantMatch(values, normalized),
-    );
+    final merchant = await MerchantResolutionService(
+      merchants!,
+    ).resolve(text, loadCatalog: loadCatalog, allowFuzzy: true);
     if (merchant == null) {
       return row.merchantId == null
           ? row
           : _copyWithInferredMerchant(row, null);
     }
     return _copyWithInferredMerchant(row, merchant.id.value);
-  }
-
-  // Recognize spacing variations without guessing a different business.
-  static Merchant? _compactMerchantMatch(
-    List<Merchant> values,
-    String normalized,
-  ) {
-    final compact = normalized.replaceAll(' ', '');
-    if (compact.length < 5) return null;
-    final matches = values.where((merchant) {
-      if (merchant.status != MerchantStatus.active) return false;
-      return merchant.normalizedName.replaceAll(' ', '') == compact ||
-          merchant.aliases.any(
-            (alias) =>
-                alias.status == MerchantMatchingStatus.active &&
-                alias.normalizedAlias.replaceAll(' ', '') == compact,
-          );
-    }).toList();
-    return matches.length == 1 ? matches.single : null;
-  }
-
-  // Only one edit in a long token, with every other token unchanged.
-  static Merchant? _spellingMerchantMatch(
-    List<Merchant> values,
-    String normalized,
-  ) {
-    final tokens = normalized.split(' ');
-    final matches = values.where((merchant) {
-      if (merchant.status != MerchantStatus.active) return false;
-      final names = [
-        merchant.normalizedName,
-        ...merchant.aliases
-            .where((alias) => alias.status == MerchantMatchingStatus.active)
-            .map((alias) => alias.normalizedAlias),
-      ];
-      return names.any((name) {
-        final other = name.split(' ');
-        if (tokens.length != other.length) return false;
-        var differences = 0;
-        for (var i = 0; i < tokens.length; i++) {
-          if (tokens[i] == other[i]) continue;
-          if (++differences > 1 ||
-              tokens[i].length < 6 ||
-              other[i].length < 6 ||
-              !_oneMerchantEdit(tokens[i], other[i])) {
-            return false;
-          }
-        }
-        return differences == 1;
-      });
-    }).toList();
-    return matches.length == 1 ? matches.single : null;
-  }
-
-  static bool _oneMerchantEdit(String a, String b) {
-    if ((a.length - b.length).abs() > 1) return false;
-    if (a.length > b.length) return _oneMerchantEdit(b, a);
-    var i = 0;
-    var j = 0;
-    var edits = 0;
-    while (i < a.length && j < b.length) {
-      if (a[i] == b[j]) {
-        i++;
-        j++;
-      } else {
-        if (++edits > 1) return false;
-        if (a.length == b.length) i++;
-        j++;
-      }
-    }
-    return edits + b.length - j == 1;
   }
 
   Future<Set<String>> _consolidatedStatementKeys() async => {

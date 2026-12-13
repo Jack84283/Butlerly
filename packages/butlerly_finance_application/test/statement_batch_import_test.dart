@@ -194,6 +194,118 @@ void main() {
     },
   );
 
+  test(
+    'indexed recognition preserves evidence without catalog reads',
+    () async {
+      final merchant = Merchant(id: MerchantId('shop'), name: 'Example Shop');
+      final repository = _IndexedMerchants([merchant]);
+      final service = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: repository,
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      const descriptor = 'EXAMPLE SHOP #1234';
+      final row = StatementRow(
+        id: 'indexed',
+        statementId: 'statement',
+        position: 0,
+        originalText: descriptor,
+        merchantDescriptor: descriptor,
+        status: StatementRowStatus.pending,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await statements.saveRows([row]);
+      final before = await transactions.listAll();
+      final result = await service.recognizeMerchants([row]);
+      expect((result as ApplicationSuccess<Map<String, String>>).value, {
+        'indexed': 'shop',
+      });
+      expect(repository.catalogReads, 0);
+      expect(repository.lookups, ['example shop']);
+      expect(statements.rows.single.originalText, descriptor);
+      expect(statements.rows.single.merchantDescriptor, descriptor);
+      expect(await transactions.listAll(), orderedEquals(before));
+    },
+  );
+
+  test('indexed ambiguity and archived ownership block fallback', () async {
+    final active = Merchant(id: MerchantId('active'), name: 'Example Shop');
+    final archived = Merchant(
+      id: MerchantId('archived'),
+      name: 'Archived Shop',
+      status: MerchantStatus.archived,
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('archived-owner-alias'),
+          merchantId: MerchantId('archived'),
+          alias: 'Example Shop',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    for (final owners in [
+      [active, archived],
+      [archived],
+    ]) {
+      final repository = _IndexedMerchants(owners);
+      final resolver = MerchantResolutionService(repository);
+      expect(await resolver.resolve('Example Shop', allowFuzzy: true), isNull);
+      expect(await resolver.hasAmbiguousOwnership('Example Shop'), isTrue);
+      expect(repository.catalogReads, 0);
+    }
+  });
+
+  test('archived aliases are excluded from exact ownership', () async {
+    final merchant = Merchant(
+      id: MerchantId('shop'),
+      name: 'Example Shop',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('archived-alias'),
+          merchantId: MerchantId('shop'),
+          alias: 'Old descriptor',
+          status: MerchantMatchingStatus.archived,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final repository = _IndexedMerchants([merchant]);
+    final resolver = MerchantResolutionService(repository);
+    expect(await resolver.resolve('Old descriptor'), isNull);
+    expect(repository.lookups, ['old descriptor']);
+    expect(repository.catalogReads, 1);
+  });
+
+  test('unknown exact descriptor uses conservative fallback', () async {
+    final merchant = Merchant(id: MerchantId('shop'), name: 'Starbucks');
+    final repository = _IndexedMerchants([merchant]);
+    final resolver = MerchantResolutionService(repository);
+    expect(
+      (await resolver.resolve('STARBUKS', allowFuzzy: true))?.id,
+      merchant.id,
+    );
+    expect(repository.lookups, ['starbuks']);
+    expect(repository.catalogReads, 1);
+    expect(await resolver.resolve('UNKNOWN'), isNull);
+  });
+
+  test('ambiguous compact matching cannot fall through to spelling', () async {
+    final repository = _IndexedMerchants([
+      Merchant(id: MerchantId('one'), name: 'Star bucks'),
+      Merchant(id: MerchantId('two'), name: 'Starb ucks'),
+      Merchant(id: MerchantId('three'), name: 'Starbuckz'),
+    ]);
+    final resolver = MerchantResolutionService(repository);
+    expect(await resolver.resolve('Starbucks', allowFuzzy: true), isNull);
+  });
+
   test('unconfirmed inferred merchant does not block recognition', () async {
     final recognizedService = StatementServices(
       statements,
@@ -2724,10 +2836,49 @@ final class _Merchants implements MerchantRepository {
   _Merchants([this.values = const []]);
   final List<Merchant> values;
   @override
-  Future<Merchant?> findById(MerchantId id) async => null;
+  Future<Merchant?> findById(MerchantId id) async =>
+      values.where((value) => value.id == id).firstOrNull;
 
   @override
   Future<List<Merchant>> listAll() async => values;
+
+  @override
+  Future<void> save(Merchant merchant) async {}
+}
+
+final class _IndexedMerchants
+    implements MerchantRepository, IndexedMerchantDescriptorRepository {
+  _IndexedMerchants(this.owners);
+
+  final List<Merchant> owners;
+  int catalogReads = 0;
+  final lookups = <String>[];
+
+  @override
+  Future<List<Merchant>> findExactDescriptorOwners(
+    String normalizedDescriptor,
+  ) async {
+    lookups.add(normalizedDescriptor);
+    return owners.where((merchant) {
+      return (merchant.status == MerchantStatus.active &&
+              merchant.normalizedName == normalizedDescriptor) ||
+          merchant.aliases.any(
+            (alias) =>
+                alias.status == MerchantMatchingStatus.active &&
+                alias.normalizedAlias == normalizedDescriptor,
+          );
+    }).toList();
+  }
+
+  @override
+  Future<Merchant?> findById(MerchantId id) async =>
+      owners.where((value) => value.id == id).firstOrNull;
+
+  @override
+  Future<List<Merchant>> listAll() async {
+    catalogReads++;
+    return owners;
+  }
 
   @override
   Future<void> save(Merchant merchant) async {}

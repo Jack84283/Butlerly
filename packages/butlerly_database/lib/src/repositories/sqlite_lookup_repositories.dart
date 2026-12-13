@@ -77,7 +77,8 @@ final class SqlitePaymentSourceRepository implements PaymentSourceRepository {
   );
 }
 
-final class SqliteMerchantRepository implements MerchantRepository {
+final class SqliteMerchantRepository
+    implements MerchantRepository, IndexedMerchantDescriptorRepository {
   const SqliteMerchantRepository(this.database);
   final ButlerlyDatabase database;
 
@@ -136,6 +137,25 @@ final class SqliteMerchantRepository implements MerchantRepository {
       'is_built_in': value.isBuiltIn ? 1 : 0,
     });
   });
+
+  @override
+  Future<List<Merchant>> findExactDescriptorOwners(
+    String normalizedDescriptor,
+  ) async {
+    if (normalizedDescriptor.isEmpty) return const [];
+    final rows = await database.connection.rawQuery(
+      """SELECT DISTINCT m.* FROM merchant_aliases a
+         JOIN merchants m ON m.id = a.merchant_id
+         WHERE a.normalized_alias = ? AND a.status = 'active'
+         UNION
+         SELECT m.* FROM merchants m
+         WHERE m.normalized_name = ? AND m.status = 'active'""",
+      [normalizedDescriptor, normalizedDescriptor],
+    );
+    return rows
+        .map((row) => _fromRow(row, aliases: const [], patterns: const []))
+        .toList(growable: false);
+  }
 
   @override
   Future<Merchant?> findById(MerchantId id) async {
