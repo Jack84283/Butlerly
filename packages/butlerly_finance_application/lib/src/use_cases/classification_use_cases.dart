@@ -125,9 +125,7 @@ final class MerchantResolutionService {
       values,
       text,
       fallback: allowFuzzy
-          ? () =>
-                _compactMerchantMatch(values, normalized) ??
-                _spellingMerchantMatch(values, normalized)
+          ? () => _fuzzyMerchantMatch(values, normalized)
           : null,
     );
   }
@@ -150,12 +148,12 @@ final class MerchantResolutionService {
   }
 
   // Recognize spacing variations without guessing a different business.
-  static Merchant? _compactMerchantMatch(
+  static List<Merchant> _compactMerchantMatches(
     List<Merchant> values,
     String normalized,
   ) {
     final compact = normalized.replaceAll(' ', '');
-    if (compact.length < 5) return null;
+    if (compact.length < 5) return const [];
     final matches = values.where((merchant) {
       if (merchant.status != MerchantStatus.active) return false;
       return merchant.normalizedName.replaceAll(' ', '') == compact ||
@@ -165,7 +163,18 @@ final class MerchantResolutionService {
                 alias.normalizedAlias.replaceAll(' ', '') == compact,
           );
     }).toList();
-    return matches.length == 1 ? matches.single : null;
+    return matches;
+  }
+
+  static Merchant? _fuzzyMerchantMatch(
+    List<Merchant> values,
+    String normalized,
+  ) {
+    final compact = _compactMerchantMatches(values, normalized);
+    if (compact.isNotEmpty) {
+      return compact.length == 1 ? compact.single : null;
+    }
+    return _spellingMerchantMatch(values, normalized);
   }
 
   // Only one edit in a long token, with every other token unchanged.
