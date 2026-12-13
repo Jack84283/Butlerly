@@ -703,7 +703,10 @@ double _homeHeaderExtent(
   final monthHeight = monthButtonHeight(monthWidth);
   final topRowHeight = stackedTopRow
       ? brandTitleHeight + ButlerlySpacing.small + monthHeight
-      : math.max(brandTitleHeight, monthHeight);
+      : math.max(
+          ButlerlySize.pageToolbarHeight,
+          math.max(brandTitleHeight, monthHeight),
+        );
   final greetingHeight = maxMeasured(
     greetingLabels,
     greetingStyle,
@@ -758,7 +761,8 @@ class _HomePinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) => ColoredBox(
     key: const ValueKey('home-header-surface'),
     color: context.colors.background,
-    child: Center(
+    child: Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth:
@@ -875,7 +879,7 @@ class _HomeHeader extends StatelessWidget {
                 children: [
                   Expanded(
                     child: SizedBox(
-                      height: ButlerlySize.minimumTarget,
+                      height: ButlerlySize.pageToolbarHeight,
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: brand,
