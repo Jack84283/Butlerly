@@ -219,7 +219,6 @@ final class MerchantResolutionService {
     }
     return edits + b.length - j == 1;
   }
-
 }
 
 /// Exact ownership conflicts must not fall through to text reconciliation.
