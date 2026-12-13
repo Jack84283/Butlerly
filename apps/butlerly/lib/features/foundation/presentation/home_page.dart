@@ -680,11 +680,14 @@ double _homeHeaderExtent(
   const brandIconSize = 28.0;
   final halfRowWidth = (availableWidth - ButlerlySpacing.compact) / 2;
   final brandWidth = stackedTopRow ? availableWidth : halfRowWidth;
-  // The Help action takes 44px plus its leading and trailing insets.
+  // Home's outer content gutter already supplies the Help trailing inset.
   // Measure the selector against the same width it gets in the actual row.
   final rightWidth = stackedTopRow ? availableWidth : halfRowWidth;
   final monthWidth =
-      (rightWidth - (hasHelp ? 56.0 + ButlerlySize.contentGutter : 0.0))
+      (rightWidth -
+              (hasHelp
+                  ? ButlerlySize.minimumTarget + ButlerlySpacing.small
+                  : 0.0))
           .clamp(1.0, double.infinity)
           .toDouble();
   final brandNameWidth = (brandWidth - brandIconSize - ButlerlySpacing.compact)
@@ -857,7 +860,10 @@ class _HomeHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Flexible(child: monthButton),
-                  const ButlerlyContextHelpButton(articleId: 'ch-12'),
+                  const ButlerlyContextHelpButton(
+                    articleId: 'ch-12',
+                    trailingInsetProvidedByParent: true,
+                  ),
                 ],
               )
             : monthButton;
