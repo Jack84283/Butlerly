@@ -93,6 +93,16 @@ void main() {
         createdAt: now,
         updatedAt: now,
       );
+      final lookup = SqliteMerchantRepository(database);
+      expect(
+        (await lookup.findExactAliasOwners(alias.normalizedAlias)).single.id,
+        merchant.id,
+      );
+      expect(
+        (await lookup.findExactAliasOwners(merchant.normalizedName)).single.id,
+        merchant.id,
+      );
+      expect(await lookup.findExactAliasOwners('unmatched descriptor'), isEmpty);
       final repository = SqliteMerchantAliasRepository(database);
       await expectLater(
         repository.save(otherAlias),
