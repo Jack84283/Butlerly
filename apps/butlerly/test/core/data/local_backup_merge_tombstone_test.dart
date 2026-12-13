@@ -189,7 +189,7 @@ void main() {
       await db.query(
         'merchant_aliases',
         where: 'id NOT IN (?, ?, ?)',
-        whereArgs: ['alias.local', 'alias.remote'],
+        whereArgs: ['alias.local', 'alias.remote', 'alias.unique'],
         orderBy: 'id',
       ),
       builtIns,
