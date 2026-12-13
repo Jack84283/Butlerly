@@ -722,8 +722,7 @@ final class StatementServices {
   Future<bool> _hasAmbiguousMerchant(StatementRow row) async {
     if (merchants == null || _merchantExplicitlySelected(row)) return false;
     final descriptor = _merchantDescriptor(row);
-    return hasAmbiguousMerchantOwnership(
-      await merchants!.listAll(),
+    return MerchantResolutionService(merchants!).hasAmbiguousOwnership(
       descriptor.isEmpty ? row.description : descriptor,
     );
   }
@@ -752,24 +751,10 @@ final class StatementServices {
           ? row
           : _copyWithInferredMerchant(row, null);
     }
-    final repository = merchants!;
-    if (repository is IndexedMerchantDescriptorRepository) {
-      final owners = await repository.findExactAliasOwners(normalized);
-      if (owners.isNotEmpty) {
-        final owner = owners.length == 1 &&
-                owners.single.status == MerchantStatus.active
-            ? owners.single
-            : null;
-        return _copyWithInferredMerchant(row, owner?.id.value);
-      }
-    }
-    final values = await (loadCatalog?.call() ?? repository.listAll());
-    final merchant = resolveMerchantFromEvidence(
-      values,
+    final merchant = await MerchantResolutionService(merchants!).resolve(
       text,
-      fallback: () =>
-          _compactMerchantMatch(values, normalized) ??
-          _spellingMerchantMatch(values, normalized),
+      loadCatalog: loadCatalog,
+      allowFuzzy: true,
     );
     if (merchant == null) {
       return row.merchantId == null
@@ -777,77 +762,6 @@ final class StatementServices {
           : _copyWithInferredMerchant(row, null);
     }
     return _copyWithInferredMerchant(row, merchant.id.value);
-  }
-
-  // Recognize spacing variations without guessing a different business.
-  static Merchant? _compactMerchantMatch(
-    List<Merchant> values,
-    String normalized,
-  ) {
-    final compact = normalized.replaceAll(' ', '');
-    if (compact.length < 5) return null;
-    final matches = values.where((merchant) {
-      if (merchant.status != MerchantStatus.active) return false;
-      return merchant.normalizedName.replaceAll(' ', '') == compact ||
-          merchant.aliases.any(
-            (alias) =>
-                alias.status == MerchantMatchingStatus.active &&
-                alias.normalizedAlias.replaceAll(' ', '') == compact,
-          );
-    }).toList();
-    return matches.length == 1 ? matches.single : null;
-  }
-
-  // Only one edit in a long token, with every other token unchanged.
-  static Merchant? _spellingMerchantMatch(
-    List<Merchant> values,
-    String normalized,
-  ) {
-    final tokens = normalized.split(' ');
-    final matches = values.where((merchant) {
-      if (merchant.status != MerchantStatus.active) return false;
-      final names = [
-        merchant.normalizedName,
-        ...merchant.aliases
-            .where((alias) => alias.status == MerchantMatchingStatus.active)
-            .map((alias) => alias.normalizedAlias),
-      ];
-      return names.any((name) {
-        final other = name.split(' ');
-        if (tokens.length != other.length) return false;
-        var differences = 0;
-        for (var i = 0; i < tokens.length; i++) {
-          if (tokens[i] == other[i]) continue;
-          if (++differences > 1 ||
-              tokens[i].length < 6 ||
-              other[i].length < 6 ||
-              !_oneMerchantEdit(tokens[i], other[i])) {
-            return false;
-          }
-        }
-        return differences == 1;
-      });
-    }).toList();
-    return matches.length == 1 ? matches.single : null;
-  }
-
-  static bool _oneMerchantEdit(String a, String b) {
-    if ((a.length - b.length).abs() > 1) return false;
-    if (a.length > b.length) return _oneMerchantEdit(b, a);
-    var i = 0;
-    var j = 0;
-    var edits = 0;
-    while (i < a.length && j < b.length) {
-      if (a[i] == b[j]) {
-        i++;
-        j++;
-      } else {
-        if (++edits > 1) return false;
-        if (a.length == b.length) i++;
-        j++;
-      }
-    }
-    return edits + b.length - j == 1;
   }
 
   Future<Set<String>> _consolidatedStatementKeys() async => {
