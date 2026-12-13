@@ -98,6 +98,15 @@ final class ButlerlyDatabase {
             if (_isDebugBuild) developer.log('Butlerly DB: creating baseline');
             await _executeSql(database, schemaSql);
           },
+          onOpen: (database) async {
+            if (targetVersion >= 24) {
+              // An additive index is safe for existing v24 files and restores.
+              await database.execute(
+                'CREATE INDEX IF NOT EXISTS idx_merchants_descriptor '
+                'ON merchants(normalized_name, status)',
+              );
+            }
+          },
           onUpgrade: (database, oldVersion, newVersion) async {
             if (_isDebugBuild) {
               developer.log(
