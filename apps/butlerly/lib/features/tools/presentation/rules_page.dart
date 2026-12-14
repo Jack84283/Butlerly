@@ -160,7 +160,9 @@ class _RulesPageState extends State<RulesPage> {
       return;
     }
     _showMessage(
-      context.l10n.text('ruleSaved'),
+      context.l10n.text(
+        current == null ? 'ruleCreatedSuccess' : 'ruleUpdatedSuccess',
+      ),
       status: ButlerlyToastStatus.success,
     );
     if (_desktopEditing) {
@@ -181,6 +183,10 @@ class _RulesPageState extends State<RulesPage> {
       _showMessage(context.l10n.text('ruleSaveFailed'));
       return;
     }
+    _showMessage(
+      context.l10n.text('ruleUpdatedSuccess'),
+      status: ButlerlyToastStatus.success,
+    );
     _refresh();
   }
 
@@ -204,7 +210,7 @@ class _RulesPageState extends State<RulesPage> {
       _selectedDesktopRuleId = null;
     }
     _showMessage(
-      context.l10n.text('ruleDeleted'),
+      context.l10n.text('ruleDeletedSuccess'),
       status: ButlerlyToastStatus.success,
     );
     _refresh();

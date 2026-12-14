@@ -321,7 +321,7 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
           notifyPaymentSourceChanged();
           if (mounted) _refresh();
           if (context.mounted && route.isCurrent) {
-            Navigator.pop(context);
+            Navigator.pop(context, true);
           }
         } else {
           errorKey = 'paymentSourceSaveFailed';
@@ -336,7 +336,7 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
       }
     }
 
-    await showButlerlyBottomSheet<void>(
+    final saved = await showButlerlyBottomSheet<bool>(
       context: context,
       // Flutter's drag dismissal calls pop directly, bypassing PopScope.
       enableDrag: false,
@@ -486,6 +486,16 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
       currency.dispose();
       note.dispose();
     });
+    if (mounted && saved == true) {
+      _showMessage(
+        context.l10n.text(
+          existing == null
+              ? 'paymentSourceCreatedSuccess'
+              : 'paymentSourceUpdatedSuccess',
+        ),
+        status: ButlerlyToastStatus.success,
+      );
+    }
   }
 
   Future<void> _openSource(PaymentSource value) async {
@@ -658,8 +668,17 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
               if (mounted) setState(() => _desktopCommitting = value);
             },
             onSaved: () {
+              final created = _desktopSelected == null;
               setState(() => _desktopEditorOpen = false);
               _refresh();
+              _showMessage(
+                context.l10n.text(
+                  created
+                      ? 'paymentSourceCreatedSuccess'
+                      : 'paymentSourceUpdatedSuccess',
+                ),
+                status: ButlerlyToastStatus.success,
+              );
             },
             onError: _showMessage,
           ),
@@ -798,7 +817,17 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
                               }
                               notifyPaymentSourceChanged();
                             }
-                            if (context.mounted) _refresh();
+                            if (context.mounted) {
+                              _refresh();
+                              _showMessage(
+                                context.l10n.text(
+                                  value.status == PaymentSourceStatus.active
+                                      ? 'paymentSourceArchivedSuccess'
+                                      : 'paymentSourceReactivatedSuccess',
+                                ),
+                                status: ButlerlyToastStatus.success,
+                              );
+                            }
                           },
                         ),
                       ),

@@ -132,7 +132,7 @@ class _PaymentSettlementsPageState extends State<PaymentSettlementsPage> {
           _SettlementEditorSheet(sources: data.sources, save: save, id: id),
     );
     if (mounted && saved == true) {
-      _showMessage(context.l10n.text('paymentSettlementSaved'));
+      _showMessage(context.l10n.text('paymentSettlementCreatedSuccess'));
     }
   }
 
@@ -491,10 +491,16 @@ class _PaymentSettlementDetailPageState
     );
     if (!mounted || saved != true) return;
     _showMessage(
-      context.l10n.text('paymentSettlementSaved'),
+      context.l10n.text('paymentSettlementUpdatedSuccess'),
       status: ButlerlyToastStatus.success,
     );
     await _refresh();
+    if (mounted) {
+      _showMessage(
+        context.l10n.text('paymentSettlementStatusUpdatedSuccess'),
+        status: ButlerlyToastStatus.success,
+      );
+    }
   }
 
   Future<void> _setStatus(PaymentSettlementStatus status) async {
@@ -570,15 +576,14 @@ class _PaymentSettlementDetailPageState
       _showMessage(context.l10n.text('dataPreserved'));
       return;
     }
-    _showMessage(
-      context.l10n.text('paymentSettlementRemoved'),
-      status: ButlerlyToastStatus.success,
-    );
+    final messenger = ScaffoldMessenger.of(context);
+    final message = context.l10n.text('paymentSettlementDeletedSuccess');
     if (widget.onClose case final close?) {
       close();
     } else {
       Navigator.of(context).pop(true);
     }
+    ButlerlyToast.successOnNextFrame(messenger, message);
   }
 
   void _showMessage(

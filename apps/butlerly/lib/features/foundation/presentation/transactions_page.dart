@@ -1062,6 +1062,12 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     }
     notifyTransactionChanged();
     if (result case ApplicationSuccess<TransactionDto>(value: final saved)) {
+      final messenger = ScaffoldMessenger.of(context);
+      final successMessage = context.l10n.text(
+        existing == null
+            ? 'transactionCreatedSuccess'
+            : 'transactionUpdatedSuccess',
+      );
       // Standalone editor tests and embedded hosts may not install a
       // ProviderScope. Treat feedback as optional, never a save dependency.
       // Do not play feedback until an enabled preference has actually loaded.
@@ -1086,6 +1092,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
         );
       }
       _complete(TransactionEditorResult.saved(saved));
+      ButlerlyToast.successOnNextFrame(messenger, successMessage);
     }
   }
 
@@ -1733,7 +1740,10 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     final result = await finance.deleteTransactionPermanently(transaction.id);
     if (!context.mounted) return;
     if (result is ApplicationSuccess<void>) {
+      final messenger = ScaffoldMessenger.of(context);
+      final message = context.l10n.text('transactionDeletedSuccess');
       _close(changed: true);
+      ButlerlyToast.successOnNextFrame(messenger, message);
     } else if (result is ApplicationFailure<void> &&
         result.failure.detail != null &&
         result.failure.detail!.startsWith(evidenceCleanupRecoveryPrefix)) {

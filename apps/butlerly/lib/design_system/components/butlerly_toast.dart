@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
+import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -13,11 +14,17 @@ import 'package:flutter/material.dart';
 class ButlerlyToastViewport extends StatefulWidget {
   const ButlerlyToastViewport({
     required this.bottomInset,
+    this.leftInset = 0,
+    this.rightInset = 0,
+    this.maxWidth,
     required this.child,
     super.key,
   });
 
   final double bottomInset;
+  final double leftInset;
+  final double rightInset;
+  final double? maxWidth;
   final Widget child;
 
   static double bottomInsetOf(BuildContext context) =>
@@ -65,7 +72,11 @@ class _ButlerlyToastViewportState extends State<ButlerlyToastViewport> {
       ButlerlyToast._registerViewport(
         nextMessenger,
         _registrationToken,
-        widget.bottomInset,
+        bottomInset: widget.bottomInset,
+        leftInset: widget.leftInset,
+        rightInset: widget.rightInset,
+        maxWidth: widget.maxWidth,
+        viewportWidth: MediaQuery.sizeOf(context).width,
       );
     } else if (nextMessenger != null) {
       ButlerlyToast._unregisterViewport(nextMessenger, _registrationToken);
@@ -82,10 +93,15 @@ class _ButlerlyToastViewportState extends State<ButlerlyToastViewport> {
   }
 
   @override
-  Widget build(BuildContext context) => _ButlerlyToastViewportScope(
-    bottomInset: _routeIsCurrent ? widget.bottomInset : 0,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    // Keep this State dependent on window geometry so active feedback is
+    // re-presented at the correct content center after resize or rotation.
+    MediaQuery.sizeOf(context);
+    return _ButlerlyToastViewportScope(
+      bottomInset: _routeIsCurrent ? widget.bottomInset : 0,
+      child: widget.child,
+    );
+  }
 }
 
 class _ButlerlyToastViewportScope extends InheritedWidget {
@@ -191,6 +207,20 @@ abstract final class ButlerlyToast {
     actionLabel: actionLabel,
     onAction: onAction,
   );
+
+  /// Publishes retained success feedback after the current route or sheet has
+  /// finished closing, without reading from a disposed feature context.
+  static void successOnNextFrame(
+    ScaffoldMessengerState messenger,
+    String message, {
+    Duration duration = transientDuration,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!messenger.mounted) return;
+      successOn(messenger, message, duration: duration);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
 
   static void info(
     BuildContext context,
@@ -522,27 +552,61 @@ abstract final class ButlerlyToast {
   });
 
   static EdgeInsets? _responsiveMargin(ScaffoldMessengerState messenger) {
-    final bottomInset = _viewportByMessenger[messenger]?.bottomInset ?? 0;
-    if (bottomInset <= 0) return null;
+    final viewport = _viewportByMessenger[messenger];
+    if (viewport == null) return null;
+    final bottomInset = viewport.bottomInset;
+    final leftInset = viewport.leftInset;
+    final rightInset = viewport.rightInset;
+    final maxWidth = viewport.maxWidth;
+    final availableWidth = viewport.viewportWidth - leftInset - rightInset;
+    const horizontalMargin = ButlerlySpacing.standard;
+    final centeredMargin =
+        (maxWidth == null
+                ? horizontalMargin
+                : ((availableWidth - maxWidth) / 2).clamp(
+                    horizontalMargin,
+                    double.infinity,
+                  ))
+            .toDouble();
 
     // Preserve Flutter's floating Snackbar defaults while reserving the exact
-    // app-chrome region declared by ButlerlyToastViewport.
-    return EdgeInsets.fromLTRB(15, 5, 15, 10 + bottomInset);
+    // app-chrome region declared by ButlerlyToastViewport. Wide layouts add
+    // the rail to the leading margin and constrain the toast to the content
+    // area's shared readable-width token, so the toast is centered on the
+    // active page rather than the entire application window.
+    return EdgeInsets.fromLTRB(
+      leftInset + centeredMargin,
+      ButlerlySpacing.micro,
+      rightInset + centeredMargin,
+      ButlerlySpacing.small + bottomInset,
+    );
   }
 
   static void _registerViewport(
     ScaffoldMessengerState messenger,
-    Object token,
-    double bottomInset,
-  ) {
+    Object token, {
+    required double bottomInset,
+    required double leftInset,
+    required double rightInset,
+    required double? maxWidth,
+    required double viewportWidth,
+  }) {
     final current = _viewportByMessenger[messenger];
     if (identical(current?.token, token) &&
-        current?.bottomInset == bottomInset) {
+        current?.bottomInset == bottomInset &&
+        current?.leftInset == leftInset &&
+        current?.rightInset == rightInset &&
+        current?.maxWidth == maxWidth &&
+        current?.viewportWidth == viewportWidth) {
       return;
     }
     _viewportByMessenger[messenger] = _ButlerlyToastViewportRegistration(
       token,
-      bottomInset,
+      bottomInset: bottomInset,
+      leftInset: leftInset,
+      rightInset: rightInset,
+      maxWidth: maxWidth,
+      viewportWidth: viewportWidth,
     );
     _refreshActiveToastForViewport(messenger);
   }
@@ -623,8 +687,19 @@ final class _ButlerlyToastPresentation {
 }
 
 final class _ButlerlyToastViewportRegistration {
-  const _ButlerlyToastViewportRegistration(this.token, this.bottomInset);
+  const _ButlerlyToastViewportRegistration(
+    this.token, {
+    required this.bottomInset,
+    required this.leftInset,
+    required this.rightInset,
+    required this.maxWidth,
+    required this.viewportWidth,
+  });
 
   final Object token;
   final double bottomInset;
+  final double leftInset;
+  final double rightInset;
+  final double? maxWidth;
+  final double viewportWidth;
 }

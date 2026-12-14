@@ -155,6 +155,51 @@ void main() {
     });
   }
 
+  testWidgets('budget create, update, and delete publish one success result', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      initialLocation: '/budgets',
+      routes: [
+        GoRoute(
+          path: '/budgets',
+          builder: (_, _) => const Scaffold(body: BudgetsPage()),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('budget-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '500');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Budget created successfully.'), findsOneWidget);
+    expect(budgets._values, hasLength(1));
+    await _expireTransientFeedback(tester);
+
+    await tester.tap(find.text('Overall spending').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '650');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Budget updated successfully.'), findsOneWidget);
+    expect(budgets._values.values.single.amount, '650');
+    await _expireTransientFeedback(tester);
+
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Budget deleted successfully.'), findsOneWidget);
+    expect(budgets._values, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final enabled in [false, true]) {
     for (final updating in [false, true]) {
       testWidgets(
@@ -228,6 +273,14 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(completed, isTrue);
+          expect(
+            find.text(
+              updating
+                  ? 'Transaction updated successfully.'
+                  : 'Transaction created successfully.',
+            ),
+            findsOneWidget,
+          );
           expect(
             playedAssets,
             enabled
@@ -1705,6 +1758,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lunch'), findsOneWidget);
+    await _expireTransientFeedback(tester);
     expect(
       repository.values.values.single.direction,
       TransactionDirection.income,
@@ -1764,6 +1818,8 @@ void main() {
     );
     await tester.tap(find.text('Save locally'));
     await tester.pumpAndSettle();
+    expect(find.text('Transaction updated successfully.'), findsOneWidget);
+    await _expireTransientFeedback(tester);
     await _scrollTransactionDetailToTop(tester);
     expect(
       find.byKey(const ValueKey('transaction-detail-summary-card')),
@@ -3583,7 +3639,9 @@ void main() {
           ),
         );
 
-        await tester.pumpWidget(const MaterialApp(home: PaymentSourcesPage()));
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: PaymentSourcesPage())),
+        );
         await tester.pumpAndSettle();
 
         // The saved payment source uses its branded mark in the list.
@@ -3623,7 +3681,9 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final finance = services<FinanceServices>();
-        await tester.pumpWidget(const MaterialApp(home: PaymentSourcesPage()));
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: PaymentSourcesPage())),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Add payment source'));
         await tester.pumpAndSettle();
@@ -3653,7 +3713,9 @@ void main() {
   }
 
   testWidgets('creates and archives a local payment source', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: PaymentSourcesPage()));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: PaymentSourcesPage())),
+    );
     await tester.pumpAndSettle();
 
     final revision = paymentSourceChanges.value;
@@ -3662,6 +3724,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(paymentSourceChanges.value, revision);
+    expect(find.text('Payment source created successfully.'), findsNothing);
 
     await tester.tap(find.byTooltip('Add payment source'));
     await tester.pumpAndSettle();
@@ -3670,10 +3733,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Travel card'), findsOneWidget);
+    expect(find.text('Payment source created successfully.'), findsOneWidget);
     expect(paymentSourceChanges.value, revision + 1);
+    await _expireTransientFeedback(tester);
+
+    await tester.tap(find.text('Travel card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit payment source'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Travel account');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Travel account'), findsOneWidget);
+    expect(find.text('Payment source updated successfully.'), findsOneWidget);
+    await _expireTransientFeedback(tester);
+
     await tester.tap(find.byTooltip('Archive payment source'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Archived'), findsOneWidget);
+    expect(find.text('Payment source archived successfully.'), findsOneWidget);
   });
 
   for (final action in ['Use existing', 'Create anyway', 'dismiss']) {
@@ -3744,7 +3821,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Payment source already exists'), findsNothing);
-      expect(find.byType(SnackBar), findsNothing);
+      if (action == 'Create anyway') {
+        expect(
+          find.text('Payment source created successfully.'),
+          findsOneWidget,
+        );
+      } else {
+        expect(find.byType(SnackBar), findsNothing);
+      }
       if (action == 'dismiss') {
         expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
         expect(tester.widget<TextField>(name).controller!.text, 'New account');
@@ -3852,6 +3936,7 @@ void main() {
     expect(paymentSources.saveCalls, 1);
     expect(paymentSources.values, isEmpty);
     expect(paymentSourceChanges.value, revision);
+    expect(find.text('Payment source created successfully.'), findsNothing);
 
     paymentSources.failSave = false;
     await tester.tap(save);
@@ -4216,6 +4301,8 @@ void main() {
       );
       await _submitEmbeddedTransactionSave(tester);
       await tester.pumpAndSettle();
+      expect(find.text('Transaction updated successfully.'), findsOneWidget);
+      await _expireTransientFeedback(tester);
       expect(
         find.byKey(const ValueKey('desktop-settlement-edit-warning')),
         findsNothing,
@@ -4259,6 +4346,8 @@ void main() {
       );
       await _submitEmbeddedTransactionSave(tester);
       await tester.pumpAndSettle();
+      expect(find.text('Transaction updated successfully.'), findsOneWidget);
+      await _expireTransientFeedback(tester);
       await tester.tap(
         find.byKey(
           const ValueKey('desktop-payment-settlement-settlement-panel-next'),
@@ -4297,6 +4386,7 @@ void main() {
         repository.values.containsKey('settlement-period-transaction'),
         isFalse,
       );
+      expect(find.text('Transaction deleted successfully.'), findsOneWidget);
       expect(find.byType(PaymentSettlementDetailPage), findsOneWidget);
       expect(find.byType(TransactionRow), findsNothing);
       expect(find.text('Updated again'), findsNothing);
@@ -5443,7 +5533,9 @@ void main() {
   testWidgets(
     'Master Data uses tight header spacing and exposes add in header',
     (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: MasterDataPage()));
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: MasterDataPage())),
+      );
       await tester.pumpAndSettle();
 
       final page = tester.widget<ButlerlyPage>(find.byType(ButlerlyPage));
@@ -5487,7 +5579,9 @@ void main() {
       Merchant(id: MerchantId('merchant-existing'), name: 'Corner Store'),
     );
 
-    await tester.pumpWidget(const MaterialApp(home: MasterDataPage()));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: MasterDataPage())),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('compact-section-3')));
     await tester.pumpAndSettle();
@@ -5504,6 +5598,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Corner Market'), findsOneWidget);
     expect(find.text('Corner Store'), findsNothing);
+    expect(find.text('Merchant updated successfully.'), findsOneWidget);
+    await _expireTransientFeedback(tester);
 
     await tester.tap(find.byKey(const ValueKey('master-data-add')));
     await tester.pumpAndSettle();
@@ -5515,14 +5611,19 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('New Merchant'), findsOneWidget);
+    expect(find.text('Merchant created successfully.'), findsOneWidget);
+    await _expireTransientFeedback(tester);
 
     await tester.tap(find.byTooltip('Deactivate').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('Archived'), findsOneWidget);
+    expect(find.text('Merchant archived successfully.'), findsOneWidget);
+    await _expireTransientFeedback(tester);
 
     await tester.tap(find.byTooltip('Reactivate').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('Archived'), findsNothing);
+    expect(find.text('Merchant reactivated successfully.'), findsOneWidget);
   });
 
   testWidgets('merchant editor manages aliases and normalization patterns', (
@@ -5536,7 +5637,9 @@ void main() {
     );
     await finance.saveMerchant(merchant);
 
-    await tester.pumpWidget(const MaterialApp(home: MasterDataPage()));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: MasterDataPage())),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('compact-section-3')));
     await tester.pumpAndSettle();
@@ -5577,7 +5680,9 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(const MaterialApp(home: MasterDataPage()));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: MasterDataPage())),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('compact-section-1')));
     await tester.pumpAndSettle();
@@ -6369,6 +6474,11 @@ void main() {
     expect(find.text('No possible duplicates found'), findsOneWidget);
     expect(await duplicateGroups.list(), isEmpty);
   });
+}
+
+Future<void> _expireTransientFeedback(WidgetTester tester) async {
+  await tester.pump(ButlerlyToast.transientDuration);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _openEditorForTest(

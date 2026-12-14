@@ -1,5 +1,6 @@
 import 'package:butlerly/design_system/components/butlerly_brand_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
@@ -51,32 +52,39 @@ class _DesktopPrimaryShellState extends State<DesktopPrimaryShell> {
         ),
       ),
       child: ButlerlyDesktopHeaderScope(
-        child: Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: Row(
-              children: [
-                _WidePrimaryNavigation(
-                  key: const ValueKey('primary-wide-navigation'),
-                  expanded: expanded,
-                  currentIndex: widget.currentIndex,
-                  onToggleExpanded: () => setState(() {
-                    if (narrow) {
-                      _expandedAtNarrowWidths = !expanded;
-                    } else {
-                      _expandedAtWideWidths = !expanded;
-                    }
-                  }),
-                  onParentSelected: widget.onSelected,
-                ),
-                Expanded(
-                  child: ColoredBox(
-                    key: const ValueKey('primary-wide-body-surface'),
-                    color: context.colors.background,
-                    child: SafeArea(bottom: false, child: widget.body),
+        child: ButlerlyToastViewport(
+          bottomInset: 0,
+          leftInset: expanded
+              ? ButlerlySize.wideNavigationExpandedWidth
+              : ButlerlySize.wideNavigationCollapsedWidth,
+          maxWidth: ButlerlySize.stateContentWidth,
+          child: Scaffold(
+            body: SafeArea(
+              bottom: false,
+              child: Row(
+                children: [
+                  _WidePrimaryNavigation(
+                    key: const ValueKey('primary-wide-navigation'),
+                    expanded: expanded,
+                    currentIndex: widget.currentIndex,
+                    onToggleExpanded: () => setState(() {
+                      if (narrow) {
+                        _expandedAtNarrowWidths = !expanded;
+                      } else {
+                        _expandedAtWideWidths = !expanded;
+                      }
+                    }),
+                    onParentSelected: widget.onSelected,
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: ColoredBox(
+                      key: const ValueKey('primary-wide-body-surface'),
+                      color: context.colors.background,
+                      child: SafeArea(bottom: false, child: widget.body),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -101,6 +101,10 @@ class _MasterDataPageState extends State<MasterDataPage> {
     return false;
   }
 
+  void _showSuccess(String key) {
+    if (mounted) ButlerlyToast.success(context, context.l10n.text(key));
+  }
+
   Future<void> _editExisting(Object value) async {
     final finance = _finance;
     if (finance == null) return;
@@ -139,11 +143,17 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess(
+        value.parentId == null
+            ? 'categoryUpdatedSuccess'
+            : 'subcategoryUpdatedSuccess',
+      );
     } else if (value is Tag) {
       final saved = await finance.saveTag(
         Tag(id: value.id, name: name, status: value.status),
       );
       if (!_accepted(saved)) return;
+      _showSuccess('tagUpdatedSuccess');
     }
     if (mounted) _refresh();
   }
@@ -174,6 +184,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
       patterns: draft.patterns,
     );
     if (!_accepted(result)) return;
+    _showSuccess('merchantUpdatedSuccess');
     if (mounted) _refresh();
   }
 
@@ -210,6 +221,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess('tagCreatedSuccess');
     } else if (index == 3) {
       final saved = await finance.saveMerchant(
         Merchant(
@@ -221,6 +233,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess('merchantCreatedSuccess');
     } else {
       final parent = index == 1 ? await _chooseParent() : null;
       if (!mounted || (index == 1 && parent == null)) return;
@@ -235,6 +248,9 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess(
+        index == 0 ? 'categoryCreatedSuccess' : 'subcategoryCreatedSuccess',
+      );
     }
     if (mounted) _refresh();
   }
@@ -435,9 +451,18 @@ class _MasterDataList extends StatelessWidget {
                             ? tag.archive()
                             : Tag(id: tag.id, name: tag.name),
                       );
+                      if (!context.mounted) return;
                       if (saved is ApplicationSuccess<Tag>) {
                         onChanged();
-                      } else if (context.mounted) {
+                        ButlerlyToast.success(
+                          context,
+                          context.l10n.text(
+                            tag.status == TagStatus.active
+                                ? 'tagArchivedSuccess'
+                                : 'tagReactivatedSuccess',
+                          ),
+                        );
+                      } else {
                         _showFailure(context);
                       }
                     },
@@ -475,9 +500,18 @@ class _MasterDataList extends StatelessWidget {
                                 isBuiltIn: merchant.isBuiltIn,
                               ),
                       );
+                      if (!context.mounted) return;
                       if (saved is ApplicationSuccess<Merchant>) {
                         onChanged();
-                      } else if (context.mounted) {
+                        ButlerlyToast.success(
+                          context,
+                          context.l10n.text(
+                            merchant.status == MerchantStatus.active
+                                ? 'merchantArchivedSuccess'
+                                : 'merchantReactivatedSuccess',
+                          ),
+                        );
+                      } else {
                         _showFailure(context);
                       }
                     },
@@ -523,9 +557,22 @@ class _MasterDataList extends StatelessWidget {
                               parentId: category.parentId,
                             ),
                     );
+                    if (!context.mounted) return;
                     if (saved is ApplicationSuccess<Category>) {
                       onChanged();
-                    } else if (context.mounted) {
+                      ButlerlyToast.success(
+                        context,
+                        context.l10n.text(
+                          category.status == CategoryStatus.active
+                              ? index == 0
+                                    ? 'categoryArchivedSuccess'
+                                    : 'subcategoryArchivedSuccess'
+                              : index == 0
+                              ? 'categoryReactivatedSuccess'
+                              : 'subcategoryReactivatedSuccess',
+                        ),
+                      );
+                    } else {
                       _showFailure(context);
                     }
                   },

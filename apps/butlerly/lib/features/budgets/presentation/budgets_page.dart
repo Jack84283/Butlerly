@@ -8,6 +8,7 @@ import 'package:butlerly/design_system/components/butlerly_budget_scope_icon.dar
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_desktop_panel_footer.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
@@ -402,7 +403,15 @@ class _BudgetsPageState extends State<BudgetsPage> {
         throw StateError('Monthly budget could not be saved.');
       }
       notifyBudgetsChanged();
-      if (mounted) _refresh();
+      if (mounted) {
+        _refresh();
+        ButlerlyToast.success(
+          context,
+          context.l10n.text(
+            existing == null ? 'budgetCreatedSuccess' : 'budgetUpdatedSuccess',
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = context.l10n.text('budgetSaveFailure'));
@@ -417,7 +426,13 @@ class _BudgetsPageState extends State<BudgetsPage> {
         throw StateError('Monthly budget could not be deleted.');
       }
       notifyBudgetsChanged();
-      if (mounted) _refresh();
+      if (mounted) {
+        _refresh();
+        ButlerlyToast.success(
+          context,
+          context.l10n.text('budgetDeletedSuccess'),
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = context.l10n.text('budgetSaveFailure'));
