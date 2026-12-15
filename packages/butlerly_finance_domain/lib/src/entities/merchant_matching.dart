@@ -98,13 +98,23 @@ UnmodifiableListView<MerchantNormalizationPattern> immutablePatterns(
 
 String normalizeMerchantName(String value) {
   var normalized = value.toLowerCase().trim();
+  // Square statement descriptors use an explicit `SQ *` marker. Strip only
+  // that marker, not a bare `sq`, so legitimate merchant names stay intact.
+  normalized = normalized.replaceFirst(RegExp(r'^sq\s*\*\s*'), '');
+  // Remove store/location identifiers only when the source marks them as
+  // identifiers. Standalone numbers can be business-significant (for example,
+  // Studio 54 or 76 Gas) and must remain part of the merchant identity.
+  normalized = normalized.replaceAll(
+    RegExp(r'\b(?:store|location)\s*#?\s*\d{2,}\b'),
+    ' ',
+  );
+  normalized = normalized.replaceAll(RegExp(r'#\s*\d{2,}\b'), ' ');
+  // Unmarked trailing statement IDs are commonly store or terminal numbers.
+  // Preserve shorter and non-trailing numbers that can identify the business.
+  normalized = normalized.replaceFirst(RegExp(r'\b\d{3,}$'), '');
   // Keep non-Latin merchant text intact; never transliterate into English.
   normalized = normalized.replaceAll(
     RegExp(r'[^\p{L}\p{N}]+', unicode: true),
-    ' ',
-  );
-  normalized = normalized.replaceAll(
-    RegExp(r'\b(store|location|#)?\s*\d{2,}\b'),
     ' ',
   );
   return normalized.replaceAll(RegExp(r'\s+'), ' ').trim();
