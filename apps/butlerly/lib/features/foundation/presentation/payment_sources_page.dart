@@ -946,6 +946,10 @@ class _DesktopPaymentSourceEditorState
       widget.onError(context.l10n.text('invalidLastFour'));
       return;
     }
+    if (_name.text.trim().isEmpty) {
+      widget.onError(context.l10n.text('paymentSourceNameRequired'));
+      return;
+    }
     final draft = PaymentSource(
       id:
           widget.existing?.id ??

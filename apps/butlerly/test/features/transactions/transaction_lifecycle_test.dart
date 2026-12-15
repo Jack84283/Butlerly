@@ -3888,6 +3888,31 @@ void main() {
     );
   }
 
+  testWidgets('desktop payment source rejects an empty name safely', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final saveCalls = paymentSources.saveCalls;
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: PaymentSourcesPage())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Add payment source'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '   ');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(paymentSources.saveCalls, saveCalls);
+    expect(find.text('Enter a payment source name.'), findsOneWidget);
+    expect(find.text('Add payment source'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final action in ['Use existing', 'Create anyway', 'dismiss']) {
     testWidgets('compact duplicate payment source: $action', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
