@@ -200,6 +200,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final width in [390.0, 1200.0]) {
+    testWidgets('unchanged budget edit is silent at ${width.toInt()}px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await budgets.save(
+        const Budget(
+          id: 'unchanged-budget',
+          scope: 'overall',
+          scopeId: null,
+          currency: 'USD',
+          amount: '500',
+        ),
+      );
+      final saveCalls = budgets.saveCalls;
+      final router = GoRouter(
+        initialLocation: '/budgets',
+        routes: [
+          GoRoute(
+            path: '/budgets',
+            builder: (_, _) => const Scaffold(body: BudgetsPage()),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Overall spending').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(budgets.saveCalls, saveCalls);
+      expect(find.text('Budget updated successfully.'), findsNothing);
+      expect(find.text('Edit budget'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final enabled in [false, true]) {
     for (final updating in [false, true]) {
       testWidgets(
@@ -266,6 +309,11 @@ void main() {
               find.byKey(const ValueKey('transaction-amount-field')),
               '17.00',
             );
+          } else {
+            await tester.enterText(
+              find.byKey(const ValueKey('transaction-amount-field')),
+              '21.00',
+            );
           }
           await _scrollEditorToSave(tester);
           await tester.tap(
@@ -296,6 +344,57 @@ void main() {
       );
     }
   }
+
+  testWidgets('unchanged transaction edit has no persistence or feedback', (
+    tester,
+  ) async {
+    final finance = services<FinanceServices>();
+    await finance.saveUserPreference(
+      UserPreference(
+        locale: 'en',
+        formattingLocale: 'en-US',
+        regionCode: 'US',
+        baseCurrency: CurrencyCode('USD'),
+        timeZoneId: 'UTC',
+        transactionSaveSoundEnabled: true,
+        firstUseCompleted: true,
+      ),
+    );
+    final created = await finance.createTransaction(
+      CreateTransactionCommand(
+        id: 'unchanged-transaction',
+        provenanceId: 'unchanged-transaction-provenance',
+        timing: KnownTransactionTime(DateTime.utc(2026, 11, 6, 12)),
+        money: Money(
+          amount: DecimalValue.parse('20.00'),
+          currency: CurrencyCode('USD'),
+        ),
+        direction: TransactionDirection.expense,
+        transactionDate: '2026-11-06',
+        description: 'Unchanged',
+      ),
+    );
+    final existing = (created as ApplicationSuccess<TransactionDto>).value;
+    final saveCalls = repository.saveCalls;
+    final playedAssets = <String>[];
+    ButlerlySoundFeedback.playbackForTesting = (assetPath) async {
+      playedAssets.add(assetPath);
+    };
+    addTearDown(() => ButlerlySoundFeedback.playbackForTesting = null);
+    TransactionEditorResult? result;
+
+    await _openEditorForTest(
+      tester,
+      existing: existing,
+      onResult: (value) => result = value,
+    );
+    await _tapEditorSave(tester);
+
+    expect(result, isA<TransactionEditorCancelled>());
+    expect(repository.saveCalls, saveCalls);
+    expect(find.text('Transaction updated successfully.'), findsNothing);
+    expect(playedAssets, isEmpty);
+  });
 
   testWidgets('Wide Transactions opens the existing detail in a side panel', (
     tester,
@@ -3753,6 +3852,42 @@ void main() {
     expect(find.text('Payment source archived successfully.'), findsOneWidget);
   });
 
+  for (final width in [390.0, 1200.0]) {
+    testWidgets(
+      'unchanged payment source edit is silent at ${width.toInt()}px',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await paymentSources.save(
+          PaymentSource(
+            id: PaymentSourceId('unchanged-source'),
+            name: 'No-op account',
+            type: PaymentSourceType.account,
+            displayIdentity: 'No-op account',
+            currency: 'USD',
+          ),
+        );
+        final saveCalls = paymentSources.saveCalls;
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: PaymentSourcesPage())),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('No-op account').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+
+        expect(paymentSources.saveCalls, saveCalls);
+        expect(find.text('Payment source updated successfully.'), findsNothing);
+        expect(find.text('Edit payment source'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final action in ['Use existing', 'Create anyway', 'dismiss']) {
     testWidgets('compact duplicate payment source: $action', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -5266,6 +5401,192 @@ void main() {
     );
   }
 
+  for (final desktop in [false, true]) {
+    testWidgets(
+      '${desktop ? 'desktop' : 'compact'} settlement operations publish only their own successful result',
+      (tester) async {
+        tester.view.physicalSize = desktop
+            ? const Size(1400, 950)
+            : const Size(430, 932);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final finance = services<FinanceServices>();
+        final source = PaymentSource(
+          id: PaymentSourceId('notification-card'),
+          name: 'Notification card',
+          type: PaymentSourceType.card,
+          currency: 'USD',
+        );
+        await finance.savePaymentSource(source);
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: PaymentSettlementsPage())),
+        );
+        await tester.pumpAndSettle();
+
+        Future<void> openActions() async {
+          await tester.tap(
+            desktop
+                ? find.byKey(
+                    const ValueKey('desktop-payment-settlement-actions-button'),
+                  )
+                : find.byTooltip('More'),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.byKey(const ValueKey('payment-settlements-add')));
+        await tester.pumpAndSettle();
+        final sourceField = tester.widget<ButlerlySelectField<String>>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is ButlerlySelectField<String> &&
+                widget.label == 'Payment source',
+          ),
+        );
+        sourceField.onChanged(source.id.value);
+        await tester.pumpAndSettle();
+        final createFields = find.descendant(
+          of: find.byType(ButlerlySheet),
+          matching: find.byType(TextFormField),
+        );
+        await tester.enterText(createFields.first, '75.25');
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Payment settlement created successfully.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Payment settlement updated successfully.'),
+          findsNothing,
+        );
+        expect(
+          find.text('Payment settlement status updated successfully.'),
+          findsNothing,
+        );
+        final settlementId = paymentSettlements.values.values.single.id.value;
+        await _expireTransientFeedback(tester);
+
+        await tester.tap(
+          desktop
+              ? find.byKey(ValueKey('desktop-payment-settlement-$settlementId'))
+              : find.text('Notification card').first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          desktop
+              ? find.byKey(
+                  const ValueKey('desktop-payment-settlement-edit-button'),
+                )
+              : find.byTooltip('Edit payment settlement'),
+        );
+        await tester.pumpAndSettle();
+        final editFields = find.descendant(
+          of: find.byType(ButlerlySheet),
+          matching: find.byType(TextFormField),
+        );
+        await tester.enterText(editFields.first, '80.25');
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Payment settlement updated successfully.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Payment settlement status updated successfully.'),
+          findsNothing,
+        );
+        await _expireTransientFeedback(tester);
+
+        final editSaveCalls = paymentSettlements.saveCalls;
+        await tester.tap(
+          desktop
+              ? find.byKey(
+                  const ValueKey('desktop-payment-settlement-edit-button'),
+                )
+              : find.byTooltip('Edit payment settlement'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+        expect(paymentSettlements.saveCalls, editSaveCalls);
+        expect(
+          find.text('Payment settlement updated successfully.'),
+          findsNothing,
+        );
+
+        await openActions();
+        await tester.tap(find.text('Mark as reconciled'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Payment settlement status updated successfully.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Payment settlement updated successfully.'),
+          findsNothing,
+        );
+        await _expireTransientFeedback(tester);
+
+        final unchangedStatusCalls = paymentSettlements.saveCalls;
+        await openActions();
+        await tester.tap(find.text('Mark as reconciled'));
+        await tester.pumpAndSettle();
+        expect(paymentSettlements.saveCalls, unchangedStatusCalls);
+        expect(
+          find.text('Payment settlement status updated successfully.'),
+          findsNothing,
+        );
+
+        final failedWrite = Completer<void>();
+        paymentSettlements.saveCompletion = failedWrite.future;
+        await openActions();
+        await tester.tap(find.text('Mark as needs review'));
+        await tester.pump();
+        failedWrite.completeError(
+          const RepositoryException(
+            RepositoryFailureCode.unavailable,
+            'save payment settlement',
+          ),
+        );
+        await tester.pumpAndSettle();
+        paymentSettlements.saveCompletion = null;
+        expect(
+          find.text('Payment settlement status updated successfully.'),
+          findsNothing,
+        );
+        expect(
+          find.text('Payment settlement updated successfully.'),
+          findsNothing,
+        );
+        await _expireTransientFeedback(tester);
+
+        await openActions();
+        await tester.tap(find.text('Remove'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove').last);
+        await tester.pumpAndSettle();
+        expect(paymentSettlements.values, isEmpty);
+        expect(
+          find.text('Payment settlement deleted successfully.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Payment settlement updated successfully.'),
+          findsNothing,
+        );
+        expect(
+          find.text('Payment settlement status updated successfully.'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'Compact settlement detail refreshes the list on Back after edit and status changes',
     (tester) async {
@@ -5624,6 +5945,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Archived'), findsNothing);
     expect(find.text('Merchant reactivated successfully.'), findsOneWidget);
+  });
+
+  testWidgets('unchanged master data edits do not persist or notify', (
+    tester,
+  ) async {
+    await categories.save(
+      Category(
+        id: CategoryId('unchanged-category'),
+        name: 'Unchanged category',
+        origin: CategoryOrigin.user,
+      ),
+    );
+    await tags.save(Tag(id: TagId('unchanged-tag'), name: 'Unchanged tag'));
+    await merchants.save(
+      Merchant(
+        id: MerchantId('unchanged-merchant'),
+        name: 'Unchanged merchant',
+      ),
+    );
+    final categorySaves = categories.saveCalls;
+    final tagSaves = tags.saveCalls;
+    final merchantConfigurationSaves = merchantMatchingConfiguration.saveCalls;
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: MasterDataPage())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Edit').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(categories.saveCalls, categorySaves);
+    expect(find.text('Category updated successfully.'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('compact-section-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(tags.saveCalls, tagSaves);
+    expect(find.text('Tag updated successfully.'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('compact-section-3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(merchantMatchingConfiguration.saveCalls, merchantConfigurationSaves);
+    expect(find.text('Merchant updated successfully.'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('merchant editor manages aliases and normalization patterns', (
@@ -6247,7 +6620,7 @@ void main() {
     'edit matching another transaction offers Continue Anyway and updates only A',
     (tester) async {
       TransactionEditorResult? result;
-      final a = _editorTransaction('edit-a');
+      final a = _editorTransaction('edit-a', amount: '10.00');
       final b = _editorTransaction('edit-b');
       await repository.save(a);
       await repository.save(b);
@@ -6256,6 +6629,7 @@ void main() {
         existing: TransactionDto.fromDomain(a),
         onResult: (value) => result = value,
       );
+      await tester.enterText(find.byType(TextFormField).at(0), '25');
       await _tapEditorSave(tester);
       expect(find.text('Possible duplicate'), findsOneWidget);
       await tester.tap(find.text('Continue anyway'));
@@ -6274,7 +6648,7 @@ void main() {
     'edit matching another transaction Use Existing preserves both records',
     (tester) async {
       TransactionEditorResult? result;
-      final a = _editorTransaction('edit-use-a');
+      final a = _editorTransaction('edit-use-a', amount: '10.00');
       final b = _editorTransaction('edit-use-b');
       await repository.save(a);
       await repository.save(b);
@@ -6283,6 +6657,7 @@ void main() {
         existing: TransactionDto.fromDomain(a),
         onResult: (value) => result = value,
       );
+      await tester.enterText(find.byType(TextFormField).at(0), '25');
       await _tapEditorSave(tester);
       await tester.tap(find.text('Use existing'));
       await tester.pumpAndSettle();
@@ -6298,11 +6673,12 @@ void main() {
   testWidgets(
     'edit matching another transaction Cancel preserves both records',
     (tester) async {
-      final a = _editorTransaction('edit-cancel-a');
+      final a = _editorTransaction('edit-cancel-a', amount: '10.00');
       final b = _editorTransaction('edit-cancel-b');
       await repository.save(a);
       await repository.save(b);
       await _openEditorForTest(tester, existing: TransactionDto.fromDomain(a));
+      await tester.enterText(find.byType(TextFormField).at(0), '25');
       await _tapEditorSave(tester);
       expect(find.text('Possible duplicate'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -6317,7 +6693,7 @@ void main() {
     'edit matching multiple transactions returns explicitly selected candidate',
     (tester) async {
       TransactionEditorResult? result;
-      final a = _editorTransaction('edit-multi-a');
+      final a = _editorTransaction('edit-multi-a', amount: '10.00');
       final b = _editorTransaction('edit-multi-b');
       final c = _editorTransaction('edit-multi-c');
       await repository.save(a);
@@ -6328,6 +6704,7 @@ void main() {
         existing: TransactionDto.fromDomain(a),
         onResult: (value) => result = value,
       );
+      await tester.enterText(find.byType(TextFormField).at(0), '25');
       await _tapEditorSave(tester);
       expect(find.byType(RadioListTile<String>), findsNWidgets(2));
       await tester.tap(find.byType(RadioListTile<String>).at(1));
@@ -6508,14 +6885,14 @@ Future<void> _tapEditorSave(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Transaction _editorTransaction(String id) {
+Transaction _editorTransaction(String id, {String amount = '25.00'}) {
   final now = DateTime.now().toUtc();
   final date = now.toLocal().toIso8601String().substring(0, 10);
   return Transaction(
     id: TransactionId(id),
     timing: const UnknownTransactionTime(UnknownTransactionTimeReason.unknown),
     money: Money(
-      amount: DecimalValue.parse('25.00'),
+      amount: DecimalValue.parse(amount),
       currency: CurrencyCode('USD'),
     ),
     direction: TransactionDirection.expense,
@@ -6665,6 +7042,7 @@ void _expectEditorSelection(WidgetTester tester, String label) {
 
 final class MemoryTransactionRepository implements TransactionRepository {
   final values = <String, Transaction>{};
+  int saveCalls = 0;
   TransactionRepositoryQuery? lastQuery;
   bool filterPeriodQueries = false;
   bool filterOccurredAtQueries = false;
@@ -6738,6 +7116,7 @@ final class MemoryTransactionRepository implements TransactionRepository {
 
   @override
   Future<void> save(Transaction transaction) async {
+    saveCalls++;
     if (saveGate case final pending?) await pending;
     values[transaction.id.value] = transaction;
   }
@@ -6928,6 +7307,7 @@ final class MemoryStatements
 
 final class MemoryMerchants implements MerchantRepository {
   final values = <String, Merchant>{};
+  int saveCalls = 0;
 
   @override
   Future<Merchant?> findById(MerchantId id) async => values[id.value];
@@ -6935,6 +7315,7 @@ final class MemoryMerchants implements MerchantRepository {
   Future<List<Merchant>> listAll() async => values.values.toList();
   @override
   Future<void> save(Merchant merchant) async {
+    saveCalls++;
     values[merchant.id.value] = merchant;
   }
 }
@@ -6985,7 +7366,7 @@ final class MemoryMerchantPatterns
 
 final class MemoryMerchantMatchingConfiguration
     implements MerchantMatchingConfigurationRepository {
-  const MemoryMerchantMatchingConfiguration(
+  MemoryMerchantMatchingConfiguration(
     this.merchants,
     this.aliases,
     this.patterns,
@@ -6994,6 +7375,7 @@ final class MemoryMerchantMatchingConfiguration
   final MemoryMerchants merchants;
   final MemoryMerchantAliases aliases;
   final MemoryMerchantPatterns patterns;
+  int saveCalls = 0;
 
   @override
   Future<void> saveConfiguration({
@@ -7001,6 +7383,7 @@ final class MemoryMerchantMatchingConfiguration
     required List<MerchantAlias> aliases,
     required List<MerchantNormalizationPattern> patterns,
   }) async {
+    saveCalls++;
     final merchantAliases = await this.aliases.listForMerchant(merchant.id);
     for (final alias in merchantAliases) {
       await this.aliases.remove(alias.id);
@@ -7062,12 +7445,14 @@ final class MemoryPaymentSources implements PaymentSourceRepository {
 
 final class _MemoryBudgets implements BudgetRepository {
   final _values = <String, Budget>{};
+  int saveCalls = 0;
 
   @override
   Future<List<Budget>> list() async => _values.values.toList();
 
   @override
   Future<void> save(Budget budget) async {
+    saveCalls++;
     _values[budget.id] = budget;
   }
 
@@ -7136,6 +7521,7 @@ final class MemoryPaymentSettlements implements PaymentSettlementRepository {
 
 final class MemoryCategories implements CategoryRepository {
   final values = <String, Category>{};
+  int saveCalls = 0;
 
   @override
   Future<Category?> findById(CategoryId id) async => values[id.value];
@@ -7143,12 +7529,14 @@ final class MemoryCategories implements CategoryRepository {
   Future<List<Category>> listAll() async => values.values.toList();
   @override
   Future<void> save(Category category) async {
+    saveCalls++;
     values[category.id.value] = category;
   }
 }
 
 final class MemoryTags implements TagRepository {
   final values = <String, Tag>{};
+  int saveCalls = 0;
 
   @override
   Future<Tag?> findById(TagId id) async => values[id.value];
@@ -7156,6 +7544,7 @@ final class MemoryTags implements TagRepository {
   Future<List<Tag>> listAll() async => values.values.toList();
   @override
   Future<void> save(Tag tag) async {
+    saveCalls++;
     values[tag.id.value] = tag;
   }
 }

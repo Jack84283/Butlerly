@@ -14,6 +14,13 @@ import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/material.dart';
 
+bool _sameStringValues(Iterable<String> left, Iterable<String> right) {
+  final leftValues = left.toSet();
+  final rightValues = right.toSet();
+  return leftValues.length == rightValues.length &&
+      leftValues.containsAll(rightValues);
+}
+
 class MasterDataPage extends StatefulWidget {
   const MasterDataPage({super.key});
 
@@ -133,6 +140,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
     if (value is Category) {
       final parent = value.parentId == null ? null : await _chooseParent();
       if (!mounted || (value.parentId != null && parent == null)) return;
+      if (name == value.name && parent == value.parentId) return;
       final saved = await finance.saveCategory(
         Category(
           id: value.id,
@@ -149,6 +157,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
             : 'subcategoryUpdatedSuccess',
       );
     } else if (value is Tag) {
+      if (name == value.name) return;
       final saved = await finance.saveTag(
         Tag(id: value.id, name: name, status: value.status),
       );
@@ -166,6 +175,17 @@ class _MasterDataPageState extends State<MasterDataPage> {
       builder: (_) => _MerchantEditorSheet(merchant: merchant),
     );
     if (!mounted || draft == null) return;
+    if (draft.name == merchant.name &&
+        _sameStringValues(
+          draft.aliases,
+          merchant.aliases.map((value) => value.alias),
+        ) &&
+        _sameStringValues(
+          draft.patterns,
+          merchant.normalizationPatterns.map((value) => value.pattern),
+        )) {
+      return;
+    }
     final update = finance.updateMerchantMatchingConfiguration;
     if (update == null) return;
     final result = await update(

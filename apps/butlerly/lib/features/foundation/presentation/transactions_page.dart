@@ -945,6 +945,33 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       currency: CurrencyCode(_currency.text.trim()),
     );
     final existing = widget.existing;
+    final description = _description.text.trim().isEmpty
+        ? null
+        : _description.text.trim();
+    final notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
+    final transactionDate = _shortDate(_date);
+    final timingUnchanged =
+        existing != null && (!_dateChanged || existing.occurredAt == _date);
+    if (existing != null &&
+        Money(
+              amount: DecimalValue.parse(existing.amount),
+              currency: CurrencyCode(existing.currency),
+            ) ==
+            money &&
+        existing.direction == _direction.name &&
+        existing.transactionDate == transactionDate &&
+        timingUnchanged &&
+        existing.description == description &&
+        existing.notes == notes &&
+        existing.merchantId == _merchantId &&
+        existing.categoryId == _categoryId &&
+        existing.subcategoryId == _subcategoryId &&
+        existing.paymentSourceId == _paymentSourceId &&
+        existing.tagIds.length == _tagIds.length &&
+        _tagIds.containsAll(existing.tagIds)) {
+      _complete(const TransactionEditorResult.cancelled());
+      return;
+    }
     final proposed = TransactionDto(
       id: existing?.id ?? '__proposed__',
       amount: money.amount.toString(),
@@ -952,12 +979,10 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       direction: _direction.name,
       status: TransactionStatus.active.name,
       reviewState: TransactionReviewState.clear.name,
-      transactionDate: _shortDate(_date),
+      transactionDate: transactionDate,
       createdAt: existing?.createdAt ?? DateTime.now().toUtc(),
       updatedAt: DateTime.now().toUtc(),
-      description: _description.text.trim().isEmpty
-          ? null
-          : _description.text.trim(),
+      description: description,
       paymentSourceId: _paymentSourceId,
       merchantId: _merchantId,
       categoryId: _categoryId,
@@ -1020,11 +1045,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
               timing: timing,
               money: money,
               direction: _direction,
-              transactionDate: _shortDate(_date),
-              description: _description.text.trim().isEmpty
-                  ? null
-                  : _description.text.trim(),
-              notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+              transactionDate: transactionDate,
+              description: description,
+              notes: notes,
               merchantId: _merchantId,
               categoryId: _categoryId,
               subcategoryId: _subcategoryId,
@@ -1038,11 +1061,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
               timing: timing,
               money: money,
               direction: _direction,
-              transactionDate: _shortDate(_date),
-              description: _description.text.trim().isEmpty
-                  ? null
-                  : _description.text.trim(),
-              notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+              transactionDate: transactionDate,
+              description: description,
+              notes: notes,
               merchantId: _merchantId,
               categoryId: _categoryId,
               subcategoryId: _subcategoryId,

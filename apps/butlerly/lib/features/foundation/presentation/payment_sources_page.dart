@@ -34,6 +34,18 @@ Future<List<PaymentSource>?> _listPaymentSourcesForDuplicateCheck(
   }
 }
 
+bool _samePaymentSource(PaymentSource left, PaymentSource right) =>
+    left.id == right.id &&
+    left.name == right.name &&
+    left.type == right.type &&
+    left.status == right.status &&
+    left.displayIdentity == right.displayIdentity &&
+    left.lastFour == right.lastFour &&
+    left.issuer == right.issuer &&
+    left.network == right.network &&
+    left.currency == right.currency &&
+    left.note == right.note;
+
 class PaymentSourcesPage extends StatefulWidget {
   const PaymentSourcesPage({
     this.ocrRecognizer,
@@ -263,6 +275,10 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
           note: note.text.trim().isEmpty ? null : note.text.trim(),
           status: existing?.status ?? PaymentSourceStatus.active,
         );
+        if (existing != null && _samePaymentSource(existing, draft)) {
+          Navigator.pop(context, false);
+          return;
+        }
         final listed = await _listPaymentSourcesForDuplicateCheck(finance);
         if (!context.mounted || route?.isCurrent != true) return;
         if (listed == null) {
@@ -667,9 +683,10 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
             onCommitChanged: (value) {
               if (mounted) setState(() => _desktopCommitting = value);
             },
-            onSaved: () {
+            onSaved: (changed) {
               final created = _desktopSelected == null;
               setState(() => _desktopEditorOpen = false);
+              if (!changed) return;
               _refresh();
               _showMessage(
                 context.l10n.text(
@@ -863,7 +880,7 @@ class _DesktopPaymentSourceEditor extends StatefulWidget {
   final CardScanResult? scanned;
   final VoidCallback onCancel;
   final ValueChanged<bool> onCommitChanged;
-  final VoidCallback onSaved;
+  final ValueChanged<bool> onSaved;
   final ValueChanged<String> onError;
 
   @override
@@ -929,6 +946,27 @@ class _DesktopPaymentSourceEditorState
       widget.onError(context.l10n.text('invalidLastFour'));
       return;
     }
+    final draft = PaymentSource(
+      id:
+          widget.existing?.id ??
+          PaymentSourceId('source-${DateTime.now().microsecondsSinceEpoch}'),
+      name: _name.text,
+      type: _type,
+      displayIdentity: _name.text,
+      lastFour: safeLastFour.isEmpty ? null : safeLastFour,
+      issuer: _issuer.text.trim().isEmpty ? null : _issuer.text.trim(),
+      network: _network,
+      currency: _currency.text.trim().toUpperCase(),
+      note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+      status: _active
+          ? PaymentSourceStatus.active
+          : PaymentSourceStatus.archived,
+    );
+    final existing = widget.existing;
+    if (existing != null && _samePaymentSource(existing, draft)) {
+      widget.onSaved(false);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final listed = await _listPaymentSourcesForDuplicateCheck(widget.finance);
@@ -966,29 +1004,10 @@ class _DesktopPaymentSourceEditorState
       final onCommitChanged = widget.onCommitChanged;
       onCommitChanged(true);
       try {
-        final result = await widget.finance.savePaymentSource(
-          PaymentSource(
-            id:
-                widget.existing?.id ??
-                PaymentSourceId(
-                  'source-${DateTime.now().microsecondsSinceEpoch}',
-                ),
-            name: _name.text,
-            type: _type,
-            displayIdentity: _name.text,
-            lastFour: safeLastFour.isEmpty ? null : safeLastFour,
-            issuer: _issuer.text.trim().isEmpty ? null : _issuer.text.trim(),
-            network: _network,
-            currency: _currency.text.trim().toUpperCase(),
-            note: _note.text.trim().isEmpty ? null : _note.text.trim(),
-            status: _active
-                ? PaymentSourceStatus.active
-                : PaymentSourceStatus.archived,
-          ),
-        );
+        final result = await widget.finance.savePaymentSource(draft);
         if (result is ApplicationSuccess<PaymentSource>) {
           notifyPaymentSourceChanged();
-          if (mounted) widget.onSaved();
+          if (mounted) widget.onSaved(true);
         } else if (mounted) {
           widget.onError(context.l10n.text('paymentSourceSaveFailed'));
         }

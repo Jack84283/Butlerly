@@ -398,6 +398,13 @@ class _BudgetsPageState extends State<BudgetsPage> {
         setState(() => _desktopEditor = null);
       }
       if (submitted == null) return;
+      if (existing != null &&
+          submitted.scope == existing.scope &&
+          submitted.scopeId == existing.scopeId &&
+          submitted.currency == existing.currency &&
+          submitted.amount == existing.amount) {
+        return;
+      }
       final saved = await _management.save(submitted);
       if (saved is! ApplicationSuccess<bool>) {
         throw StateError('Monthly budget could not be saved.');
