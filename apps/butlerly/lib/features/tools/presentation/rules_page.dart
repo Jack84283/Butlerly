@@ -121,6 +121,12 @@ class _RulesPageState extends State<RulesPage> {
     final finance = _finance;
     final save = finance?.saveTransactionRule;
     if (save == null) return;
+    if (current != null && _sameRuleDraft(draft, current)) {
+      if (_desktopEditing && mounted) {
+        setState(() => _desktopEditing = false);
+      }
+      return;
+    }
     final now = DateTime.now().toUtc();
     final rule = TransactionRule(
       id:
@@ -160,7 +166,9 @@ class _RulesPageState extends State<RulesPage> {
       return;
     }
     _showMessage(
-      context.l10n.text('ruleSaved'),
+      context.l10n.text(
+        current == null ? 'ruleCreatedSuccess' : 'ruleUpdatedSuccess',
+      ),
       status: ButlerlyToastStatus.success,
     );
     if (_desktopEditing) {
@@ -173,6 +181,7 @@ class _RulesPageState extends State<RulesPage> {
   }
 
   Future<void> _toggle(TransactionRule rule, bool enabled) async {
+    if (rule.enabled == enabled) return;
     final action = _finance?.setTransactionRuleEnabled;
     if (action == null) return;
     final result = await action(rule, enabled);
@@ -181,6 +190,10 @@ class _RulesPageState extends State<RulesPage> {
       _showMessage(context.l10n.text('ruleSaveFailed'));
       return;
     }
+    _showMessage(
+      context.l10n.text('ruleUpdatedSuccess'),
+      status: ButlerlyToastStatus.success,
+    );
     _refresh();
   }
 
@@ -204,7 +217,7 @@ class _RulesPageState extends State<RulesPage> {
       _selectedDesktopRuleId = null;
     }
     _showMessage(
-      context.l10n.text('ruleDeleted'),
+      context.l10n.text('ruleDeletedSuccess'),
       status: ButlerlyToastStatus.success,
     );
     _refresh();
@@ -838,6 +851,22 @@ final class _RuleDraft {
   final String? assignPaymentSourceId;
   final String? assignTagId;
 }
+
+bool _sameRuleDraft(_RuleDraft draft, TransactionRule rule) =>
+    draft.name == rule.name &&
+    draft.description == rule.description &&
+    draft.priority == rule.priority &&
+    draft.conditionMerchantId == rule.merchantId?.value &&
+    draft.conditionCategoryId == rule.categoryId?.value &&
+    draft.conditionPaymentSourceId == rule.paymentSourceId?.value &&
+    draft.conditionTagId == rule.tagId?.value &&
+    draft.descriptionContains == rule.descriptionContains &&
+    draft.rawCounterpartyContains == rule.rawCounterpartyContains &&
+    draft.assignMerchantId == rule.assignMerchantId?.value &&
+    draft.assignCategoryId == rule.assignCategoryId?.value &&
+    draft.assignSubcategoryId == rule.assignSubcategoryId?.value &&
+    draft.assignPaymentSourceId == rule.assignPaymentSourceId?.value &&
+    draft.assignTagId == rule.assignTagId?.value;
 
 class _RuleEditorSheet extends StatefulWidget {
   const _RuleEditorSheet({

@@ -261,13 +261,62 @@ void main() {
     await tester.pumpAndSettle();
 
     final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
-    expect(snackbar.margin, const EdgeInsets.fromLTRB(15, 5, 15, 86));
+    expect(snackbar.margin, const EdgeInsets.fromLTRB(16, 4, 16, 88));
     expect(
       tester
           .getRect(find.byKey(const ValueKey('butlerly-success-toast-content')))
           .bottom,
       lessThanOrEqualTo(tester.getRect(find.byKey(navigationKey)).top),
     );
+  });
+
+  testWidgets('wide toast stays centered in the active content area', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    late BuildContext toastContext;
+    late StateSetter setHostState;
+    var railWidth = 188.0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            setHostState = setState;
+            return ButlerlyToastViewport(
+              bottomInset: 0,
+              leftInset: railWidth,
+              maxWidth: 520,
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) {
+                    toastContext = context;
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    ButlerlyToast.success(toastContext, 'Saved');
+    await tester.pumpAndSettle();
+
+    SnackBar snackBar() => tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snackBar().margin, const EdgeInsets.fromLTRB(554, 4, 366, 12));
+
+    setHostState(() => railWidth = 72);
+    await tester.pumpAndSettle();
+    expect(snackBar().margin, const EdgeInsets.fromLTRB(496, 4, 424, 12));
+
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    expect(snackBar().margin, const EdgeInsets.fromLTRB(376, 4, 304, 12));
+    expect(tester.takeException(), isNull);
   });
 
   for (final size in [const Size(390, 800), const Size(834, 900)]) {
@@ -383,7 +432,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).margin,
-        const EdgeInsets.fromLTRB(15, 5, 15, 86),
+        const EdgeInsets.fromLTRB(16, 4, 16, 88),
       );
       expect(find.text('Cleanup pending'), findsOneWidget);
 
@@ -410,14 +459,14 @@ void main() {
       expect(find.text('Secondary information'), findsOneWidget);
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).margin,
-        const EdgeInsets.fromLTRB(15, 5, 15, 86),
+        const EdgeInsets.fromLTRB(16, 4, 16, 88),
       );
 
       setHostState(() => navigationInset = 92);
       await tester.pumpAndSettle();
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).margin,
-        const EdgeInsets.fromLTRB(15, 5, 15, 102),
+        const EdgeInsets.fromLTRB(16, 4, 16, 104),
       );
 
       ButlerlyToast.warningOn(

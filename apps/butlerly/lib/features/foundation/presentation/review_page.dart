@@ -350,6 +350,12 @@ class _ReviewPageState extends State<ReviewPage> {
       return;
     }
     await _refresh();
+    if (mounted) {
+      ButlerlyToast.success(
+        context,
+        context.l10n.text('repairCompletedSuccess'),
+      );
+    }
   }
 
   Future<bool> _close(ReviewItemDto item, {required bool dismiss}) async {

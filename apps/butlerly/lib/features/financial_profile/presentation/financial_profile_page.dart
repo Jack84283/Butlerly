@@ -165,7 +165,10 @@ final class _FinancialProfilePageState
     });
     if (complete) {
       if (widget.onboarding) {
+        final messenger = ScaffoldMessenger.of(context);
+        final message = context.l10n.text('financialProfileSaved');
         context.go('/');
+        ButlerlyToast.successOnNextFrame(messenger, message);
       } else {
         ButlerlyToast.success(
           context,

@@ -709,6 +709,40 @@ void main() {
     expect(await rules.listAll(), isEmpty);
     expect(find.text('No rules yet'), findsOneWidget);
   });
+
+  for (final width in [390.0, 1400.0]) {
+    testWidgets('unchanged rule edit is silent at ${width.toInt()}px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 950);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const _TestApp(child: RulesPage()));
+      await tester.pumpAndSettle();
+      final saveCalls = rules.saveCalls;
+
+      if (width >= 900) {
+        await tester.tap(
+          find.byKey(const ValueKey('desktop-rule-edit-rule.fuel')),
+        );
+      } else {
+        await tester.tap(find.byTooltip('Edit').first);
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('rule-editor-save')));
+      await tester.pumpAndSettle();
+
+      expect(rules.saveCalls, saveCalls);
+      expect(find.text('Rule updated successfully.'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('desktop-rule-editor-panel')),
+        findsNothing,
+      );
+      expect(find.byType(ButlerlySheet), findsNothing);
+      _expectNoFlutterError(tester);
+    });
+  }
 }
 
 void _expectNoFlutterError(WidgetTester tester) {
@@ -739,6 +773,7 @@ class _TestApp extends StatelessWidget {
 final class _RulesRepository implements TransactionRuleRepository {
   _RulesRepository(Iterable<TransactionRule> values) : values = values.toList();
   final List<TransactionRule> values;
+  int saveCalls = 0;
 
   @override
   Future<TransactionRule?> findById(TransactionRuleId id) async =>
@@ -754,6 +789,7 @@ final class _RulesRepository implements TransactionRuleRepository {
 
   @override
   Future<void> save(TransactionRule rule) async {
+    saveCalls++;
     values.removeWhere((value) => value.id == rule.id);
     values.add(rule);
   }

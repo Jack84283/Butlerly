@@ -14,6 +14,13 @@ import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/material.dart';
 
+bool _sameStringValues(Iterable<String> left, Iterable<String> right) {
+  final leftValues = left.toSet();
+  final rightValues = right.toSet();
+  return leftValues.length == rightValues.length &&
+      leftValues.containsAll(rightValues);
+}
+
 class MasterDataPage extends StatefulWidget {
   const MasterDataPage({super.key});
 
@@ -101,6 +108,10 @@ class _MasterDataPageState extends State<MasterDataPage> {
     return false;
   }
 
+  void _showSuccess(String key) {
+    if (mounted) ButlerlyToast.success(context, context.l10n.text(key));
+  }
+
   Future<void> _editExisting(Object value) async {
     final finance = _finance;
     if (finance == null) return;
@@ -129,6 +140,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
     if (value is Category) {
       final parent = value.parentId == null ? null : await _chooseParent();
       if (!mounted || (value.parentId != null && parent == null)) return;
+      if (name == value.name && parent == value.parentId) return;
       final saved = await finance.saveCategory(
         Category(
           id: value.id,
@@ -139,11 +151,18 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess(
+        value.parentId == null
+            ? 'categoryUpdatedSuccess'
+            : 'subcategoryUpdatedSuccess',
+      );
     } else if (value is Tag) {
+      if (name == value.name) return;
       final saved = await finance.saveTag(
         Tag(id: value.id, name: name, status: value.status),
       );
       if (!_accepted(saved)) return;
+      _showSuccess('tagUpdatedSuccess');
     }
     if (mounted) _refresh();
   }
@@ -156,6 +175,17 @@ class _MasterDataPageState extends State<MasterDataPage> {
       builder: (_) => _MerchantEditorSheet(merchant: merchant),
     );
     if (!mounted || draft == null) return;
+    if (draft.name == merchant.name &&
+        _sameStringValues(
+          draft.aliases,
+          merchant.aliases.map((value) => value.alias),
+        ) &&
+        _sameStringValues(
+          draft.patterns,
+          merchant.normalizationPatterns.map((value) => value.pattern),
+        )) {
+      return;
+    }
     final update = finance.updateMerchantMatchingConfiguration;
     if (update == null) return;
     final result = await update(
@@ -174,6 +204,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
       patterns: draft.patterns,
     );
     if (!_accepted(result)) return;
+    _showSuccess('merchantUpdatedSuccess');
     if (mounted) _refresh();
   }
 
@@ -210,6 +241,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess('tagCreatedSuccess');
     } else if (index == 3) {
       final saved = await finance.saveMerchant(
         Merchant(
@@ -221,6 +253,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess('merchantCreatedSuccess');
     } else {
       final parent = index == 1 ? await _chooseParent() : null;
       if (!mounted || (index == 1 && parent == null)) return;
@@ -235,6 +268,9 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ),
       );
       if (!_accepted(saved)) return;
+      _showSuccess(
+        index == 0 ? 'categoryCreatedSuccess' : 'subcategoryCreatedSuccess',
+      );
     }
     if (mounted) _refresh();
   }
@@ -435,9 +471,18 @@ class _MasterDataList extends StatelessWidget {
                             ? tag.archive()
                             : Tag(id: tag.id, name: tag.name),
                       );
+                      if (!context.mounted) return;
                       if (saved is ApplicationSuccess<Tag>) {
                         onChanged();
-                      } else if (context.mounted) {
+                        ButlerlyToast.success(
+                          context,
+                          context.l10n.text(
+                            tag.status == TagStatus.active
+                                ? 'tagArchivedSuccess'
+                                : 'tagReactivatedSuccess',
+                          ),
+                        );
+                      } else {
                         _showFailure(context);
                       }
                     },
@@ -475,9 +520,18 @@ class _MasterDataList extends StatelessWidget {
                                 isBuiltIn: merchant.isBuiltIn,
                               ),
                       );
+                      if (!context.mounted) return;
                       if (saved is ApplicationSuccess<Merchant>) {
                         onChanged();
-                      } else if (context.mounted) {
+                        ButlerlyToast.success(
+                          context,
+                          context.l10n.text(
+                            merchant.status == MerchantStatus.active
+                                ? 'merchantArchivedSuccess'
+                                : 'merchantReactivatedSuccess',
+                          ),
+                        );
+                      } else {
                         _showFailure(context);
                       }
                     },
@@ -523,9 +577,22 @@ class _MasterDataList extends StatelessWidget {
                               parentId: category.parentId,
                             ),
                     );
+                    if (!context.mounted) return;
                     if (saved is ApplicationSuccess<Category>) {
                       onChanged();
-                    } else if (context.mounted) {
+                      ButlerlyToast.success(
+                        context,
+                        context.l10n.text(
+                          category.status == CategoryStatus.active
+                              ? index == 0
+                                    ? 'categoryArchivedSuccess'
+                                    : 'subcategoryArchivedSuccess'
+                              : index == 0
+                              ? 'categoryReactivatedSuccess'
+                              : 'subcategoryReactivatedSuccess',
+                        ),
+                      );
+                    } else {
                       _showFailure(context);
                     }
                   },

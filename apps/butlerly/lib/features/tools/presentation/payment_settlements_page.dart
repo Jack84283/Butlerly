@@ -132,7 +132,7 @@ class _PaymentSettlementsPageState extends State<PaymentSettlementsPage> {
           _SettlementEditorSheet(sources: data.sources, save: save, id: id),
     );
     if (mounted && saved == true) {
-      _showMessage(context.l10n.text('paymentSettlementSaved'));
+      _showMessage(context.l10n.text('paymentSettlementCreatedSuccess'));
     }
   }
 
@@ -491,13 +491,17 @@ class _PaymentSettlementDetailPageState
     );
     if (!mounted || saved != true) return;
     _showMessage(
-      context.l10n.text('paymentSettlementSaved'),
+      context.l10n.text('paymentSettlementUpdatedSuccess'),
       status: ButlerlyToastStatus.success,
     );
     await _refresh();
   }
 
-  Future<void> _setStatus(PaymentSettlementStatus status) async {
+  Future<void> _setStatus(
+    PaymentSettlementStatus status,
+    PaymentSettlementStatus currentStatus,
+  ) async {
+    if (status == currentStatus) return;
     final setStatus = widget.finance.setPaymentSettlementStatus;
     if (setStatus == null) return;
     final result = await setStatus(widget.settlementId, status);
@@ -510,9 +514,18 @@ class _PaymentSettlementDetailPageState
       return;
     }
     await _refresh();
+    if (mounted) {
+      _showMessage(
+        context.l10n.text('paymentSettlementStatusUpdatedSuccess'),
+        status: ButlerlyToastStatus.success,
+      );
+    }
   }
 
-  Future<void> _showActions(BuildContext context) async {
+  Future<void> _showActions(
+    BuildContext context,
+    PaymentSettlementStatus currentStatus,
+  ) async {
     final action = await showButlerlySelectionSheet<_SettlementAction>(
       context: context,
       title: context.l10n.text('paymentSettlement'),
@@ -546,7 +559,7 @@ class _PaymentSettlementDetailPageState
       _SettlementAction.needsReview => PaymentSettlementStatus.needsReview,
       _SettlementAction.remove => PaymentSettlementStatus.open,
     };
-    await _setStatus(status);
+    await _setStatus(status, currentStatus);
   }
 
   Future<void> _remove() async {
@@ -570,15 +583,14 @@ class _PaymentSettlementDetailPageState
       _showMessage(context.l10n.text('dataPreserved'));
       return;
     }
-    _showMessage(
-      context.l10n.text('paymentSettlementRemoved'),
-      status: ButlerlyToastStatus.success,
-    );
+    final messenger = ScaffoldMessenger.of(context);
+    final message = context.l10n.text('paymentSettlementDeletedSuccess');
     if (widget.onClose case final close?) {
       close();
     } else {
       Navigator.of(context).pop(true);
     }
+    ButlerlyToast.successOnNextFrame(messenger, message);
   }
 
   void _showMessage(
@@ -666,7 +678,8 @@ class _PaymentSettlementDetailPageState
                         key: const ValueKey(
                           'desktop-payment-settlement-actions-button',
                         ),
-                        onPressed: () => _showActions(context),
+                        onPressed: () =>
+                            _showActions(context, settlement.status),
                         icon: const Icon(Icons.more_vert),
                         label: Text(context.l10n.text('more')),
                       ),
@@ -694,7 +707,7 @@ class _PaymentSettlementDetailPageState
                 ),
                 IconButton(
                   tooltip: context.l10n.text('more'),
-                  onPressed: () => _showActions(context),
+                  onPressed: () => _showActions(context, settlement.status),
                   icon: const Icon(Icons.more_vert),
                 ),
               ],
@@ -1899,6 +1912,31 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
       setState(() => _saveError = 'paymentSettlementPeriod');
       return;
     }
+    final currency = CurrencyCode(_currency.text.trim().toUpperCase());
+    final balance = _statementBalance.text.trim();
+    final description = _description.text.trim();
+    final reference = _externalReference.text.trim();
+    final payment = Money(
+      amount: DecimalValue.parse(_amount.text),
+      currency: currency,
+    );
+    final statementBalance = balance.isEmpty
+        ? null
+        : Money(amount: DecimalValue.parse(balance), currency: currency);
+    final existing = widget.existing?.settlement;
+    if (existing != null &&
+        existing.paymentSourceId == sourceId &&
+        existing.fundingPaymentSourceId == _fundingPaymentSourceId &&
+        existing.payment == payment &&
+        existing.paymentDate == _paymentDate.text.trim() &&
+        existing.periodStart == periodStart &&
+        existing.periodEnd == periodEnd &&
+        existing.statementBalance == statementBalance &&
+        existing.description == (description.isEmpty ? null : description) &&
+        existing.externalReference == (reference.isEmpty ? null : reference)) {
+      Navigator.pop(context, false);
+      return;
+    }
     final guard = _SettlementSavePopEntry();
     route!.registerPopEntry(guard);
     setState(() {
@@ -1907,27 +1945,18 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
     });
     var saved = false;
     try {
-      final currency = CurrencyCode(_currency.text.trim().toUpperCase());
-      final balance = _statementBalance.text.trim();
-      final description = _description.text.trim();
-      final reference = _externalReference.text.trim();
       final result = await widget.save(
         id: widget.id,
         paymentSourceId: sourceId,
         fundingPaymentSourceId: _fundingPaymentSourceId,
         clearFundingPaymentSource: _fundingPaymentSourceId == null,
-        payment: Money(
-          amount: DecimalValue.parse(_amount.text),
-          currency: currency,
-        ),
+        payment: payment,
         paymentDate: _paymentDate.text.trim(),
         periodStart: periodStart,
         periodEnd: periodEnd,
         status:
             widget.existing?.settlement.status ?? PaymentSettlementStatus.open,
-        statementBalance: balance.isEmpty
-            ? null
-            : Money(amount: DecimalValue.parse(balance), currency: currency),
+        statementBalance: statementBalance,
         description: description.isEmpty ? null : description,
         externalReference: reference.isEmpty ? null : reference,
       );
