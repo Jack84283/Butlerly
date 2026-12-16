@@ -17,7 +17,8 @@ void main() {
     final legacySchema = withoutV24MerchantGuards(current)
         .replaceFirst(
           '      normalized_alias TEXT NOT NULL,\n'
-              '      payment_source_id TEXT REFERENCES payment_sources(id),\n',
+              '      payment_source_id TEXT REFERENCES payment_sources(id),\n'
+              "      provenance TEXT NOT NULL DEFAULT 'unknown' CHECK(provenance IN ('unknown', 'userConfirmed', 'manual', 'inferred')),\n",
           '      normalized_alias TEXT NOT NULL,\n',
         )
         .replaceFirst(
@@ -218,6 +219,7 @@ void main() {
       whereArgs: ['alias.legacy'],
     )).single;
     expect(legacyAlias['payment_source_id'], isNull);
+    expect(legacyAlias['provenance'], 'unknown');
     expect(legacyAlias['created_at'], time);
     expect(legacyAlias['updated_at'], time);
     final squareAlias = (await upgraded.connection.query(
@@ -295,6 +297,7 @@ void main() {
         merchantId: MerchantId('scoped'),
         alias: 'ABC Services',
         paymentSourceId: PaymentSourceId('source-stable'),
+        provenance: MerchantAliasProvenance.userConfirmed,
         createdAt: DateTime.parse(time),
         updatedAt: DateTime.parse(time),
       ),
@@ -346,6 +349,12 @@ void main() {
         MerchantId('global'),
       )).map((value) => value.id.value),
       containsAll(['alias.square-canonical', 'alias.square']),
+    );
+    await upgraded.close();
+    await upgraded.open();
+    expect(
+      (await aliases.findById(MerchantAliasId('alias.scoped')))?.provenance,
+      MerchantAliasProvenance.userConfirmed,
     );
     expect(await upgraded.passesIntegrityCheck(), isTrue);
   });
