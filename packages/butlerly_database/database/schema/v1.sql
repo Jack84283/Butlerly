@@ -820,7 +820,8 @@ WHEN (EXISTS (
   WHERE (a.id = NEW.id AND a.merchant_id <> NEW.merchant_id)
      OR (a.id <> NEW.id AND a.merchant_id = NEW.merchant_id
          AND a.normalized_alias = NEW.normalized_alias
-         AND a.payment_source_id IS NEW.payment_source_id)
+         AND a.payment_source_id IS NEW.payment_source_id
+         AND a.status = NEW.status)
 ) OR (NEW.status = 'active' AND NOT EXISTS (
   SELECT 1 FROM merchant_alias_restore_context WHERE id = 1
 ) AND (
@@ -847,6 +848,7 @@ WHEN NEW.id <> OLD.id OR NEW.merchant_id <> OLD.merchant_id OR EXISTS (
   WHERE a.id <> OLD.id AND a.merchant_id = NEW.merchant_id
     AND a.normalized_alias = NEW.normalized_alias
     AND a.payment_source_id IS NEW.payment_source_id
+    AND a.status = NEW.status
 ) OR (
   NEW.status = 'active' AND
   NOT EXISTS (SELECT 1 FROM merchant_alias_restore_context WHERE id = 1) AND
