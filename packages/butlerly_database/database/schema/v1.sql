@@ -200,10 +200,10 @@ CREATE TABLE merchant_aliases (
       merchant_id TEXT NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
       alias TEXT NOT NULL,
       normalized_alias TEXT NOT NULL,
+      payment_source_id TEXT REFERENCES payment_sources(id),
       status TEXT NOT NULL DEFAULT 'active',
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(merchant_id, normalized_alias)
+      updated_at TEXT NOT NULL
     );
 
 CREATE TABLE merchant_normalization_patterns (
@@ -811,7 +811,7 @@ CREATE TABLE IF NOT EXISTS merchant_alias_restore_context (
 );
 
 CREATE INDEX IF NOT EXISTS idx_merchant_aliases_descriptor
-  ON merchant_aliases(normalized_alias, status, merchant_id);
+  ON merchant_aliases(normalized_alias, payment_source_id, status, merchant_id);
 
 CREATE TRIGGER IF NOT EXISTS merchant_alias_integrity_insert
 BEFORE INSERT ON merchant_aliases
@@ -819,17 +819,20 @@ WHEN (EXISTS (
   SELECT 1 FROM merchant_aliases a
   WHERE (a.id = NEW.id AND a.merchant_id <> NEW.merchant_id)
      OR (a.id <> NEW.id AND a.merchant_id = NEW.merchant_id
-         AND a.normalized_alias = NEW.normalized_alias)
+         AND a.normalized_alias = NEW.normalized_alias
+         AND a.payment_source_id IS NEW.payment_source_id)
 ) OR (NEW.status = 'active' AND NOT EXISTS (
   SELECT 1 FROM merchant_alias_restore_context WHERE id = 1
 ) AND (
   EXISTS (
     SELECT 1 FROM merchant_aliases a
     WHERE a.normalized_alias = NEW.normalized_alias
+      AND a.payment_source_id IS NEW.payment_source_id
       AND a.status = 'active' AND a.merchant_id <> NEW.merchant_id
   ) OR EXISTS (
     SELECT 1 FROM merchants m
-    WHERE m.normalized_name = NEW.normalized_alias
+    WHERE NEW.payment_source_id IS NULL
+      AND m.normalized_name = NEW.normalized_alias
       AND m.status = 'active' AND m.id <> NEW.merchant_id
   )
 )))
@@ -838,23 +841,28 @@ BEGIN
 END;
 
 CREATE TRIGGER IF NOT EXISTS merchant_alias_integrity_update
-BEFORE UPDATE OF id, merchant_id, normalized_alias, status ON merchant_aliases
+BEFORE UPDATE OF id, merchant_id, normalized_alias, payment_source_id, status ON merchant_aliases
 WHEN NEW.id <> OLD.id OR NEW.merchant_id <> OLD.merchant_id OR EXISTS (
   SELECT 1 FROM merchant_aliases a
   WHERE a.id <> OLD.id AND a.merchant_id = NEW.merchant_id
     AND a.normalized_alias = NEW.normalized_alias
+    AND a.payment_source_id IS NEW.payment_source_id
 ) OR (
   NEW.status = 'active' AND
   NOT EXISTS (SELECT 1 FROM merchant_alias_restore_context WHERE id = 1) AND
-  (NEW.normalized_alias <> OLD.normalized_alias OR NEW.status <> OLD.status)
+  (NEW.normalized_alias <> OLD.normalized_alias OR
+   NEW.payment_source_id IS NOT OLD.payment_source_id OR
+   NEW.status <> OLD.status)
   AND (
     EXISTS (
       SELECT 1 FROM merchant_aliases a
       WHERE a.normalized_alias = NEW.normalized_alias
+        AND a.payment_source_id IS NEW.payment_source_id
         AND a.status = 'active' AND a.merchant_id <> NEW.merchant_id
     ) OR EXISTS (
       SELECT 1 FROM merchants m
-      WHERE m.normalized_name = NEW.normalized_alias
+      WHERE NEW.payment_source_id IS NULL
+        AND m.normalized_name = NEW.normalized_alias
         AND m.status = 'active' AND m.id <> NEW.merchant_id
     )
   )
@@ -870,6 +878,7 @@ WHEN NEW.status = 'active'
   AND EXISTS (
   SELECT 1 FROM merchant_aliases a
   WHERE a.normalized_alias = NEW.normalized_name
+    AND a.payment_source_id IS NULL
     AND a.status = 'active' AND a.merchant_id <> NEW.id
 )
 BEGIN
@@ -885,16 +894,20 @@ WHEN NEW.status = 'active'
     EXISTS (
       SELECT 1 FROM merchant_aliases a
       WHERE a.normalized_alias = NEW.normalized_name
+        AND a.payment_source_id IS NULL
         AND a.status = 'active' AND a.merchant_id <> NEW.id
     ) OR EXISTS (
       SELECT 1 FROM merchant_aliases a
       JOIN merchant_aliases b ON a.normalized_alias = b.normalized_alias
       WHERE a.merchant_id = NEW.id AND b.merchant_id <> NEW.id
+        AND a.payment_source_id IS NULL
+        AND b.payment_source_id IS NULL
         AND a.status = 'active' AND b.status = 'active'
     ) OR EXISTS (
       SELECT 1 FROM merchant_aliases a
       JOIN merchants m ON a.normalized_alias = m.normalized_name
       WHERE a.merchant_id = NEW.id AND m.id <> NEW.id
+        AND a.payment_source_id IS NULL
         AND a.status = 'active' AND m.status = 'active'
     )
   )

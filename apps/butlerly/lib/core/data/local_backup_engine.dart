@@ -2126,7 +2126,10 @@ final class LocalBackupManager {
         'evidence_id': 'evidence_items',
         'payment_source_id': 'payment_sources',
       },
-      'merchant_aliases': {'merchant_id': 'merchants'},
+      'merchant_aliases': {
+        'merchant_id': 'merchants',
+        'payment_source_id': 'payment_sources',
+      },
       'merchant_normalization_patterns': {'merchant_id': 'merchants'},
       'merchants': {
         'default_category_id': 'categories',

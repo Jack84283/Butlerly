@@ -109,12 +109,13 @@ final class MerchantResolutionService {
 
   Future<Merchant?> resolve(
     String? text, {
+    PaymentSourceId? paymentSourceId,
     Future<List<Merchant>> Function()? loadCatalog,
     bool allowFuzzy = false,
   }) async {
     final normalized = normalizeMerchantName(text ?? '');
     if (normalized.isEmpty) return null;
-    final owners = await _exactOwners(normalized);
+    final owners = await _exactOwners(normalized, paymentSourceId);
     if (owners != null && owners.isNotEmpty) {
       return owners.length == 1 && owners.single.status == MerchantStatus.active
           ? owners.single
@@ -124,27 +125,41 @@ final class MerchantResolutionService {
     return resolveMerchantFromEvidence(
       values,
       text,
+      paymentSourceId: paymentSourceId,
       fallback: allowFuzzy
           ? () => _fuzzyMerchantMatch(values, normalized)
           : null,
     );
   }
 
-  Future<bool> hasAmbiguousOwnership(String? text) async {
+  Future<bool> hasAmbiguousOwnership(
+    String? text, {
+    PaymentSourceId? paymentSourceId,
+  }) async {
     final normalized = normalizeMerchantName(text ?? '');
     if (normalized.isEmpty) return false;
-    final owners = await _exactOwners(normalized);
+    final owners = await _exactOwners(normalized, paymentSourceId);
     if (owners != null && owners.isNotEmpty) {
       return owners.length > 1 || owners.single.status != MerchantStatus.active;
     }
-    return hasAmbiguousMerchantOwnership(await repository.listAll(), text);
+    return hasAmbiguousMerchantOwnership(
+      await repository.listAll(),
+      text,
+      paymentSourceId: paymentSourceId,
+    );
   }
 
-  Future<List<Merchant>?> _exactOwners(String normalized) async {
+  Future<List<Merchant>?> _exactOwners(
+    String normalized,
+    PaymentSourceId? paymentSourceId,
+  ) async {
     final source = repository;
     if (source is! IndexedMerchantDescriptorRepository) return null;
     return (source as IndexedMerchantDescriptorRepository)
-        .findExactDescriptorOwners(normalized);
+        .findExactDescriptorOwners(
+          normalized,
+          paymentSourceId: paymentSourceId,
+        );
   }
 
   // Recognize spacing variations without guessing a different business.
@@ -160,6 +175,7 @@ final class MerchantResolutionService {
           merchant.aliases.any(
             (alias) =>
                 alias.status == MerchantMatchingStatus.active &&
+                alias.paymentSourceId == null &&
                 alias.normalizedAlias.replaceAll(' ', '') == compact,
           );
     }).toList();
@@ -189,6 +205,7 @@ final class MerchantResolutionService {
         merchant.normalizedName,
         ...merchant.aliases
             .where((alias) => alias.status == MerchantMatchingStatus.active)
+            .where((alias) => alias.paymentSourceId == null)
             .map((alias) => alias.normalizedAlias),
       ];
       return names.any((name) {
@@ -231,9 +248,33 @@ final class MerchantResolutionService {
 }
 
 /// Exact ownership conflicts must not fall through to text reconciliation.
-bool hasAmbiguousMerchantOwnership(Iterable<Merchant> values, String? text) {
+bool hasAmbiguousMerchantOwnership(
+  Iterable<Merchant> values,
+  String? text, {
+  PaymentSourceId? paymentSourceId,
+}) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return false;
+  final scopedOwners = paymentSourceId == null
+      ? const <MerchantId>{}
+      : <MerchantId>{
+          for (final merchant in values)
+            if (merchant.aliases.any(
+              (alias) =>
+                  alias.status == MerchantMatchingStatus.active &&
+                  alias.paymentSourceId == paymentSourceId &&
+                  alias.normalizedAlias == normalized,
+            ))
+              merchant.id,
+        };
+  if (scopedOwners.isNotEmpty) {
+    return scopedOwners.length > 1 ||
+        !values.any(
+          (merchant) =>
+              merchant.id == scopedOwners.single &&
+              merchant.status == MerchantStatus.active,
+        );
+  }
   final exactOwners = <MerchantId>{
     for (final merchant in values)
       if ((merchant.status == MerchantStatus.active &&
@@ -241,6 +282,7 @@ bool hasAmbiguousMerchantOwnership(Iterable<Merchant> values, String? text) {
           merchant.aliases.any(
             (alias) =>
                 alias.status == MerchantMatchingStatus.active &&
+                alias.paymentSourceId == null &&
                 alias.normalizedAlias == normalized,
           ))
         merchant.id,
@@ -259,10 +301,29 @@ bool hasAmbiguousMerchantOwnership(Iterable<Merchant> values, String? text) {
 Merchant? resolveMerchantFromEvidence(
   Iterable<Merchant> values,
   String? text, {
+  PaymentSourceId? paymentSourceId,
   Merchant? Function()? fallback,
 }) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return null;
+  final scopedMatches = paymentSourceId == null
+      ? const <Merchant>[]
+      : values
+            .where(
+              (merchant) => merchant.aliases.any(
+                (alias) =>
+                    alias.status == MerchantMatchingStatus.active &&
+                    alias.paymentSourceId == paymentSourceId &&
+                    alias.normalizedAlias == normalized,
+              ),
+            )
+            .toList(growable: false);
+  if (scopedMatches.isNotEmpty) {
+    return scopedMatches.length == 1 &&
+            scopedMatches.single.status == MerchantStatus.active
+        ? scopedMatches.single
+        : null;
+  }
   if (hasAmbiguousMerchantOwnership(values, text)) return null;
   final matches = <_MerchantMatch>[];
   for (final merchant in values.where(
@@ -287,7 +348,9 @@ Merchant? resolveMerchantFromEvidence(
       );
     }
     for (final alias in merchant.aliases.where(
-      (value) => value.status == MerchantMatchingStatus.active,
+      (value) =>
+          value.status == MerchantMatchingStatus.active &&
+          value.paymentSourceId == null,
     )) {
       if (normalized == alias.normalizedAlias) {
         evidence.add(

@@ -722,9 +722,17 @@ final class StatementServices {
   Future<bool> _hasAmbiguousMerchant(StatementRow row) async {
     if (merchants == null || _merchantExplicitlySelected(row)) return false;
     final descriptor = _merchantDescriptor(row);
-    return MerchantResolutionService(
-      merchants!,
-    ).hasAmbiguousOwnership(descriptor.isEmpty ? row.description : descriptor);
+    return MerchantResolutionService(merchants!).hasAmbiguousOwnership(
+      descriptor.isEmpty ? row.description : descriptor,
+      paymentSourceId: await _merchantPaymentSourceId(row),
+    );
+  }
+
+  Future<PaymentSourceId?> _merchantPaymentSourceId(StatementRow row) async {
+    final value =
+        row.paymentSourceId ??
+        (await statements.findStatement(row.statementId))?.paymentSourceId;
+    return value == null ? null : PaymentSourceId(value);
   }
 
   Future<StatementRow> _resolveMerchantForAssessment(
@@ -751,9 +759,12 @@ final class StatementServices {
           ? row
           : _copyWithInferredMerchant(row, null);
     }
-    final merchant = await MerchantResolutionService(
-      merchants!,
-    ).resolve(text, loadCatalog: loadCatalog, allowFuzzy: true);
+    final merchant = await MerchantResolutionService(merchants!).resolve(
+      text,
+      paymentSourceId: await _merchantPaymentSourceId(row),
+      loadCatalog: loadCatalog,
+      allowFuzzy: true,
+    );
     if (merchant == null) {
       return row.merchantId == null
           ? row
@@ -1634,6 +1645,7 @@ final class StatementServices {
   }) => _runExclusive(
     () => runApplication('correct statement row and merchant mapping', () async {
       MerchantAlias? aliasToPersist;
+      final paymentSourceId = await _merchantPaymentSourceId(row);
       if (rememberMapping &&
           row.merchantId != null &&
           merchantAliases != null) {
@@ -1661,7 +1673,7 @@ final class StatementServices {
                     merchant.id != MerchantId(row.merchantId!),
               )
               .firstOrNull;
-          if (canonicalCollision != null) {
+          if (paymentSourceId == null && canonicalCollision != null) {
             throw const DomainValidationException(
               code: DomainErrorCode.invalidState,
               field: 'merchantAlias',
@@ -1673,6 +1685,7 @@ final class StatementServices {
               .where(
                 (alias) =>
                     alias.status == MerchantMatchingStatus.active &&
+                    alias.paymentSourceId == paymentSourceId &&
                     alias.normalizedAlias == normalized,
               )
               .toList();
@@ -1694,6 +1707,7 @@ final class StatementServices {
               ),
               merchantId: MerchantId(row.merchantId!),
               alias: descriptor,
+              paymentSourceId: paymentSourceId,
               createdAt: now,
               updatedAt: now,
             );
@@ -1744,6 +1758,9 @@ final class StatementServices {
             _hasPendingMerchantMapping(candidate) ||
             normalizeMerchantName(_merchantDescriptor(candidate)) !=
                 normalized) {
+          continue;
+        }
+        if (await _merchantPaymentSourceId(candidate) != paymentSourceId) {
           continue;
         }
         final repository = switch (statements) {

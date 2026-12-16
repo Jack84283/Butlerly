@@ -22,8 +22,12 @@ final class UpdateMerchantMatchingConfiguration {
   }) => runApplication('update merchant matching configuration', () async {
     final now = clock.now();
     final existingAliases = {
-      for (final value in merchant.aliases) value.alias: value,
+      for (final value in merchant.aliases)
+        if (value.paymentSourceId == null) value.alias: value,
     };
+    final scopedAliases = merchant.aliases
+        .where((value) => value.paymentSourceId != null)
+        .toList(growable: false);
     final savedAliases = [
       for (var index = 0; index < aliases.length; index++)
         MerchantAlias(
@@ -64,7 +68,7 @@ final class UpdateMerchantMatchingConfiguration {
       defaultCategoryId: merchant.defaultCategoryId,
       defaultSubcategoryId: merchant.defaultSubcategoryId,
       isBuiltIn: merchant.isBuiltIn,
-      aliases: savedAliases,
+      aliases: [...scopedAliases, ...savedAliases],
       normalizationPatterns: savedPatterns,
     );
     await repository.saveConfiguration(
@@ -107,6 +111,7 @@ final class SaveMerchantAlias {
       merchantId: MerchantId(merchantId),
       alias: alias,
       normalizedAlias: normalizedAlias,
+      paymentSourceId: existing?.paymentSourceId,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     );

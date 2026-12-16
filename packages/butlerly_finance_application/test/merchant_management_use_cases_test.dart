@@ -17,6 +17,14 @@ void main() {
         createdAt: createdAt,
         updatedAt: createdAt,
       );
+      final scopedAlias = MerchantAlias(
+        id: MerchantAliasId('alias.scoped'),
+        merchantId: MerchantId('merchant.costco'),
+        alias: 'Scoped statement descriptor',
+        paymentSourceId: PaymentSourceId('source-stable'),
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      );
       final existingPattern = MerchantNormalizationPattern(
         id: MerchantNormalizationPatternId('pattern.old'),
         merchantId: MerchantId('merchant.costco'),
@@ -34,7 +42,7 @@ void main() {
               id: MerchantId('merchant.costco'),
               name: 'Costco',
               rawName: 'COSTCO #1234',
-              aliases: [existingAlias],
+              aliases: [existingAlias, scopedAlias],
               normalizationPatterns: [existingPattern],
             ),
             aliases: const ['Costco old'],
@@ -47,6 +55,8 @@ void main() {
       expect(repository.aliases.single.alias, 'Costco old');
       expect(repository.aliases.single.id, existingAlias.id);
       expect(repository.aliases.single.createdAt, existingAlias.createdAt);
+      expect(repository.merchant?.aliases, contains(scopedAlias));
+      expect(repository.aliases, isNot(contains(scopedAlias)));
       expect(repository.patterns.single.pattern, 'COSTCO OLD');
       expect(repository.patterns.single.id, existingPattern.id);
       expect(repository.patterns.single.createdAt, existingPattern.createdAt);

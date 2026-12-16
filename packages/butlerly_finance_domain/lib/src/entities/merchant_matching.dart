@@ -11,6 +11,7 @@ final class MerchantAlias {
     required this.merchantId,
     required String alias,
     String? normalizedAlias,
+    this.paymentSourceId,
     this.status = MerchantMatchingStatus.active,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -31,6 +32,9 @@ final class MerchantAlias {
   final MerchantId merchantId;
   final String alias;
   final String normalizedAlias;
+
+  /// Null aliases are global. A value scopes this alias to that stable source.
+  final PaymentSourceId? paymentSourceId;
   final MerchantMatchingStatus status;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -40,6 +44,7 @@ final class MerchantAlias {
     merchantId: merchantId,
     alias: alias,
     normalizedAlias: normalizedAlias,
+    paymentSourceId: paymentSourceId,
     status: MerchantMatchingStatus.archived,
     createdAt: createdAt,
     updatedAt: at,

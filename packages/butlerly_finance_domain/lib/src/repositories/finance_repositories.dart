@@ -191,10 +191,14 @@ abstract interface class MerchantRepository {
   Future<List<Merchant>> listAll();
 }
 
-/// Optional indexed lookup capability. Returns active canonical and active alias owners,
-/// including archived merchants, so callers can reject ambiguous ownership.
+/// Optional indexed lookup capability. An applicable source-specific alias set
+/// precedes global alias/canonical owners. Owners include archived merchants so
+/// callers can reject ambiguous or inactive ownership without falling through.
 abstract interface class IndexedMerchantDescriptorRepository {
-  Future<List<Merchant>> findExactDescriptorOwners(String normalizedDescriptor);
+  Future<List<Merchant>> findExactDescriptorOwners(
+    String normalizedDescriptor, {
+    PaymentSourceId? paymentSourceId,
+  });
 }
 
 abstract interface class MerchantAliasRepository {

@@ -34,7 +34,53 @@ void main() {
     expect((manifest['backupId']! as String), isNotEmpty);
     expect(manifest['appVersion'], '1.0.0');
     expect(manifest['appBuild'], '1');
-    expect(manifest['schemaVersion'], 16);
+    expect(manifest['schemaVersion'], 17);
+  });
+
+  test('schema 16 merchant aliases restore as global aliases', () async {
+    final source = await _Fixture.create();
+    addTearDown(source.dispose);
+    final destination = await _Fixture.create();
+    addTearDown(destination.dispose);
+    const timestamp = '2026-12-15T12:00:00.000Z';
+    await source.database.database.insert('merchants', {
+      'id': 'merchant.schema16',
+      'name': 'Schema 16 Merchant',
+      'normalized_name': 'schema 16 merchant',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'LEGACY DESCRIPTOR',
+      'normalized_alias': 'legacy descriptor',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    final backup = File(path.join(source.root.path, 'schema16.butlerlybackup'));
+    await source.manager.createBackup(backup);
+    await _rewriteBackupMetadata(backup, (metadata) {
+      final manifest = (metadata['manifest']! as Map).cast<String, Object?>();
+      manifest['schemaVersion'] = 16;
+      final tables = (metadata['tables']! as Map).cast<String, Object?>();
+      final aliases = (tables['merchant_aliases']! as List).cast<Map>();
+      for (final alias in aliases) {
+        alias.remove('payment_source_id');
+      }
+    });
+
+    await destination.manager.restore(backup, mode: LocalRestoreMode.replace);
+
+    final restored = (await destination.database.database.query(
+      'merchant_aliases',
+      where: 'id = ?',
+      whereArgs: ['alias.schema16'],
+    )).single;
+    expect(restored['merchant_id'], 'merchant.schema16');
+    expect(restored['payment_source_id'], isNull);
   });
 
   test('backup and restore preserves the optional financial profile', () async {

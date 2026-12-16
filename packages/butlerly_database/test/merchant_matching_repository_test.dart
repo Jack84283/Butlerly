@@ -115,6 +115,7 @@ void main() {
         "EXPLAIN QUERY PLAN SELECT DISTINCT m.* FROM merchant_aliases a "
         "JOIN merchants m ON m.id = a.merchant_id "
         "WHERE a.normalized_alias = ? AND a.status = 'active' "
+        "AND a.payment_source_id IS NULL "
         "UNION SELECT m.* FROM merchants m "
         "WHERE m.normalized_name = ? AND m.status = 'active'",
         [alias.normalizedAlias, alias.normalizedAlias],
@@ -209,6 +210,173 @@ void main() {
       await Directory(directory.path).delete(recursive: true);
     }
   });
+
+  test(
+    'scoped aliases isolate sources and survive archive and restart',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'butlerly-scope-',
+      );
+      final databasePath = '${directory.path}/butlerly.db';
+      final schema = await File('database/schema/v1.sql').readAsString();
+      final now = DateTime.utc(2026, 12, 15, 12);
+      final sourceA = PaymentSource(
+        id: PaymentSourceId('source-a'),
+        name: 'Source A',
+        type: PaymentSourceType.card,
+      );
+      final sourceB = PaymentSource(
+        id: PaymentSourceId('source-b'),
+        name: 'Source B',
+        type: PaymentSourceType.card,
+      );
+      final global = Merchant(
+        id: MerchantId('merchant.global'),
+        name: 'Global',
+      );
+      final scopedA = Merchant(id: MerchantId('merchant.a'), name: 'Scoped A');
+      final scopedB = Merchant(id: MerchantId('merchant.b'), name: 'Scoped B');
+
+      Future<ButlerlyDatabase> openDatabase() async {
+        final value = ButlerlyDatabase(
+          factory: databaseFactoryFfi,
+          path: databasePath,
+          schemaSql: schema,
+        );
+        await value.open();
+        return value;
+      }
+
+      try {
+        var database = await openDatabase();
+        final sources = SqlitePaymentSourceRepository(database);
+        await sources.save(sourceA);
+        await sources.save(sourceB);
+        final merchants = SqliteMerchantRepository(database);
+        for (final merchant in [global, scopedA, scopedB]) {
+          await merchants.save(merchant);
+        }
+        final aliases = SqliteMerchantAliasRepository(database);
+        await aliases.save(
+          MerchantAlias(
+            id: MerchantAliasId('alias.global'),
+            merchantId: global.id,
+            alias: 'ABC Services',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        await aliases.save(
+          MerchantAlias(
+            id: MerchantAliasId('alias.a'),
+            merchantId: scopedA.id,
+            alias: 'ABC Services',
+            paymentSourceId: sourceA.id,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        await aliases.save(
+          MerchantAlias(
+            id: MerchantAliasId('alias.b'),
+            merchantId: scopedB.id,
+            alias: 'ABC Services',
+            paymentSourceId: sourceB.id,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+        expect(
+          (await merchants.findExactDescriptorOwners(
+            'abc services',
+            paymentSourceId: sourceA.id,
+          )).single.id,
+          scopedA.id,
+        );
+        expect(
+          (await merchants.findExactDescriptorOwners(
+            'abc services',
+            paymentSourceId: sourceB.id,
+          )).single.id,
+          scopedB.id,
+        );
+        expect(
+          (await merchants.findExactDescriptorOwners('abc services')).single.id,
+          global.id,
+        );
+        final conflict = MerchantAlias(
+          id: MerchantAliasId('alias.b.conflict'),
+          merchantId: scopedA.id,
+          alias: 'ABC Services',
+          paymentSourceId: sourceB.id,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await expectLater(
+          aliases.save(conflict),
+          throwsA(isA<RepositoryException>()),
+        );
+        await database.transaction((tx) async {
+          await tx.insert('merchant_alias_restore_context', {'id': 1});
+          await tx.insert('merchant_aliases', {
+            'id': conflict.id.value,
+            'merchant_id': conflict.merchantId.value,
+            'alias': conflict.alias,
+            'normalized_alias': conflict.normalizedAlias,
+            'payment_source_id': conflict.paymentSourceId!.value,
+            'status': conflict.status.name,
+            'created_at': conflict.createdAt.toIso8601String(),
+            'updated_at': conflict.updatedAt.toIso8601String(),
+          });
+          await tx.delete('merchant_alias_restore_context');
+        });
+        expect(
+          await merchants.findExactDescriptorOwners(
+            'abc services',
+            paymentSourceId: sourceB.id,
+          ),
+          hasLength(2),
+        );
+        await aliases.save(
+          conflict.archive(now.add(const Duration(minutes: 1))),
+        );
+        expect(
+          (await merchants.findExactDescriptorOwners(
+            'abc services',
+            paymentSourceId: sourceB.id,
+          )).single.id,
+          scopedB.id,
+        );
+        await sources.save(sourceA.archive());
+        expect(
+          (await merchants.findExactDescriptorOwners(
+            'abc services',
+            paymentSourceId: sourceA.id,
+          )).single.id,
+          scopedA.id,
+        );
+        await database.close();
+
+        database = await openDatabase();
+        final reopened = SqliteMerchantRepository(database);
+        expect(
+          (await reopened.findExactDescriptorOwners(
+            'abc services',
+            paymentSourceId: sourceA.id,
+          )).single.id,
+          scopedA.id,
+        );
+        final loaded = await SqliteMerchantAliasRepository(
+          database,
+        ).findById(MerchantAliasId('alias.a'));
+        expect(loaded?.paymentSourceId, sourceA.id);
+        await database.close();
+      } finally {
+        await Directory(directory.path).delete(recursive: true);
+      }
+    },
+  );
 
   test(
     'merchant matching configuration rolls back on a constraint failure',

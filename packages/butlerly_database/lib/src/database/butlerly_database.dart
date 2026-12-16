@@ -18,7 +18,7 @@ final class ButlerlyDatabase {
     this.targetVersion = databaseVersion,
   }) : assert(targetVersion >= 1 && targetVersion <= databaseVersion);
 
-  static const databaseVersion = 24;
+  static const databaseVersion = 25;
 
   final DatabaseFactory factory;
   final String path;

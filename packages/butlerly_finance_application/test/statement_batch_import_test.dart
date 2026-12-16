@@ -233,6 +233,101 @@ void main() {
     },
   );
 
+  test(
+    'source-specific exact aliases override only their stable source',
+    () async {
+      final global = Merchant(
+        id: MerchantId('global'),
+        name: 'Global Merchant',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.global'),
+            merchantId: MerchantId('global'),
+            alias: 'ABC Services',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final scoped = Merchant(
+        id: MerchantId('scoped'),
+        name: 'Scoped Merchant',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.scoped'),
+            merchantId: MerchantId('scoped'),
+            alias: 'ABC Services',
+            paymentSourceId: PaymentSourceId('source-b'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final repository = _IndexedMerchants([global, scoped]);
+      final resolver = MerchantResolutionService(repository);
+
+      expect(
+        (await resolver.resolve(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-b'),
+        ))?.id,
+        scoped.id,
+      );
+      expect(
+        (await resolver.resolve(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-a'),
+        ))?.id,
+        global.id,
+      );
+      expect((await resolver.resolve('ABC SERVICES'))?.id, global.id);
+      expect(repository.catalogReads, 0);
+    },
+  );
+
+  test(
+    'same-source exact conflicts are ambiguous and never fall back',
+    () async {
+      Merchant scoped(String id) => Merchant(
+        id: MerchantId(id),
+        name: '$id merchant',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.$id'),
+            merchantId: MerchantId(id),
+            alias: 'ABC Services',
+            paymentSourceId: PaymentSourceId('source-b'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final repository = _IndexedMerchants([
+        scoped('one'),
+        scoped('two'),
+        Merchant(id: MerchantId('fallback'), name: 'ABC Services'),
+      ]);
+      final resolver = MerchantResolutionService(repository);
+
+      expect(
+        await resolver.resolve(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-b'),
+          allowFuzzy: true,
+        ),
+        isNull,
+      );
+      expect(
+        await resolver.hasAmbiguousOwnership(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-b'),
+        ),
+        isTrue,
+      );
+      expect(repository.catalogReads, 0);
+    },
+  );
+
   test('indexed ambiguity and archived ownership block fallback', () async {
     final active = Merchant(id: MerchantId('active'), name: 'Example Shop');
     final archived = Merchant(
@@ -739,6 +834,49 @@ void main() {
         statements.rows.singleWhere((row) => row.id == unrelated.id).merchantId,
         isNull,
       );
+    },
+  );
+
+  test(
+    'explicit correction remembers a source-scoped alias without financial writes',
+    () async {
+      final before = await transactions.listAll();
+      final merchant = Merchant(
+        id: MerchantId('merchant.scoped'),
+        name: 'Scoped',
+      );
+      final aliases = _Aliases();
+      statements.assignedSource = 'source-stable-id';
+      final mappedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([merchant]),
+        merchantAliases: aliases,
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final selected = _row(
+        'scoped-selected',
+        merchantDescriptor: 'ABC SERVICES #1234',
+        merchantId: merchant.id.value,
+        dispositionReason: 'userCorrected',
+      );
+      await statements.saveRows([selected]);
+
+      final result = await mappedService.correctAndRememberMerchant(
+        selected,
+        rememberMapping: true,
+      );
+
+      expect(result, isA<ApplicationSuccess<void>>());
+      expect(
+        aliases.values.single.paymentSourceId,
+        PaymentSourceId('source-stable-id'),
+      );
+      expect(aliases.values.single.normalizedAlias, 'abc services');
+      expect(await transactions.listAll(), orderedEquals(before));
     },
   );
 
@@ -2856,15 +2994,30 @@ final class _IndexedMerchants
 
   @override
   Future<List<Merchant>> findExactDescriptorOwners(
-    String normalizedDescriptor,
-  ) async {
+    String normalizedDescriptor, {
+    PaymentSourceId? paymentSourceId,
+  }) async {
     lookups.add(normalizedDescriptor);
+    final scoped = paymentSourceId == null
+        ? const <Merchant>[]
+        : owners
+              .where(
+                (merchant) => merchant.aliases.any(
+                  (alias) =>
+                      alias.status == MerchantMatchingStatus.active &&
+                      alias.paymentSourceId == paymentSourceId &&
+                      alias.normalizedAlias == normalizedDescriptor,
+                ),
+              )
+              .toList(growable: false);
+    if (scoped.isNotEmpty) return scoped;
     return owners.where((merchant) {
       return (merchant.status == MerchantStatus.active &&
               merchant.normalizedName == normalizedDescriptor) ||
           merchant.aliases.any(
             (alias) =>
                 alias.status == MerchantMatchingStatus.active &&
+                alias.paymentSourceId == null &&
                 alias.normalizedAlias == normalizedDescriptor,
           );
     }).toList();
