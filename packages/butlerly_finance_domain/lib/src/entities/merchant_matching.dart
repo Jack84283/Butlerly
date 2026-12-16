@@ -5,6 +5,8 @@ import '../value_objects/domain_id.dart';
 
 enum MerchantMatchingStatus { active, archived }
 
+enum MerchantAliasProvenance { unknown, userConfirmed, manual, inferred }
+
 final class MerchantAlias {
   MerchantAlias({
     required this.id,
@@ -12,6 +14,7 @@ final class MerchantAlias {
     required String alias,
     String? normalizedAlias,
     this.paymentSourceId,
+    this.provenance = MerchantAliasProvenance.unknown,
     this.status = MerchantMatchingStatus.active,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -35,6 +38,7 @@ final class MerchantAlias {
 
   /// Null aliases are global. A value scopes this alias to that stable source.
   final PaymentSourceId? paymentSourceId;
+  final MerchantAliasProvenance provenance;
   final MerchantMatchingStatus status;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -45,6 +49,7 @@ final class MerchantAlias {
     alias: alias,
     normalizedAlias: normalizedAlias,
     paymentSourceId: paymentSourceId,
+    provenance: provenance,
     status: MerchantMatchingStatus.archived,
     createdAt: createdAt,
     updatedAt: at,
