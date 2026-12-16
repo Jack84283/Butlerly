@@ -178,7 +178,9 @@ class _MasterDataPageState extends State<MasterDataPage> {
     if (draft.name == merchant.name &&
         _sameStringValues(
           draft.aliases,
-          merchant.aliases.map((value) => value.alias),
+          merchant.aliases
+              .where((value) => value.paymentSourceId == null)
+              .map((value) => value.alias),
         ) &&
         _sameStringValues(
           draft.patterns,
@@ -851,7 +853,10 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
     super.initState();
     _name = TextEditingController(text: widget.merchant.name);
     _aliases = TextEditingController(
-      text: widget.merchant.aliases.map((value) => value.alias).join('\n'),
+      text: widget.merchant.aliases
+          .where((value) => value.paymentSourceId == null)
+          .map((value) => value.alias)
+          .join('\n'),
     );
     _patterns = TextEditingController(
       text: widget.merchant.normalizationPatterns

@@ -82,6 +82,48 @@ void main() {
       'created_at': time,
       'updated_at': time,
     });
+    await legacy.connection.insert('merchant_aliases', {
+      'id': 'alias.square',
+      'merchant_id': 'global',
+      'alias': 'SQ *ABC Cafe',
+      'normalized_alias': 'sq abc cafe',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
+    await legacy.connection.insert('categories', {
+      'id': 'category.cafe',
+      'name': 'Cafe',
+      'origin': 'user',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
+    await legacy.connection.insert('transactions', {
+      'id': 'transaction.square',
+      'occurred_at': time,
+      'amount_coefficient': '1000',
+      'amount_scale': 2,
+      'currency': 'USD',
+      'direction': 'expense',
+      'source_type': 'manual',
+      'status': 'active',
+      'description': 'SQ *ABC Cafe',
+      'category_id': 'category.cafe',
+      'created_at': time,
+      'updated_at': time,
+      'normalized_description': 'sq abc cafe',
+    });
+    await legacy.connection.insert('provenances', {
+      'id': 'provenance.square',
+      'source_type': 'userEntry',
+      'captured_at': time,
+      'original_representation': 'SQ *ABC Cafe',
+    });
+    await legacy.connection.insert('transaction_provenances', {
+      'transaction_id': 'transaction.square',
+      'provenance_id': 'provenance.square',
+    });
     await legacy.close();
 
     await upgraded.open();
@@ -94,6 +136,25 @@ void main() {
     expect(legacyAlias['payment_source_id'], isNull);
     expect(legacyAlias['created_at'], time);
     expect(legacyAlias['updated_at'], time);
+    final squareAlias = (await upgraded.connection.query(
+      'merchant_aliases',
+      where: 'id = ?',
+      whereArgs: ['alias.square'],
+    )).single;
+    expect(squareAlias['normalized_alias'], 'abc cafe');
+    final squareTransaction = (await upgraded.connection.query(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: ['transaction.square'],
+    )).single;
+    expect(squareTransaction['normalized_description'], 'abc cafe');
+    final historical = SqliteTransactionRepository(upgraded);
+    expect(
+      await historical.findClassificationCandidates(
+        normalizedDescription: normalizeMerchantName('SQ *ABC Cafe'),
+      ),
+      hasLength(1),
+    );
 
     final aliases = SqliteMerchantAliasRepository(upgraded);
     await aliases.save(

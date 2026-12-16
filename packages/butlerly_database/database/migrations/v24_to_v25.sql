@@ -20,9 +20,29 @@ INSERT INTO merchant_aliases_v25 (
   status, created_at, updated_at
 )
 SELECT
-  id, merchant_id, alias, normalized_alias, NULL,
+  id, merchant_id, alias,
+  CASE
+    WHEN lower(replace(replace(trim(alias), ' ', ''), char(9), '')) LIKE 'sq*%'
+      AND lower(normalized_alias) LIKE 'sq %'
+    THEN ltrim(substr(normalized_alias, 4))
+    ELSE normalized_alias
+  END,
+  NULL,
   status, created_at, updated_at
 FROM merchant_aliases;
+
+-- v24 normalization retained Square's explicit `SQ *` marker as `sq `.
+-- Re-key historical classification evidence using the persisted raw source.
+UPDATE transactions
+SET normalized_description = ltrim(substr(normalized_description, 4))
+WHERE lower(
+    replace(
+      replace(trim(COALESCE(description, raw_counterparty, '')), ' ', ''),
+      char(9),
+      ''
+    )
+  ) LIKE 'sq*%'
+  AND lower(normalized_description) LIKE 'sq %';
 
 DROP TABLE merchant_aliases;
 ALTER TABLE merchant_aliases_v25 RENAME TO merchant_aliases;

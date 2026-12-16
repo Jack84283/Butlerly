@@ -6066,6 +6066,72 @@ void main() {
     );
   });
 
+  testWidgets('merchant editor cannot expand a source-scoped alias globally', (
+    tester,
+  ) async {
+    final finance = services<FinanceServices>();
+    final now = DateTime.utc(2026, 12, 1);
+    final globalAlias = MerchantAlias(
+      id: MerchantAliasId('alias.global-editor'),
+      merchantId: MerchantId('merchant-scoped-editor'),
+      alias: 'Global descriptor',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final scopedAlias = MerchantAlias(
+      id: MerchantAliasId('alias.scoped-editor'),
+      merchantId: MerchantId('merchant-scoped-editor'),
+      alias: 'Source-only descriptor',
+      paymentSourceId: PaymentSourceId('source.editor'),
+      createdAt: now,
+      updatedAt: now,
+    );
+    final merchant = Merchant(
+      id: MerchantId('merchant-scoped-editor'),
+      name: 'Scoped merchant',
+      aliases: [globalAlias, scopedAlias],
+    );
+    await finance.saveMerchant(merchant);
+    await merchantAliases.save(globalAlias);
+    await merchantAliases.save(scopedAlias);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: MasterDataPage())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('compact-section-3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined).first);
+    await tester.pumpAndSettle();
+
+    final aliasField = tester.widget<TextField>(find.byType(TextField).at(1));
+    expect(aliasField.controller!.text, 'Global descriptor');
+    await tester.enterText(find.byType(TextField).first, 'Renamed merchant');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final savedAliases = await merchantAliases.listForMerchant(merchant.id);
+    expect(savedAliases, hasLength(2));
+    expect(
+      savedAliases.where((value) => value.alias == 'Source-only descriptor'),
+      hasLength(1),
+    );
+    expect(
+      savedAliases
+          .singleWhere((value) => value.alias == 'Source-only descriptor')
+          .paymentSourceId,
+      PaymentSourceId('source.editor'),
+    );
+    expect(
+      savedAliases.where(
+        (value) =>
+            value.alias == 'Source-only descriptor' &&
+            value.paymentSourceId == null,
+      ),
+      isEmpty,
+    );
+  });
+
   testWidgets('Master Data chooses subcategory parent in a bottom sheet', (
     tester,
   ) async {
@@ -7411,7 +7477,9 @@ final class MemoryMerchantMatchingConfiguration
     saveCalls++;
     final merchantAliases = await this.aliases.listForMerchant(merchant.id);
     for (final alias in merchantAliases) {
-      await this.aliases.remove(alias.id);
+      if (alias.paymentSourceId == null) {
+        await this.aliases.remove(alias.id);
+      }
     }
     final merchantPatterns = await this.patterns.listForMerchant(merchant.id);
     for (final pattern in merchantPatterns) {
