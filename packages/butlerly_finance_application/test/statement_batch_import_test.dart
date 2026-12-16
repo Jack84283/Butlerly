@@ -876,6 +876,10 @@ void main() {
         PaymentSourceId('source-stable-id'),
       );
       expect(aliases.values.single.normalizedAlias, 'abc services');
+      expect(
+        aliases.values.single.provenance,
+        MerchantAliasProvenance.userConfirmed,
+      );
       expect(await transactions.listAll(), orderedEquals(before));
     },
   );
