@@ -67,6 +67,15 @@ void main() {
       'updated_at': timestamp,
     });
     await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-archived',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'ABC Cafe',
+      'normalized_alias': 'abc cafe',
+      'status': 'archived',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
       'id': 'alias.schema16-number',
       'merchant_id': 'merchant.schema16',
       'alias': '76 Gas',
@@ -141,6 +150,13 @@ void main() {
       expect(restored['merchant_id'], 'merchant.schema16');
       expect(restored['payment_source_id'], isNull);
       expect(restored['normalized_alias'], 'abc cafe');
+      final archived = (await destination.database.database.query(
+        'merchant_aliases',
+        where: 'id = ?',
+        whereArgs: ['alias.schema16-archived'],
+      )).single;
+      expect(archived['status'], 'archived');
+      expect(archived['normalized_alias'], 'abc cafe');
       final descriptor = normalizeMerchantName('SQ *ABC Cafe');
       final owners = await SqliteMerchantRepository(
         destination.database.persistenceDatabase,
