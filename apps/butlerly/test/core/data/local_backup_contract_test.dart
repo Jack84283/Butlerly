@@ -40,9 +40,15 @@ void main() {
   test('schema 16 merchant aliases restore as global aliases', () async {
     final source = await _Fixture.create();
     addTearDown(source.dispose);
-    final destination = await _Fixture.create();
-    addTearDown(destination.dispose);
     const timestamp = '2026-12-15T12:00:00.000Z';
+    await source.database.database.insert('categories', {
+      'id': 'category.schema16',
+      'name': 'Schema 16 Category',
+      'origin': 'user',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
     await source.database.database.insert('merchants', {
       'id': 'merchant.schema16',
       'name': 'Schema 16 Merchant',
@@ -54,12 +60,25 @@ void main() {
     await source.database.database.insert('merchant_aliases', {
       'id': 'alias.schema16',
       'merchant_id': 'merchant.schema16',
-      'alias': 'LEGACY DESCRIPTOR',
-      'normalized_alias': 'legacy descriptor',
+      'alias': 'SQ *ABC Cafe',
+      'normalized_alias': 'sq abc cafe',
       'status': 'active',
       'created_at': timestamp,
       'updated_at': timestamp,
     });
+    await source.insertTransaction(
+      'transaction.schema16',
+      description: 'SQ *ABC Cafe',
+    );
+    await source.database.database.update(
+      'transactions',
+      {
+        'category_id': 'category.schema16',
+        'normalized_description': 'sq abc cafe',
+      },
+      where: 'id = ?',
+      whereArgs: ['transaction.schema16'],
+    );
     final backup = File(path.join(source.root.path, 'schema16.butlerlybackup'));
     await source.manager.createBackup(backup);
     await _rewriteBackupMetadata(backup, (metadata) {
@@ -72,15 +91,28 @@ void main() {
       }
     });
 
-    await destination.manager.restore(backup, mode: LocalRestoreMode.replace);
+    for (final mode in [LocalRestoreMode.replace, LocalRestoreMode.merge]) {
+      final destination = await _Fixture.create();
+      addTearDown(destination.dispose);
+      await destination.manager.restore(backup, mode: mode);
 
-    final restored = (await destination.database.database.query(
-      'merchant_aliases',
-      where: 'id = ?',
-      whereArgs: ['alias.schema16'],
-    )).single;
-    expect(restored['merchant_id'], 'merchant.schema16');
-    expect(restored['payment_source_id'], isNull);
+      final restored = (await destination.database.database.query(
+        'merchant_aliases',
+        where: 'id = ?',
+        whereArgs: ['alias.schema16'],
+      )).single;
+      expect(restored['merchant_id'], 'merchant.schema16');
+      expect(restored['payment_source_id'], isNull);
+      final descriptor = normalizeMerchantName('SQ *ABC Cafe');
+      final owners = await SqliteMerchantRepository(
+        destination.database.persistenceDatabase,
+      ).findExactDescriptorOwners(descriptor);
+      expect(owners.single.id, MerchantId('merchant.schema16'));
+      final historical = await SqliteTransactionRepository(
+        destination.database.persistenceDatabase,
+      ).findClassificationCandidates(normalizedDescription: descriptor);
+      expect(historical.single.id, TransactionId('transaction.schema16'));
+    }
   });
 
   test('backup and restore preserves the optional financial profile', () async {

@@ -100,6 +100,50 @@ void main() {
       );
     },
   );
+
+  test(
+    'preserves legacy normalized keys for unchanged alias identities',
+    () async {
+      final canonical = MerchantAlias(
+        id: MerchantAliasId('alias.canonical'),
+        merchantId: MerchantId('merchant.cafe'),
+        alias: 'ABC Cafe',
+        normalizedAlias: 'abc cafe',
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      );
+      final legacySquare = MerchantAlias(
+        id: MerchantAliasId('alias.square'),
+        merchantId: MerchantId('merchant.cafe'),
+        alias: 'SQ *ABC Cafe',
+        normalizedAlias: 'sq abc cafe',
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      );
+      final repository = _ConfigurationRepository();
+
+      await UpdateMerchantMatchingConfiguration(
+        repository,
+        _FixedClock(createdAt.add(const Duration(hours: 1))),
+      ).call(
+        merchant: Merchant(
+          id: MerchantId('merchant.cafe'),
+          name: 'ABC Cafe',
+          aliases: [canonical, legacySquare],
+        ),
+        aliases: const ['ABC Cafe', 'SQ *ABC Cafe'],
+        patterns: const [],
+      );
+
+      expect(repository.aliases, hasLength(2));
+      expect(
+        repository.aliases
+            .singleWhere((value) => value.id == legacySquare.id)
+            .normalizedAlias,
+        'sq abc cafe',
+      );
+    },
+  );
 }
 
 final class _FixedClock implements ApplicationClock {

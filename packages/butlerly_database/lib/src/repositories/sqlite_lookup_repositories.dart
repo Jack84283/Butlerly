@@ -149,13 +149,14 @@ final class SqliteMerchantRepository
     PaymentSourceId? paymentSourceId,
   }) async {
     if (normalizedDescriptor.isEmpty) return const [];
+    final legacySquareDescriptor = 'sq $normalizedDescriptor';
     if (paymentSourceId != null) {
       final scopedRows = await database.connection.rawQuery(
         """SELECT DISTINCT m.* FROM merchant_aliases a
            JOIN merchants m ON m.id = a.merchant_id
-           WHERE a.normalized_alias = ? AND a.status = 'active'
+           WHERE a.normalized_alias IN (?, ?) AND a.status = 'active'
              AND a.payment_source_id = ?""",
-        [normalizedDescriptor, paymentSourceId.value],
+        [normalizedDescriptor, legacySquareDescriptor, paymentSourceId.value],
       );
       if (scopedRows.isNotEmpty) {
         return scopedRows
@@ -166,12 +167,17 @@ final class SqliteMerchantRepository
     final rows = await database.connection.rawQuery(
       """SELECT DISTINCT m.* FROM merchant_aliases a
          JOIN merchants m ON m.id = a.merchant_id
-         WHERE a.normalized_alias = ? AND a.status = 'active'
+         WHERE a.normalized_alias IN (?, ?) AND a.status = 'active'
            AND a.payment_source_id IS NULL
          UNION
          SELECT m.* FROM merchants m
-         WHERE m.normalized_name = ? AND m.status = 'active'""",
-      [normalizedDescriptor, normalizedDescriptor],
+         WHERE m.normalized_name IN (?, ?) AND m.status = 'active'""",
+      [
+        normalizedDescriptor,
+        legacySquareDescriptor,
+        normalizedDescriptor,
+        legacySquareDescriptor,
+      ],
     );
     return rows
         .map((row) => _fromRow(row, aliases: const [], patterns: const []))

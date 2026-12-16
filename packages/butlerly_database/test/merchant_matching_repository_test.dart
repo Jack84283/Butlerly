@@ -305,6 +305,26 @@ void main() {
           (await merchants.findExactDescriptorOwners('abc services')).single.id,
           global.id,
         );
+        final legacySquareAlias = MerchantAlias(
+          id: MerchantAliasId('alias.legacy-square'),
+          merchantId: scopedA.id,
+          alias: 'SQ *ABC Services',
+          normalizedAlias: 'sq abc services',
+          createdAt: now,
+          updatedAt: now,
+        );
+        await aliases.save(legacySquareAlias);
+        expect(
+          await merchants.findExactDescriptorOwners('abc services'),
+          hasLength(2),
+        );
+        await aliases.save(
+          legacySquareAlias.archive(now.add(const Duration(seconds: 1))),
+        );
+        expect(
+          (await merchants.findExactDescriptorOwners('abc services')).single.id,
+          global.id,
+        );
         final conflict = MerchantAlias(
           id: MerchantAliasId('alias.b.conflict'),
           merchantId: scopedA.id,

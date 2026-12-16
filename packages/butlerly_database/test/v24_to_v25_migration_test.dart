@@ -83,6 +83,15 @@ void main() {
       'updated_at': time,
     });
     await legacy.connection.insert('merchant_aliases', {
+      'id': 'alias.square-canonical',
+      'merchant_id': 'global',
+      'alias': 'ABC Cafe',
+      'normalized_alias': 'abc cafe',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
+    await legacy.connection.insert('merchant_aliases', {
       'id': 'alias.square',
       'merchant_id': 'global',
       'alias': 'SQ *ABC Cafe',
@@ -141,7 +150,7 @@ void main() {
       where: 'id = ?',
       whereArgs: ['alias.square'],
     )).single;
-    expect(squareAlias['normalized_alias'], 'abc cafe');
+    expect(squareAlias['normalized_alias'], 'sq abc cafe');
     final squareTransaction = (await upgraded.connection.query(
       'transactions',
       where: 'id = ?',
@@ -169,6 +178,12 @@ void main() {
     );
     final lookup = SqliteMerchantRepository(upgraded);
     expect(
+      (await lookup.findExactDescriptorOwners(
+        normalizeMerchantName('SQ *ABC Cafe'),
+      )).single.id,
+      MerchantId('global'),
+    );
+    expect(
       (await lookup.findExactDescriptorOwners('abc services')).single.id,
       MerchantId('global'),
     );
@@ -178,6 +193,20 @@ void main() {
         paymentSourceId: PaymentSourceId('source-stable'),
       )).single.id,
       MerchantId('scoped'),
+    );
+    final migratedMerchant = (await lookup.findById(MerchantId('global')))!;
+    await SqliteMerchantMatchingConfigurationRepository(
+      upgraded,
+    ).saveConfiguration(
+      merchant: migratedMerchant,
+      aliases: migratedMerchant.aliases.toList(growable: false),
+      patterns: migratedMerchant.normalizationPatterns.toList(growable: false),
+    );
+    expect(
+      (await aliases.listForMerchant(
+        MerchantId('global'),
+      )).map((value) => value.id.value),
+      containsAll(['alias.square-canonical', 'alias.square']),
     );
     expect(await upgraded.passesIntegrityCheck(), isTrue);
   });
