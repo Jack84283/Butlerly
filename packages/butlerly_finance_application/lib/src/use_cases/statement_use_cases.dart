@@ -1712,6 +1712,21 @@ final class StatementServices {
               createdAt: now,
               updatedAt: now,
             );
+          } else {
+            final alias = existing.single;
+            if (alias.provenance != MerchantAliasProvenance.userConfirmed) {
+              aliasToPersist = MerchantAlias(
+                id: alias.id,
+                merchantId: alias.merchantId,
+                alias: alias.alias,
+                normalizedAlias: alias.normalizedAlias,
+                paymentSourceId: alias.paymentSourceId,
+                provenance: MerchantAliasProvenance.userConfirmed,
+                status: alias.status,
+                createdAt: alias.createdAt,
+                updatedAt: clock.now(),
+              );
+            }
           }
         }
       }
