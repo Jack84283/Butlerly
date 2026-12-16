@@ -239,6 +239,7 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
     'alias': value.alias,
     'normalized_alias': value.normalizedAlias,
     'payment_source_id': value.paymentSourceId?.value,
+    'provenance': value.provenance.name,
     'status': value.status.name,
     'created_at': rows.isEmpty
         ? value.createdAt.toIso8601String()
@@ -366,6 +367,9 @@ MerchantAlias _alias(Map<String, Object?> row) => MerchantAlias(
   paymentSourceId: row['payment_source_id'] == null
       ? null
       : PaymentSourceId(row['payment_source_id']! as String),
+  provenance: MerchantAliasProvenance.values.byName(
+    row['provenance'] as String? ?? 'unknown',
+  ),
   status: MerchantMatchingStatus.values.byName(row['status']! as String),
   createdAt: DateTime.parse(row['created_at']! as String),
   updatedAt: DateTime.parse(row['updated_at']! as String),
