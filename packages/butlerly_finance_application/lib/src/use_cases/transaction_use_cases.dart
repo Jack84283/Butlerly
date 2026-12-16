@@ -52,7 +52,10 @@ final class CreateTransaction {
                   ? null
                   : MerchantId(command.merchantId!),
               description: command.description ?? command.rawCounterparty,
-              paymentSourceId: _optional(command.paymentSourceId, PaymentSourceId.new),
+              paymentSourceId: _optional(
+                command.paymentSourceId,
+                PaymentSourceId.new,
+              ),
               excludeTransactionId: TransactionId(command.id),
             )
           : null;
@@ -235,7 +238,10 @@ final class ImportTransaction {
           ? null
           : await classifier!.call(
               description: command.description ?? command.rawCounterparty,
-              paymentSourceId: _optional(command.paymentSourceId, PaymentSourceId.new),
+              paymentSourceId: _optional(
+                command.paymentSourceId,
+                PaymentSourceId.new,
+              ),
               excludeTransactionId: TransactionId(command.id),
             );
       final proposed = proposal is ApplicationSuccess<ClassificationProposal>
