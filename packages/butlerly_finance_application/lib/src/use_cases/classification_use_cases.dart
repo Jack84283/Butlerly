@@ -41,10 +41,9 @@ final class ProposeTransactionClassification {
     TransactionId? excludeTransactionId,
   }) => runApplication('propose transaction classification', () async {
     final merchant = merchantId == null
-        ? await MerchantResolutionService(merchants).resolve(
-            description,
-            paymentSourceId: paymentSourceId,
-          )
+        ? await MerchantResolutionService(
+            merchants,
+          ).resolve(description, paymentSourceId: paymentSourceId)
         : await merchants.findById(merchantId);
     final normalizedDescription = normalizeMerchantName(description ?? '');
     final candidates = historical == null
@@ -73,13 +72,15 @@ final class ProposeTransactionClassification {
                 : normalizedDescription,
             excludeTransactionId: excludeTransactionId,
           );
-    final applicableCandidates = candidates.where((value) {
-      if (merchant != null && value.merchantId != null) {
-        return value.merchantId == merchant.id;
-      }
-      return paymentSourceId == null ||
-          value.paymentSourceId == paymentSourceId;
-    }).toList(growable: false);
+    final applicableCandidates = candidates
+        .where((value) {
+          if (merchant != null && value.merchantId != null) {
+            return value.merchantId == merchant.id;
+          }
+          return paymentSourceId == null ||
+              value.paymentSourceId == paymentSourceId;
+        })
+        .toList(growable: false);
     final classification = consistentClassification(applicableCandidates);
     if (classification != null) {
       return ClassificationProposal(
@@ -88,7 +89,8 @@ final class ProposeTransactionClassification {
         subcategoryId: classification.$2,
         source: ClassificationSource.history,
         confidence: applicableCandidates.length >= 3 ? 1 : .75,
-        reason: 'matched ${applicableCandidates.length} confirmed transaction(s)',
+        reason:
+            'matched ${applicableCandidates.length} confirmed transaction(s)',
       );
     }
     if (merchant?.defaultCategoryId != null) {
