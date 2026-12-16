@@ -92,7 +92,7 @@ void main() {
       'merchant_id': 'global',
       'alias': 'ABC Cafe',
       'normalized_alias': 'abc cafe',
-      'status': 'active',
+      'status': 'archived',
       'created_at': time,
       'updated_at': time,
     });
@@ -225,7 +225,14 @@ void main() {
       where: 'id = ?',
       whereArgs: ['alias.square'],
     )).single;
-    expect(squareAlias['normalized_alias'], 'sq abc cafe');
+    expect(squareAlias['normalized_alias'], 'abc cafe');
+    final archivedSquareAlias = (await upgraded.connection.query(
+      'merchant_aliases',
+      where: 'id = ?',
+      whereArgs: ['alias.square-canonical'],
+    )).single;
+    expect(archivedSquareAlias['status'], 'archived');
+    expect(archivedSquareAlias['normalized_alias'], 'abc cafe');
     final squareTransaction = (await upgraded.connection.query(
       'transactions',
       where: 'id = ?',
