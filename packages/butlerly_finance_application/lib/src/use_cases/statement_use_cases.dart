@@ -1707,6 +1707,7 @@ final class StatementServices {
               ),
               merchantId: MerchantId(row.merchantId!),
               alias: descriptor,
+              provenance: MerchantAliasProvenance.userConfirmed,
               paymentSourceId: paymentSourceId,
               createdAt: now,
               updatedAt: now,
