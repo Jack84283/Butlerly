@@ -188,6 +188,7 @@ final class MerchantResolutionService {
           merchant.aliases.any(
             (alias) =>
                 alias.status == MerchantMatchingStatus.active &&
+                alias.provenance != MerchantAliasProvenance.inferred &&
                 alias.paymentSourceId == null &&
                 alias.normalizedAlias.replaceAll(' ', '') == compact,
           );
@@ -218,6 +219,7 @@ final class MerchantResolutionService {
         merchant.normalizedName,
         ...merchant.aliases
             .where((alias) => alias.status == MerchantMatchingStatus.active)
+            .where((alias) => alias.provenance != MerchantAliasProvenance.inferred)
             .where((alias) => alias.paymentSourceId == null)
             .map((alias) => alias.normalizedAlias),
       ];
@@ -275,6 +277,7 @@ bool hasAmbiguousMerchantOwnership(
             if (merchant.aliases.any(
               (alias) =>
                   alias.status == MerchantMatchingStatus.active &&
+                  alias.provenance != MerchantAliasProvenance.inferred &&
                   alias.paymentSourceId == paymentSourceId &&
                   alias.normalizedAlias == normalized,
             ))
@@ -295,6 +298,7 @@ bool hasAmbiguousMerchantOwnership(
           merchant.aliases.any(
             (alias) =>
                 alias.status == MerchantMatchingStatus.active &&
+                alias.provenance != MerchantAliasProvenance.inferred &&
                 alias.paymentSourceId == null &&
                 alias.normalizedAlias == normalized,
           ))
@@ -326,6 +330,7 @@ Merchant? resolveMerchantFromEvidence(
               (merchant) => merchant.aliases.any(
                 (alias) =>
                     alias.status == MerchantMatchingStatus.active &&
+                    alias.provenance != MerchantAliasProvenance.inferred &&
                     alias.paymentSourceId == paymentSourceId &&
                     alias.normalizedAlias == normalized,
               ),
@@ -363,6 +368,7 @@ Merchant? resolveMerchantFromEvidence(
     for (final alias in merchant.aliases.where(
       (value) =>
           value.status == MerchantMatchingStatus.active &&
+          value.provenance != MerchantAliasProvenance.inferred &&
           value.paymentSourceId == null,
     )) {
       if (normalized == alias.normalizedAlias) {
