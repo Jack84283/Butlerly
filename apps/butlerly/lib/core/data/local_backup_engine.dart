@@ -1481,6 +1481,7 @@ final class LocalBackupManager {
           'alias',
           'normalized_alias',
           'payment_source_id',
+          'status',
         ],
       );
       for (final row in localAliases) {
@@ -1535,7 +1536,7 @@ final class LocalBackupManager {
     Map<String, Object?> row,
     String normalizedAlias,
   ) =>
-      '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000$normalizedAlias';
+      '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000${row['status']}\u0000$normalizedAlias';
 
   Map<String, String> _assignBackupAliasMigrationKeys(
     Map<String, Map<String, Object?>> moving,
