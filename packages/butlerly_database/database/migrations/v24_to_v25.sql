@@ -10,6 +10,7 @@ CREATE TABLE merchant_aliases_v25 (
   alias TEXT NOT NULL,
   normalized_alias TEXT NOT NULL,
   payment_source_id TEXT REFERENCES payment_sources(id),
+  provenance TEXT NOT NULL DEFAULT 'unknown' CHECK(provenance IN ('unknown', 'userConfirmed', 'manual', 'inferred')),
   status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
