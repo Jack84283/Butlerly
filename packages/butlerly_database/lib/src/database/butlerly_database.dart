@@ -241,6 +241,7 @@ final class ButlerlyDatabase {
           'alias',
           'normalized_alias',
           'payment_source_id',
+          'status',
         ],
         orderBy: 'id',
       );
@@ -302,7 +303,7 @@ final class ButlerlyDatabase {
     Map<String, Object?> row,
     String normalizedAlias,
   ) =>
-      '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000$normalizedAlias';
+      '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000${row['status']}\u0000$normalizedAlias';
 
   static Map<String, String> _assignMerchantAliasMigrationKeys(
     Map<String, Map<String, Object?>> moving,
