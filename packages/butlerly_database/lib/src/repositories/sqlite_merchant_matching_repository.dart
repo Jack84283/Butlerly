@@ -215,12 +215,13 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
       'merchant_aliases',
       columns: ['id'],
       where:
-          'id <> ? AND merchant_id = ? AND normalized_alias = ? AND '
+          'id <> ? AND merchant_id = ? AND normalized_alias = ? AND status = ? AND '
           '$scopeWhere',
       whereArgs: [
         value.id.value,
         value.merchantId.value,
         value.normalizedAlias,
+        value.status.name,
         ...scopeArgs,
       ],
       limit: 1,
