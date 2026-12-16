@@ -134,6 +134,7 @@ void main() {
       final aliases = (tables['merchant_aliases']! as List).cast<Map>();
       for (final alias in aliases) {
         alias.remove('payment_source_id');
+        alias.remove('provenance');
       }
     });
 
@@ -149,6 +150,7 @@ void main() {
       )).single;
       expect(restored['merchant_id'], 'merchant.schema16');
       expect(restored['payment_source_id'], isNull);
+      expect(restored['provenance'], 'unknown');
       expect(restored['normalized_alias'], 'abc cafe');
       final archived = (await destination.database.database.query(
         'merchant_aliases',
