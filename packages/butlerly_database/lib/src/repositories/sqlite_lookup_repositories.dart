@@ -154,6 +154,7 @@ final class SqliteMerchantRepository
         """SELECT DISTINCT m.* FROM merchant_aliases a
            JOIN merchants m ON m.id = a.merchant_id
            WHERE a.normalized_alias = ? AND a.status = 'active'
+             AND a.provenance <> 'inferred'
              AND a.payment_source_id = ?""",
         [normalizedDescriptor, paymentSourceId.value],
       );
@@ -167,6 +168,7 @@ final class SqliteMerchantRepository
       """SELECT DISTINCT m.* FROM merchant_aliases a
          JOIN merchants m ON m.id = a.merchant_id
          WHERE a.normalized_alias = ? AND a.status = 'active'
+           AND a.provenance <> 'inferred'
            AND a.payment_source_id IS NULL
          UNION
          SELECT m.* FROM merchants m
