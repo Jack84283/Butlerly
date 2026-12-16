@@ -39,7 +39,8 @@ final class UpdateMerchantMatchingConfiguration {
           merchantId: merchant.id,
           alias: aliases[index],
           normalizedAlias: existingAliases[aliases[index]]?.normalizedAlias,
-          status: existingAliases[aliases[index]]?.status ??
+          status:
+              existingAliases[aliases[index]]?.status ??
               MerchantMatchingStatus.active,
           createdAt: existingAliases[aliases[index]]?.createdAt ?? now,
           updatedAt: now,
