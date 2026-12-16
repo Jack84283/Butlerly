@@ -343,7 +343,10 @@ final class LocalBackupManager {
       'status': _enumNames(CategoryStatus.values),
     },
     'merchants': {'status': _enumNames(MerchantStatus.values)},
-    'merchant_aliases': {'status': _enumNames(MerchantMatchingStatus.values)},
+    'merchant_aliases': {
+      'status': _enumNames(MerchantMatchingStatus.values),
+      'provenance': _enumNames(MerchantAliasProvenance.values),
+    },
     'merchant_normalization_patterns': {
       'status': _enumNames(MerchantMatchingStatus.values),
     },
