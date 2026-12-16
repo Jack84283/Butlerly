@@ -55,6 +55,7 @@ void main() {
       expect(repository.aliases.single.alias, 'Costco old');
       expect(repository.aliases.single.id, existingAlias.id);
       expect(repository.aliases.single.createdAt, existingAlias.createdAt);
+      expect(repository.aliases.single.provenance, existingAlias.provenance);
       expect(repository.merchant?.aliases, contains(scopedAlias));
       expect(repository.aliases, isNot(contains(scopedAlias)));
       expect(repository.patterns.single.pattern, 'COSTCO OLD');
