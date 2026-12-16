@@ -804,6 +804,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   bool _dateChanged = false;
   bool _saving = false;
   bool _classificationOverridden = false;
+  bool _merchantExplicitlySelected = false;
   int _classificationRequest = 0;
 
   @override
@@ -901,7 +902,12 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   Future<void> _refreshClassification() async {
     final request = ++_classificationRequest;
     final result = await widget.finance.proposeTransactionClassification(
-      merchantId: _merchantId == null ? null : MerchantId(_merchantId!),
+      merchantId: !_merchantExplicitlySelected || _merchantId == null
+          ? null
+          : MerchantId(_merchantId!),
+      paymentSourceId: _paymentSourceId == null
+          ? null
+          : PaymentSourceId(_paymentSourceId!),
       description: _description.text.trim(),
       excludeTransactionId: widget.existing == null
           ? null
@@ -916,8 +922,8 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       value: final proposal,
     )) {
       setState(() {
-        if (_merchantId == null && proposal.merchantId != null) {
-          _merchantId = proposal.merchantId!.value;
+        if (!_merchantExplicitlySelected) {
+          _merchantId = proposal.merchantId?.value;
         }
         _categoryId = proposal.categoryId?.value;
         _subcategoryId = proposal.subcategoryId?.value;
@@ -926,7 +932,10 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }
 
   Future<void> _selectMerchant(String? value) async {
-    setState(() => _merchantId = value);
+    setState(() {
+      _merchantExplicitlySelected = true;
+      _merchantId = value;
+    });
     if (!_classificationOverridden) await _refreshClassification();
   }
 
@@ -1320,8 +1329,12 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                     clearLabel: context.l10n.text('clear'),
                     sources: data.paymentSources,
                     value: _paymentSourceId,
-                    onChanged: (value) =>
-                        setState(() => _paymentSourceId = value),
+                    onChanged: (value) {
+                      setState(() => _paymentSourceId = value);
+                      if (!_classificationOverridden) {
+                        unawaited(_refreshClassification());
+                      }
+                    },
                   ),
                 ],
               ),
@@ -1547,7 +1560,10 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
         )
         .firstOrNull;
     if (existing != null) {
-      setState(() => _merchantId = existing.id.value);
+      setState(() {
+        _merchantExplicitlySelected = true;
+        _merchantId = existing.id.value;
+      });
       return;
     }
     final value = Merchant(
@@ -1560,6 +1576,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       if (!mounted) return;
       if (result is ApplicationSuccess<Merchant>) {
         setState(() {
+          _merchantExplicitlySelected = true;
           _merchantId = value.id.value;
           _masterData = _loadMasterData(_loadedLanguageCode);
         });
