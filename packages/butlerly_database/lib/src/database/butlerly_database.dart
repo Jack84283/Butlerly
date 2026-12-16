@@ -1,6 +1,10 @@
 import 'dart:developer' as developer;
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart'
-    show RepositoryException, RepositoryFailureCode, normalizeMerchantName;
+    show
+        RepositoryException,
+        RepositoryFailureCode,
+        normalizeLegacyMerchantNameV24,
+        normalizeMerchantName;
 import 'package:sqflite_common/sqlite_api.dart';
 
 const bool _isDebugBuild =
@@ -134,6 +138,9 @@ final class ButlerlyDatabase {
               if (version == 5) {
                 await _backfillNormalizedDescriptions(database);
               }
+              if (version == 25) {
+                await _migrateMerchantNormalizationKeys(database);
+              }
             }
             if (newVersion != targetVersion) {
               throw const RepositoryException(
@@ -199,6 +206,84 @@ final class ButlerlyDatabase {
       );
     }
   }
+
+  static Future<void> _migrateMerchantNormalizationKeys(
+    Database database,
+  ) async {
+    await database.insert('merchant_alias_restore_context', {
+      'id': 1,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    try {
+      final merchants = await database.query(
+        'merchants',
+        columns: ['id', 'name', 'normalized_name'],
+      );
+      for (final row in merchants) {
+        final name = row['name']! as String;
+        if (row['normalized_name'] != normalizeLegacyMerchantNameV24(name)) {
+          continue;
+        }
+        final normalized = normalizeMerchantName(name);
+        if (normalized == row['normalized_name']) continue;
+        await database.update(
+          'merchants',
+          {'normalized_name': normalized},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+      }
+
+      final aliases = await database.query(
+        'merchant_aliases',
+        columns: [
+          'id',
+          'merchant_id',
+          'alias',
+          'normalized_alias',
+          'payment_source_id',
+        ],
+        orderBy: 'id',
+      );
+      final claimed = <String>{};
+      for (final row in aliases) {
+        final alias = row['alias']! as String;
+        final current = row['normalized_alias']! as String;
+        final migratable = current == normalizeLegacyMerchantNameV24(alias);
+        final desired = normalizeMerchantName(alias);
+        if (!migratable || desired == current) {
+          claimed.add(_merchantAliasScopeKey(row, current));
+        }
+      }
+      for (final row in aliases) {
+        final alias = row['alias']! as String;
+        final current = row['normalized_alias']! as String;
+        if (current != normalizeLegacyMerchantNameV24(alias)) continue;
+        final desired = normalizeMerchantName(alias);
+        if (desired == current) continue;
+        final key = _merchantAliasScopeKey(row, desired);
+        if (!claimed.add(key)) {
+          claimed.add(_merchantAliasScopeKey(row, current));
+          continue;
+        }
+        await database.update(
+          'merchant_aliases',
+          {'normalized_alias': desired},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+      }
+
+      await _backfillNormalizedDescriptions(database);
+    } finally {
+      await database.delete('merchant_alias_restore_context', where: 'id = 1');
+    }
+  }
+
+  static String _merchantAliasScopeKey(
+    Map<String, Object?> row,
+    String normalizedAlias,
+  ) =>
+      '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000$normalizedAlias';
 
   /// Re-applies database-owned system catalog assets idempotently.
   ///

@@ -125,6 +125,23 @@ String normalizeMerchantName(String value) {
   return normalized.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
+/// Reconstructs keys produced before database version 25.
+///
+/// Migration and historical backup restore use this only to distinguish
+/// derived legacy keys from explicit user-provided normalized values.
+String normalizeLegacyMerchantNameV24(String value) {
+  var normalized = value.toLowerCase().trim();
+  normalized = normalized.replaceAll(
+    RegExp(r'[^\p{L}\p{N}]+', unicode: true),
+    ' ',
+  );
+  normalized = normalized.replaceAll(
+    RegExp(r'\b(store|location|#)?\s*\d{2,}\b'),
+    ' ',
+  );
+  return normalized.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
 String _normalized(String? value, String fallback) => normalizeMerchantName(
   value == null || value.trim().isEmpty ? fallback : value,
 );

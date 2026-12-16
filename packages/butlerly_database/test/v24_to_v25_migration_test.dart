@@ -55,7 +55,12 @@ void main() {
       'CREATE TABLE merchant_alias_restore_context ('
       'id INTEGER PRIMARY KEY NOT NULL CHECK(id = 1))',
     );
-    for (final merchant in [('global', 'Global'), ('scoped', 'Scoped')]) {
+    for (final merchant in [
+      ('global', 'Global'),
+      ('scoped', 'Scoped'),
+      ('sq-solutions', 'SQ Solutions'),
+      ('solutions', 'Solutions'),
+    ]) {
       await legacy.connection.insert('merchants', {
         'id': merchant.$1,
         'name': merchant.$2,
@@ -100,6 +105,33 @@ void main() {
       'created_at': time,
       'updated_at': time,
     });
+    await legacy.connection.insert('merchant_aliases', {
+      'id': 'alias.number',
+      'merchant_id': 'global',
+      'alias': '76 Gas',
+      'normalized_alias': 'gas',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
+    await legacy.connection.insert('merchant_aliases', {
+      'id': 'alias.custom-key',
+      'merchant_id': 'global',
+      'alias': 'Club 54',
+      'normalized_alias': 'nightlife club',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
+    await legacy.connection.insert('merchant_aliases', {
+      'id': 'alias.square-only',
+      'merchant_id': 'scoped',
+      'alias': 'SQ *Solo Cafe',
+      'normalized_alias': 'sq solo cafe',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
     await legacy.connection.insert('categories', {
       'id': 'category.cafe',
       'name': 'Cafe',
@@ -133,6 +165,31 @@ void main() {
       'transaction_id': 'transaction.square',
       'provenance_id': 'provenance.square',
     });
+    await legacy.connection.insert('transactions', {
+      'id': 'transaction.number',
+      'occurred_at': time,
+      'amount_coefficient': '2000',
+      'amount_scale': 2,
+      'currency': 'USD',
+      'direction': 'expense',
+      'source_type': 'manual',
+      'status': 'active',
+      'description': '76 Gas',
+      'category_id': 'category.cafe',
+      'created_at': time,
+      'updated_at': time,
+      'normalized_description': 'gas',
+    });
+    await legacy.connection.insert('provenances', {
+      'id': 'provenance.number',
+      'source_type': 'userEntry',
+      'captured_at': time,
+      'original_representation': '76 Gas',
+    });
+    await legacy.connection.insert('transaction_provenances', {
+      'transaction_id': 'transaction.number',
+      'provenance_id': 'provenance.number',
+    });
     await legacy.close();
 
     await upgraded.open();
@@ -157,12 +214,42 @@ void main() {
       whereArgs: ['transaction.square'],
     )).single;
     expect(squareTransaction['normalized_description'], 'abc cafe');
+    final numberedAlias = (await upgraded.connection.query(
+      'merchant_aliases',
+      where: 'id = ?',
+      whereArgs: ['alias.number'],
+    )).single;
+    expect(numberedAlias['normalized_alias'], '76 gas');
+    final customAlias = (await upgraded.connection.query(
+      'merchant_aliases',
+      where: 'id = ?',
+      whereArgs: ['alias.custom-key'],
+    )).single;
+    expect(customAlias['normalized_alias'], 'nightlife club');
+    final squareOnlyAlias = (await upgraded.connection.query(
+      'merchant_aliases',
+      where: 'id = ?',
+      whereArgs: ['alias.square-only'],
+    )).single;
+    expect(squareOnlyAlias['normalized_alias'], 'solo cafe');
+    final numberedTransaction = (await upgraded.connection.query(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: ['transaction.number'],
+    )).single;
+    expect(numberedTransaction['normalized_description'], '76 gas');
     final historical = SqliteTransactionRepository(upgraded);
     expect(
       await historical.findClassificationCandidates(
         normalizedDescription: normalizeMerchantName('SQ *ABC Cafe'),
       ),
       hasLength(1),
+    );
+    expect(
+      (await historical.findClassificationCandidates(
+        normalizedDescription: normalizeMerchantName('76 Gas'),
+      )).single.id,
+      TransactionId('transaction.number'),
     );
 
     final aliases = SqliteMerchantAliasRepository(upgraded);
@@ -182,6 +269,22 @@ void main() {
         normalizeMerchantName('SQ *ABC Cafe'),
       )).single.id,
       MerchantId('global'),
+    );
+    expect(
+      (await lookup.findExactDescriptorOwners('76 gas')).single.id,
+      MerchantId('global'),
+    );
+    expect(
+      (await lookup.findExactDescriptorOwners('solo cafe')).single.id,
+      MerchantId('scoped'),
+    );
+    expect(
+      (await lookup.findExactDescriptorOwners('solutions')).single.id,
+      MerchantId('solutions'),
+    );
+    expect(
+      (await lookup.findExactDescriptorOwners('sq solutions')).single.id,
+      MerchantId('sq-solutions'),
     );
     expect(
       (await lookup.findExactDescriptorOwners('abc services')).single.id,

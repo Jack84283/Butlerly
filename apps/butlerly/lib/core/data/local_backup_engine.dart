@@ -450,6 +450,11 @@ final class LocalBackupManager {
     ).toUtc();
     final tablePayload = <String, Object?>{...package.tables};
     _migratePaymentSettlementBackupPayload(tablePayload, sourceSchema);
+    await _migrateMerchantNormalizationBackupPayload(
+      tablePayload,
+      sourceSchema,
+      mode,
+    );
     final durableUnresolvedDuplicateGroupIds =
         DuplicateGroupBackupPolicy.durableUnresolvedGroupIds(
           groups: _tableRows(tablePayload, 'duplicate_candidate_groups'),
@@ -1441,6 +1446,104 @@ final class LocalBackupManager {
             )
             .toList(growable: false);
   }
+
+  Future<void> _migrateMerchantNormalizationBackupPayload(
+    Map<String, Object?> tablePayload,
+    int sourceSchema,
+    LocalRestoreMode mode,
+  ) async {
+    if (sourceSchema >= 17) return;
+
+    final merchants = _mutableBackupRows(tablePayload, 'merchants');
+    for (final merchant in merchants) {
+      final name = merchant['name'];
+      if (name is String &&
+          merchant['normalized_name'] == normalizeLegacyMerchantNameV24(name)) {
+        merchant['normalized_name'] = normalizeMerchantName(name);
+      }
+    }
+    tablePayload['merchants'] = merchants;
+
+    final aliases = _mutableBackupRows(tablePayload, 'merchant_aliases')
+      ..sort((left, right) => '${left['id']}'.compareTo('${right['id']}'));
+    final claims = <String, Set<String>>{};
+    void claim(Map<String, Object?> row, String normalized) {
+      final id = row['id'];
+      final merchantId = row['merchant_id'];
+      if (id is! String || merchantId is! String) return;
+      (claims[_backupAliasScopeKey(row, normalized)] ??= <String>{}).add(id);
+    }
+
+    if (mode == LocalRestoreMode.merge) {
+      final localAliases = await database.database.query(
+        'merchant_aliases',
+        columns: [
+          'id',
+          'merchant_id',
+          'alias',
+          'normalized_alias',
+          'payment_source_id',
+        ],
+      );
+      for (final row in localAliases) {
+        final normalized = row['normalized_alias'];
+        if (normalized is String) claim(row, normalized);
+      }
+    }
+    for (final row in aliases) {
+      final alias = row['alias'];
+      final normalized = row['normalized_alias'];
+      if (alias is! String || normalized is! String) continue;
+      final migratable =
+          normalized == normalizeLegacyMerchantNameV24(alias) &&
+          normalized != normalizeMerchantName(alias);
+      if (!migratable) claim(row, normalized);
+    }
+    for (final row in aliases) {
+      final id = row['id'];
+      final alias = row['alias'];
+      final current = row['normalized_alias'];
+      if (id is! String || alias is! String || current is! String) continue;
+      final desired = normalizeMerchantName(alias);
+      if (desired == current) continue;
+      if (current != normalizeLegacyMerchantNameV24(alias)) continue;
+      final currentKey = _backupAliasScopeKey(row, current);
+      claims[currentKey]?.remove(id);
+      final desiredKey = _backupAliasScopeKey(row, desired);
+      final occupied = claims[desiredKey]?.any((owner) => owner != id) ?? false;
+      if (occupied) {
+        claim(row, current);
+        continue;
+      }
+      row['normalized_alias'] = desired;
+      claim(row, desired);
+    }
+    tablePayload['merchant_aliases'] = aliases;
+
+    final transactions = _mutableBackupRows(tablePayload, 'transactions');
+    for (final transaction in transactions) {
+      final evidence =
+          transaction['description'] as String? ??
+          transaction['raw_counterparty'] as String? ??
+          '';
+      transaction['normalized_description'] = normalizeMerchantName(evidence);
+    }
+    tablePayload['transactions'] = transactions;
+  }
+
+  List<Map<String, Object?>> _mutableBackupRows(
+    Map<String, Object?> tablePayload,
+    String table,
+  ) => (tablePayload[table] as List? ?? const <Object?>[])
+      .cast<Map>()
+      .map((row) => <String, Object?>{...row.cast<String, Object?>()})
+      .toList(growable: false);
+
+  String _backupAliasScopeKey(
+    Map<String, Object?> row,
+    String normalizedAlias,
+  ) =>
+      '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000$normalizedAlias';
 
   void _applyEvidenceRemaps(
     Map<String, Object?> tablePayload,

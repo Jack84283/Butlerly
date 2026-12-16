@@ -31,8 +31,8 @@ final class SqliteTransactionRepository
       args.add(merchantId.value);
     }
     if (normalizedDescription != null && normalizedDescription.isNotEmpty) {
-      matchers.add('t.normalized_description IN (?, ?)');
-      args.addAll([normalizedDescription, 'sq $normalizedDescription']);
+      matchers.add('t.normalized_description = ?');
+      args.add(normalizedDescription);
     }
     if (matchers.isEmpty) return const [];
     clauses.add('(${matchers.join(' OR ')})');

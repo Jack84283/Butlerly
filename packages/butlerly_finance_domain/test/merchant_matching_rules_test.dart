@@ -56,6 +56,9 @@ void main() {
     expect(normalizeMerchantName('Studio 54'), 'studio 54');
     expect(normalizeMerchantName('76 Gas'), '76 gas');
     expect(normalizeMerchantName('SQ Solutions'), 'sq solutions');
+    expect(normalizeLegacyMerchantNameV24('SQ *JOE COFFEE'), 'sq joe coffee');
+    expect(normalizeLegacyMerchantNameV24('Studio 54'), 'studio');
+    expect(normalizeLegacyMerchantNameV24('76 Gas'), 'gas');
   });
 
   test(

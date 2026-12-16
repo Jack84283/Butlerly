@@ -66,6 +66,15 @@ void main() {
       'created_at': timestamp,
       'updated_at': timestamp,
     });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-number',
+      'merchant_id': 'merchant.schema16',
+      'alias': '76 Gas',
+      'normalized_alias': 'gas',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
     await source.insertTransaction(
       'transaction.schema16',
       description: 'SQ *ABC Cafe',
@@ -78,6 +87,16 @@ void main() {
       },
       where: 'id = ?',
       whereArgs: ['transaction.schema16'],
+    );
+    await source.insertTransaction(
+      'transaction.schema16-number',
+      description: '76 Gas',
+    );
+    await source.database.database.update(
+      'transactions',
+      {'category_id': 'category.schema16', 'normalized_description': 'gas'},
+      where: 'id = ?',
+      whereArgs: ['transaction.schema16-number'],
     );
     final backup = File(path.join(source.root.path, 'schema16.butlerlybackup'));
     await source.manager.createBackup(backup);
@@ -103,6 +122,7 @@ void main() {
       )).single;
       expect(restored['merchant_id'], 'merchant.schema16');
       expect(restored['payment_source_id'], isNull);
+      expect(restored['normalized_alias'], 'abc cafe');
       final descriptor = normalizeMerchantName('SQ *ABC Cafe');
       final owners = await SqliteMerchantRepository(
         destination.database.persistenceDatabase,
@@ -112,6 +132,24 @@ void main() {
         destination.database.persistenceDatabase,
       ).findClassificationCandidates(normalizedDescription: descriptor);
       expect(historical.single.id, TransactionId('transaction.schema16'));
+      final numberDescriptor = normalizeMerchantName('76 Gas');
+      final numberedOwner = await SqliteMerchantRepository(
+        destination.database.persistenceDatabase,
+      ).findExactDescriptorOwners(numberDescriptor);
+      expect(numberedOwner.single.id, MerchantId('merchant.schema16'));
+      final numberedHistory = await SqliteTransactionRepository(
+        destination.database.persistenceDatabase,
+      ).findClassificationCandidates(normalizedDescription: numberDescriptor);
+      expect(
+        numberedHistory.single.id,
+        TransactionId('transaction.schema16-number'),
+      );
+      final restoredNumberAlias = (await destination.database.database.query(
+        'merchant_aliases',
+        where: 'id = ?',
+        whereArgs: ['alias.schema16-number'],
+      )).single;
+      expect(restoredNumberAlias['normalized_alias'], '76 gas');
     }
   });
 
