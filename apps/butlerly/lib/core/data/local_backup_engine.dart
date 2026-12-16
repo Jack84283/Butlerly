@@ -1466,13 +1466,11 @@ final class LocalBackupManager {
 
     final aliases = _mutableBackupRows(tablePayload, 'merchant_aliases')
       ..sort((left, right) => '${left['id']}'.compareTo('${right['id']}'));
-    final claims = <String, Set<String>>{};
-    void claim(Map<String, Object?> row, String normalized) {
-      final id = row['id'];
-      final merchantId = row['merchant_id'];
-      if (id is! String || merchantId is! String) return;
-      (claims[_backupAliasScopeKey(row, normalized)] ??= <String>{}).add(id);
-    }
+    final payloadIds = {
+      for (final row in aliases)
+        if (row['id'] is String) row['id']! as String,
+    };
+    final immutableKeys = <String>{};
 
     if (mode == LocalRestoreMode.merge) {
       final localAliases = await database.database.query(
@@ -1486,37 +1484,31 @@ final class LocalBackupManager {
         ],
       );
       for (final row in localAliases) {
+        if (payloadIds.contains(row['id'])) continue;
         final normalized = row['normalized_alias'];
-        if (normalized is String) claim(row, normalized);
+        if (normalized is String) {
+          immutableKeys.add(_backupAliasScopeKey(row, normalized));
+        }
       }
     }
-    for (final row in aliases) {
-      final alias = row['alias'];
-      final normalized = row['normalized_alias'];
-      if (alias is! String || normalized is! String) continue;
-      final migratable =
-          normalized == normalizeLegacyMerchantNameV24(alias) &&
-          normalized != normalizeMerchantName(alias);
-      if (!migratable) claim(row, normalized);
-    }
+    final moving = <String, Map<String, Object?>>{};
     for (final row in aliases) {
       final id = row['id'];
       final alias = row['alias'];
-      final current = row['normalized_alias'];
-      if (id is! String || alias is! String || current is! String) continue;
-      final desired = normalizeMerchantName(alias);
-      if (desired == current) continue;
-      if (current != normalizeLegacyMerchantNameV24(alias)) continue;
-      final currentKey = _backupAliasScopeKey(row, current);
-      claims[currentKey]?.remove(id);
-      final desiredKey = _backupAliasScopeKey(row, desired);
-      final occupied = claims[desiredKey]?.any((owner) => owner != id) ?? false;
-      if (occupied) {
-        claim(row, current);
-        continue;
+      final normalized = row['normalized_alias'];
+      if (id is! String || alias is! String || normalized is! String) continue;
+      final migratable =
+          normalized == normalizeLegacyMerchantNameV24(alias) &&
+          normalized != normalizeMerchantName(alias);
+      if (migratable) {
+        moving[id] = row;
+      } else {
+        immutableKeys.add(_backupAliasScopeKey(row, normalized));
       }
-      row['normalized_alias'] = desired;
-      claim(row, desired);
+    }
+    final assignments = _assignBackupAliasMigrationKeys(moving, immutableKeys);
+    for (final entry in moving.entries) {
+      entry.value['normalized_alias'] = assignments[entry.key];
     }
     tablePayload['merchant_aliases'] = aliases;
 
@@ -1544,6 +1536,41 @@ final class LocalBackupManager {
     String normalizedAlias,
   ) =>
       '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000$normalizedAlias';
+
+  Map<String, String> _assignBackupAliasMigrationKeys(
+    Map<String, Map<String, Object?>> moving,
+    Set<String> immutableKeys,
+  ) {
+    final ownerByKey = <String, String>{};
+    final assignments = <String, String>{};
+
+    bool place(String id, Set<String> visitedKeys) {
+      final row = moving[id]!;
+      final alias = row['alias']! as String;
+      final candidates = [
+        normalizeMerchantName(alias),
+        row['normalized_alias']! as String,
+      ];
+      for (final normalized in candidates) {
+        final key = _backupAliasScopeKey(row, normalized);
+        if (immutableKeys.contains(key) || !visitedKeys.add(key)) continue;
+        final owner = ownerByKey[key];
+        if (owner == null || place(owner, visitedKeys)) {
+          ownerByKey[key] = id;
+          assignments[id] = normalized;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    for (final id in moving.keys) {
+      if (!place(id, <String>{})) {
+        throw const FormatException('Cannot assign migrated merchant aliases.');
+      }
+    }
+    return assignments;
+  }
 
   void _applyEvidenceRemaps(
     Map<String, Object?> tablePayload,

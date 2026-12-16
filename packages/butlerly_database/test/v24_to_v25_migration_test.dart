@@ -132,6 +132,24 @@ void main() {
       'created_at': time,
       'updated_at': time,
     });
+    await legacy.connection.insert('merchant_aliases', {
+      'id': 'alias.dependency-a',
+      'merchant_id': 'scoped',
+      'alias': 'SQ *Studio',
+      'normalized_alias': 'sq studio',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
+    await legacy.connection.insert('merchant_aliases', {
+      'id': 'alias.dependency-b',
+      'merchant_id': 'scoped',
+      'alias': 'Studio 54',
+      'normalized_alias': 'studio',
+      'status': 'active',
+      'created_at': time,
+      'updated_at': time,
+    });
     await legacy.connection.insert('categories', {
       'id': 'category.cafe',
       'name': 'Cafe',
@@ -232,6 +250,17 @@ void main() {
       whereArgs: ['alias.square-only'],
     )).single;
     expect(squareOnlyAlias['normalized_alias'], 'solo cafe');
+    final dependentAliases = await upgraded.connection.query(
+      'merchant_aliases',
+      columns: ['id', 'normalized_alias'],
+      where: 'id IN (?, ?)',
+      whereArgs: ['alias.dependency-a', 'alias.dependency-b'],
+      orderBy: 'id',
+    );
+    expect(dependentAliases, [
+      {'id': 'alias.dependency-a', 'normalized_alias': 'studio'},
+      {'id': 'alias.dependency-b', 'normalized_alias': 'studio 54'},
+    ]);
     final numberedTransaction = (await upgraded.connection.query(
       'transactions',
       where: 'id = ?',

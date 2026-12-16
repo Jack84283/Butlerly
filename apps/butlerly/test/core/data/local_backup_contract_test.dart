@@ -75,6 +75,24 @@ void main() {
       'created_at': timestamp,
       'updated_at': timestamp,
     });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-dependency-a',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'SQ *Studio',
+      'normalized_alias': 'sq studio',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-dependency-b',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'Studio 54',
+      'normalized_alias': 'studio',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
     await source.insertTransaction(
       'transaction.schema16',
       description: 'SQ *ABC Cafe',
@@ -150,6 +168,20 @@ void main() {
         whereArgs: ['alias.schema16-number'],
       )).single;
       expect(restoredNumberAlias['normalized_alias'], '76 gas');
+      final dependentAliases = await destination.database.database.query(
+        'merchant_aliases',
+        columns: ['id', 'normalized_alias'],
+        where: 'id IN (?, ?)',
+        whereArgs: [
+          'alias.schema16-dependency-a',
+          'alias.schema16-dependency-b',
+        ],
+        orderBy: 'id',
+      );
+      expect(dependentAliases, [
+        {'id': 'alias.schema16-dependency-a', 'normalized_alias': 'studio'},
+        {'id': 'alias.schema16-dependency-b', 'normalized_alias': 'studio 54'},
+      ]);
     }
   });
 

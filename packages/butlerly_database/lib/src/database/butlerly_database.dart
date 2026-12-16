@@ -244,32 +244,51 @@ final class ButlerlyDatabase {
         ],
         orderBy: 'id',
       );
-      final claimed = <String>{};
+      final immutableKeys = <String>{};
+      final moving = <String, Map<String, Object?>>{};
       for (final row in aliases) {
+        final id = row['id']! as String;
         final alias = row['alias']! as String;
         final current = row['normalized_alias']! as String;
         final migratable = current == normalizeLegacyMerchantNameV24(alias);
         final desired = normalizeMerchantName(alias);
-        if (!migratable || desired == current) {
-          claimed.add(_merchantAliasScopeKey(row, current));
+        if (migratable && desired != current) {
+          moving[id] = row;
+        } else {
+          immutableKeys.add(_merchantAliasScopeKey(row, current));
         }
       }
+
+      final assignments = _assignMerchantAliasMigrationKeys(
+        moving,
+        immutableKeys,
+      );
+      final reservedKeys = <String>{...immutableKeys};
       for (final row in aliases) {
-        final alias = row['alias']! as String;
-        final current = row['normalized_alias']! as String;
-        if (current != normalizeLegacyMerchantNameV24(alias)) continue;
-        final desired = normalizeMerchantName(alias);
-        if (desired == current) continue;
-        final key = _merchantAliasScopeKey(row, desired);
-        if (!claimed.add(key)) {
-          claimed.add(_merchantAliasScopeKey(row, current));
-          continue;
+        reservedKeys.add(
+          _merchantAliasScopeKey(row, row['normalized_alias']! as String),
+        );
+      }
+      for (final entry in moving.entries) {
+        var temporary = '__butlerly_v25_migration__${entry.key}';
+        while (!reservedKeys.add(
+          _merchantAliasScopeKey(entry.value, temporary),
+        )) {
+          temporary = '${temporary}_';
         }
         await database.update(
           'merchant_aliases',
-          {'normalized_alias': desired},
+          {'normalized_alias': temporary},
           where: 'id = ?',
-          whereArgs: [row['id']],
+          whereArgs: [entry.key],
+        );
+      }
+      for (final entry in moving.entries) {
+        await database.update(
+          'merchant_aliases',
+          {'normalized_alias': assignments[entry.key]},
+          where: 'id = ?',
+          whereArgs: [entry.key],
         );
       }
 
@@ -284,6 +303,44 @@ final class ButlerlyDatabase {
     String normalizedAlias,
   ) =>
       '${row['merchant_id']}\u0000${row['payment_source_id'] ?? ''}\u0000$normalizedAlias';
+
+  static Map<String, String> _assignMerchantAliasMigrationKeys(
+    Map<String, Map<String, Object?>> moving,
+    Set<String> immutableKeys,
+  ) {
+    final ownerByKey = <String, String>{};
+    final assignments = <String, String>{};
+
+    bool place(String id, Set<String> visitedKeys) {
+      final row = moving[id]!;
+      final alias = row['alias']! as String;
+      final candidates = [
+        normalizeMerchantName(alias),
+        row['normalized_alias']! as String,
+      ];
+      for (final normalized in candidates) {
+        final key = _merchantAliasScopeKey(row, normalized);
+        if (immutableKeys.contains(key) || !visitedKeys.add(key)) continue;
+        final owner = ownerByKey[key];
+        if (owner == null || place(owner, visitedKeys)) {
+          ownerByKey[key] = id;
+          assignments[id] = normalized;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    for (final id in moving.keys) {
+      if (!place(id, <String>{})) {
+        throw const RepositoryException(
+          RepositoryFailureCode.migration,
+          'assign migrated merchant alias keys',
+        );
+      }
+    }
+    return assignments;
+  }
 
   /// Re-applies database-owned system catalog assets idempotently.
   ///
