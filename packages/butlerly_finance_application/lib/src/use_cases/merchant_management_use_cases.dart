@@ -39,6 +39,9 @@ final class UpdateMerchantMatchingConfiguration {
           merchantId: merchant.id,
           alias: aliases[index],
           normalizedAlias: existingAliases[aliases[index]]?.normalizedAlias,
+          provenance:
+              existingAliases[aliases[index]]?.provenance ??
+              MerchantAliasProvenance.manual,
           status:
               existingAliases[aliases[index]]?.status ??
               MerchantMatchingStatus.active,
@@ -116,6 +119,7 @@ final class SaveMerchantAlias {
       alias: alias,
       normalizedAlias: normalizedAlias,
       paymentSourceId: existing?.paymentSourceId,
+      provenance: existing?.provenance ?? MerchantAliasProvenance.manual,
       status: existing?.status ?? MerchantMatchingStatus.active,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
