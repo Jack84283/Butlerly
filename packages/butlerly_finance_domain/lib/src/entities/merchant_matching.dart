@@ -162,3 +162,25 @@ String _required(String value, String field) {
   }
   return normalized;
 }
+
+/// Conservative candidate generation for explicitly confirmed descriptors.
+/// Only marked numeric store identifiers are generalized. The remaining
+/// descriptor is escaped literally, retaining business-significant words.
+String? confirmedMerchantRegexCandidate(String descriptor) {
+  final text = descriptor.trim();
+  if (text.length > 256 || text.contains('\n') || text.contains('\r')) {
+    return null;
+  }
+  final marker = RegExp(
+    r'^(.*?)(\s+#\s*|\s+(?:store|location)\s*#?\s*)(\d{2,12})$',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (marker == null) return null;
+  final prefix = marker.group(1)!;
+  if (normalizeMerchantName(prefix).length < 5 ||
+      !RegExp(r'\p{L}', unicode: true).hasMatch(prefix)) {
+    return null;
+  }
+  return '^${RegExp.escape(prefix)}${RegExp.escape(marker.group(2)!)}'
+      r'\d{2,12}$';
+}
