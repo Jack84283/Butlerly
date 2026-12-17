@@ -540,9 +540,7 @@ Purchases
     await tester.tap(edit);
     await waitFor(find.byType(ButlerlyMerchantSelector));
     tester
-        .widget<ButlerlyMerchantSelector>(
-          find.byType(ButlerlyMerchantSelector),
-        )
+        .widget<ButlerlyMerchantSelector>(find.byType(ButlerlyMerchantSelector))
         .onChanged('merchant.costco');
     await tester.pump();
     expect(
