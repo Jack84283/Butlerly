@@ -392,11 +392,11 @@ Purchases
           expect(row['amount'], '15');
           expect(
             await database.database.query('merchant_aliases', orderBy: 'id'),
-            orderedEquals(aliasesBefore!),
+            equals(aliasesBefore!),
           );
           expect(
             await database.database.query('transactions', orderBy: 'id'),
-            orderedEquals(transactionsBefore!),
+            equals(transactionsBefore!),
           );
           expect(
             row['source_context'],
@@ -587,15 +587,15 @@ Purchases
         await tester.runAsync(() async {
           expect(
             await database.database.query('statement_rows', orderBy: 'id'),
-            orderedEquals(rowsBeforeCancel!),
+            equals(rowsBeforeCancel!),
           );
           expect(
             await database.database.query('merchant_aliases', orderBy: 'id'),
-            orderedEquals(aliasesBeforeCancel!),
+            equals(aliasesBeforeCancel!),
           );
           expect(
             await database.database.query('transactions', orderBy: 'id'),
-            orderedEquals(transactionsBeforeCancel!),
+            equals(transactionsBeforeCancel!),
           );
         });
 

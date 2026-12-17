@@ -870,23 +870,35 @@ void main() {
         duplicateGroups: groups,
         duplicateChecker: DuplicateTransactionChecker(transactions),
       );
-      final eligibleIds = [selected, repeated, ...additional]
-          .map((row) => row.id)
-          .toSet();
+      final eligibleIds = [
+        selected,
+        repeated,
+        ...additional,
+      ].map((row) => row.id).toSet();
       final assessment = await reassessmentService.assessMatches(
         statements.rows.where((row) => eligibleIds.contains(row.id)).toList(),
         'source',
       );
       final matches =
-          (assessment as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+          (assessment
+                  as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
               .value;
       expect(matches, hasLength(5));
       expect(matches[selected.id]?.status, StatementMatchStatus.matched);
       expect(matches[selected.id]?.transaction?.id, 'existing-costco');
       expect(matches[repeated.id]?.status, StatementMatchStatus.notMatched);
-      expect(matches[additional[0].id]?.status, StatementMatchStatus.notMatched);
-      expect(matches[additional[1].id]?.status, StatementMatchStatus.notMatched);
-      expect(matches[additional[2].id]?.status, StatementMatchStatus.needsReview);
+      expect(
+        matches[additional[0].id]?.status,
+        StatementMatchStatus.notMatched,
+      );
+      expect(
+        matches[additional[1].id]?.status,
+        StatementMatchStatus.notMatched,
+      );
+      expect(
+        matches[additional[2].id]?.status,
+        StatementMatchStatus.needsReview,
+      );
       expect(await transactions.listAll(), orderedEquals(before));
       expect(
         statements.rows.singleWhere((row) => row.id == repeated.id).merchantId,
