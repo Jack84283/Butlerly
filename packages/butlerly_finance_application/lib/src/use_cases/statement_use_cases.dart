@@ -100,6 +100,7 @@ final class StatementServices {
     this.applyRules,
     this.merchants,
     this.merchantAliases,
+    this.merchantPatterns,
     this.invalidateAnalysis,
     this.consistencyGate,
     required this.duplicateGroups,
@@ -120,6 +121,7 @@ final class StatementServices {
   final ApplyTransactionRules? applyRules;
   final MerchantRepository? merchants;
   final MerchantAliasRepository? merchantAliases;
+  final MerchantNormalizationPatternRepository? merchantPatterns;
   final InvalidateAnalysis? invalidateAnalysis;
   final AnalysisConsistencyGate? consistencyGate;
   final DuplicateCandidateGroupRepository duplicateGroups;
@@ -1645,6 +1647,7 @@ final class StatementServices {
   }) => _runExclusive(
     () => runApplication('correct statement row and merchant mapping', () async {
       MerchantAlias? aliasToPersist;
+      MerchantNormalizationPattern? patternToPersist;
       final paymentSourceId = await _merchantPaymentSourceId(row);
       if (rememberMapping &&
           row.merchantId != null &&
@@ -1699,6 +1702,18 @@ final class StatementServices {
               field: 'merchantAlias',
               message:
                   'This statement description is already mapped to another merchant.',
+            );
+          }
+          final expression = confirmedMerchantRegexCandidate(descriptor);
+          if (merchantPatterns != null &&
+              paymentSourceId != null &&
+              expression != null) {
+            patternToPersist = _learnMerchantPattern(
+              allMerchants,
+              MerchantId(row.merchantId!),
+              paymentSourceId,
+              expression,
+              descriptor,
             );
           }
           final owned = existing
@@ -1766,6 +1781,9 @@ final class StatementServices {
       );
       await _correct(pending);
       if (aliasToPersist != null) await merchantAliases!.save(aliasToPersist);
+      if (patternToPersist != null) {
+        await merchantPatterns!.save(patternToPersist);
+      }
       final rows = List<StatementRow>.of(
         await statements.listRows(row.statementId),
       );
@@ -1814,6 +1832,21 @@ final class StatementServices {
           updatedAt: _nextRowRevision(candidate.updatedAt),
         );
       }
+      if (merchantPatterns != null) {
+        // Reload persisted knowledge; the resolver owns precedence and conflict
+        // checks. Do not touch explicit, pending-learning or finalized rows.
+        await _recognizePersistedRows([
+          for (final candidate in await statements.listRows(row.statementId))
+            if (candidate.id != row.id &&
+                _merchantRecognitionEligible(candidate) &&
+                candidate.dispositionReason != 'userCorrected' &&
+                !_merchantExplicitlySelected(candidate) &&
+                !_merchantExplicitlyCleared(candidate) &&
+                !_hasPendingMerchantMapping(candidate) &&
+                await _merchantPaymentSourceId(candidate) == paymentSourceId)
+              candidate,
+        ]);
+      }
       await statements.updateRow(
         _copy(
           pending,
@@ -1825,6 +1858,63 @@ final class StatementServices {
       );
     }),
   );
+
+  MerchantNormalizationPattern? _learnMerchantPattern(
+    List<Merchant> catalog,
+    MerchantId selected,
+    PaymentSourceId source,
+    String expression,
+    String descriptor,
+  ) {
+    final pattern = compileConfirmedMerchantRegex(expression);
+    if (pattern == null) return null;
+    for (final merchant in catalog) {
+      if (merchant.id == selected) continue;
+      if (pattern.hasMatch(merchant.name) ||
+          merchant.aliases.any(
+            (alias) =>
+                alias.status == MerchantMatchingStatus.active &&
+                alias.provenance != MerchantAliasProvenance.inferred &&
+                (alias.paymentSourceId == null ||
+                    alias.paymentSourceId == source) &&
+                pattern.hasMatch(alias.alias),
+          ) ||
+          merchant.normalizationPatterns.any(
+            (rule) =>
+                rule.kind == MerchantPatternKind.regex &&
+                rule.status == MerchantMatchingStatus.active &&
+                (rule.paymentSourceId == null ||
+                    rule.paymentSourceId == source) &&
+                matchesConfirmedMerchantRegex(rule.pattern, descriptor),
+          )) {
+        return null;
+      }
+    }
+    final owner = catalog.singleWhere((value) => value.id == selected);
+    if (owner.normalizationPatterns.any(
+      (rule) =>
+          rule.kind == MerchantPatternKind.regex &&
+          rule.paymentSourceId == source &&
+          rule.pattern.toLowerCase() == expression.toLowerCase(),
+    )) {
+      return null;
+    }
+    final now = clock.now();
+    // Stable identity across retries; encoded components are unambiguous.
+    final key = [selected.value, source.value, expression]
+        .map(Uri.encodeComponent)
+        .join('|');
+    return MerchantNormalizationPattern(
+      id: MerchantNormalizationPatternId('learned-regex.$key'),
+      merchantId: selected,
+      pattern: expression,
+      kind: MerchantPatternKind.regex,
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.userConfirmed,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
 
   Future<void> _correct(StatementRow row) async {
     final previous = (await statements.listRows(
