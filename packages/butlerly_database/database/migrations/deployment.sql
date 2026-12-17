@@ -1430,3 +1430,9 @@ WHEN NEW.status = 'active'
 BEGIN
   SELECT RAISE(ABORT, 'merchant alias conflict');
 END;
+
+-- BUTLERLY_MIGRATION_TARGET: 26
+-- Source: v25_to_v26.sql
+ALTER TABLE merchant_normalization_patterns ADD COLUMN pattern_kind TEXT NOT NULL DEFAULT 'substring' CHECK(pattern_kind IN ('substring', 'regex'));
+ALTER TABLE merchant_normalization_patterns ADD COLUMN payment_source_id TEXT REFERENCES payment_sources(id);
+ALTER TABLE merchant_normalization_patterns ADD COLUMN provenance TEXT NOT NULL DEFAULT 'unknown' CHECK(provenance IN ('unknown', 'userConfirmed', 'manual', 'inferred'));

@@ -50,7 +50,8 @@ final class UpdateMerchantMatchingConfiguration {
         ),
     ];
     final existingPatterns = {
-      for (final value in merchant.normalizationPatterns) value.pattern: value,
+      for (final value in merchant.normalizationPatterns)
+        if (value.kind == MerchantPatternKind.substring) value.pattern: value,
     };
     final savedPatterns = [
       for (var index = 0; index < patterns.length; index++)
@@ -76,7 +77,12 @@ final class UpdateMerchantMatchingConfiguration {
       defaultSubcategoryId: merchant.defaultSubcategoryId,
       isBuiltIn: merchant.isBuiltIn,
       aliases: [...scopedAliases, ...savedAliases],
-      normalizationPatterns: savedPatterns,
+      normalizationPatterns: [
+        ...merchant.normalizationPatterns.where(
+          (value) => value.kind == MerchantPatternKind.regex,
+        ),
+        ...savedPatterns,
+      ],
     );
     await repository.saveConfiguration(
       merchant: updated,

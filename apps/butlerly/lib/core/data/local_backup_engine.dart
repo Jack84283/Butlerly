@@ -349,6 +349,8 @@ final class LocalBackupManager {
     },
     'merchant_normalization_patterns': {
       'status': _enumNames(MerchantMatchingStatus.values),
+      'pattern_kind': _enumNames(MerchantPatternKind.values),
+      'provenance': _enumNames(MerchantAliasProvenance.values),
     },
     'tags': {'status': _enumNames(TagStatus.values)},
     'provenances': {
@@ -1920,6 +1922,7 @@ final class LocalBackupManager {
     // omitting it would let a partial row bypass built-in catalog protection.
     const protectedHistoricalFields = <String, Set<String>>{
       'merchants': {'is_built_in'},
+      'merchant_normalization_patterns': {'pattern_kind', 'provenance'},
     };
     required.addAll(protectedHistoricalFields[table] ?? const <String>{});
     return required.intersection(schemaColumns);
@@ -2264,7 +2267,10 @@ final class LocalBackupManager {
         'merchant_id': 'merchants',
         'payment_source_id': 'payment_sources',
       },
-      'merchant_normalization_patterns': {'merchant_id': 'merchants'},
+      'merchant_normalization_patterns': {
+        'merchant_id': 'merchants',
+        'payment_source_id': 'payment_sources',
+      },
       'merchants': {
         'default_category_id': 'categories',
         'default_subcategory_id': 'categories',

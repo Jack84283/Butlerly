@@ -49,15 +49,20 @@ final class SqliteMerchantMatchingConfigurationRepository
         }
         await transaction.delete(
           'merchant_normalization_patterns',
-          where: 'merchant_id = ?',
+          where: "merchant_id = ? AND pattern_kind = 'substring'",
           whereArgs: [merchant.id.value],
         );
-        for (final pattern in patterns) {
+        for (final pattern in patterns.where(
+          (value) => value.kind == MerchantPatternKind.substring,
+        )) {
           await transaction.insert('merchant_normalization_patterns', {
             'id': pattern.id.value,
             'merchant_id': pattern.merchantId.value,
             'pattern': pattern.pattern,
-            'normalized_pattern': pattern.normalizedPattern,
+            'normalized_pattern': _patternStorageKey(pattern),
+            'pattern_kind': pattern.kind.name,
+            'payment_source_id': pattern.paymentSourceId?.value,
+            'provenance': pattern.provenance.name,
             'status': pattern.status.name,
             'created_at': pattern.createdAt.toIso8601String(),
             'updated_at': pattern.updatedAt.toIso8601String(),
@@ -272,7 +277,10 @@ final class SqliteMerchantNormalizationPatternRepository
         'id': value.id.value,
         'merchant_id': value.merchantId.value,
         'pattern': value.pattern,
-        'normalized_pattern': value.normalizedPattern,
+        'normalized_pattern': _patternStorageKey(value),
+        'pattern_kind': value.kind.name,
+        'payment_source_id': value.paymentSourceId?.value,
+        'provenance': value.provenance.name,
         'status': value.status.name,
         'created_at': value.createdAt.toIso8601String(),
         'updated_at': value.updatedAt.toIso8601String(),
@@ -378,12 +386,28 @@ MerchantAlias _alias(Map<String, Object?> row) => MerchantAlias(
   updatedAt: DateTime.parse(row['updated_at']! as String),
 );
 
+// Namespace the unique legacy key without changing the expression itself.
+String _patternStorageKey(MerchantNormalizationPattern value) =>
+    value.kind == MerchantPatternKind.substring
+    ? value.normalizedPattern
+    : 'regex:${value.paymentSourceId?.value.length ?? 0}:'
+          '${value.paymentSourceId?.value ?? ''}:${value.pattern}';
+
 MerchantNormalizationPattern _pattern(Map<String, Object?> row) =>
     MerchantNormalizationPattern(
       id: MerchantNormalizationPatternId(row['id']! as String),
       merchantId: MerchantId(row['merchant_id']! as String),
       pattern: row['pattern']! as String,
       normalizedPattern: row['normalized_pattern']! as String,
+      kind: MerchantPatternKind.values.byName(
+        row['pattern_kind'] as String? ?? 'substring',
+      ),
+      paymentSourceId: row['payment_source_id'] == null
+          ? null
+          : PaymentSourceId(row['payment_source_id']! as String),
+      provenance: MerchantAliasProvenance.values.byName(
+        row['provenance'] as String? ?? 'unknown',
+      ),
       status: MerchantMatchingStatus.values.byName(row['status']! as String),
       createdAt: DateTime.parse(row['created_at']! as String),
       updatedAt: DateTime.parse(row['updated_at']! as String),
