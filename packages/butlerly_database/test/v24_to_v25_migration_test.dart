@@ -302,6 +302,17 @@ void main() {
         updatedAt: DateTime.parse(time),
       ),
     );
+    await aliases.save(
+      MerchantAlias(
+        id: MerchantAliasId('alias.inferred-conflict'),
+        merchantId: MerchantId('global'),
+        alias: 'ABC Services',
+        paymentSourceId: PaymentSourceId('source-stable'),
+        provenance: MerchantAliasProvenance.inferred,
+        createdAt: DateTime.parse(time),
+        updatedAt: DateTime.parse(time),
+      ),
+    );
     final lookup = SqliteMerchantRepository(upgraded);
     expect(
       (await lookup.findExactDescriptorOwners(

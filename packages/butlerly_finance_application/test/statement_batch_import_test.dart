@@ -976,6 +976,103 @@ void main() {
     );
   });
 
+  test('explicit confirmation can override another inferred alias', () async {
+    final source = PaymentSourceId('source-stable-id');
+    final inferred = MerchantAlias(
+      id: MerchantAliasId('alias.inferred'),
+      merchantId: MerchantId('merchant.inferred'),
+      alias: 'ABC Services',
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.inferred,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final merchant = Merchant(
+      id: MerchantId('merchant.confirmed'),
+      name: 'Confirmed Merchant',
+    );
+    final aliases = _Aliases();
+    await aliases.save(inferred);
+    statements.assignedSource = source.value;
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([
+        merchant,
+        Merchant(
+          id: inferred.merchantId,
+          name: 'Inferred Merchant',
+          aliases: [inferred],
+        ),
+      ]),
+      merchantAliases: aliases,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final selected = _row(
+      'confirmed-over-inferred',
+      merchantDescriptor: 'ABC Services',
+      merchantId: merchant.id.value,
+      dispositionReason: 'userCorrected',
+    );
+    await statements.saveRows([selected]);
+    final result = await service.correctAndRememberMerchant(
+      selected,
+      rememberMapping: true,
+    );
+    expect(result, isA<ApplicationSuccess<void>>());
+    expect(aliases.values, hasLength(2));
+    final confirmed = aliases.values.singleWhere(
+      (alias) => alias.merchantId == merchant.id,
+    );
+    expect(confirmed.provenance, MerchantAliasProvenance.userConfirmed);
+    expect(confirmed.paymentSourceId, source);
+  });
+
+  test('ambiguous merchant ownership blocks history classification', () async {
+    Merchant owner(String id) => Merchant(
+      id: MerchantId(id),
+      name: '$id merchant',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('alias.$id'),
+          merchantId: MerchantId(id),
+          alias: 'ABC Services',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final first = owner('first');
+    final second = owner('second');
+    await transactions.save(
+      _transaction(
+        'history',
+        amount: '12',
+        categoryId: 'category.food',
+        description: 'ABC Services',
+        merchantId: first.id,
+      ),
+    );
+    for (final repository in [
+      _Merchants([first, second]),
+      _IndexedMerchants([first, second]),
+    ]) {
+      final classifier = ProposeTransactionClassification(
+        transactions,
+        repository,
+      );
+      final result = await classifier.call(description: 'ABC Services');
+      final proposal = (result as ApplicationSuccess<ClassificationProposal>)
+          .value;
+      expect(proposal.source, ClassificationSource.unresolved);
+      expect(proposal.categoryId, isNull);
+      expect(proposal.merchantId, isNull);
+    }
+  });
+
   test('partial merchant propagation resumes without edits lost', () async {
     final before = await transactions.listAll();
     final merchant = Merchant(
