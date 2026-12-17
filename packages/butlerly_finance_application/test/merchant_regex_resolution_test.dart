@@ -29,23 +29,34 @@ void main() {
     );
   }
 
-  test('scoped regex precedes global regex and preserves business variants', () {
-    final scoped = owner('scoped', scope: source);
-    final global = owner('global');
-    final values = [scoped, global];
-    expect(
-      resolveMerchantFromEvidence(values, descriptor, paymentSourceId: source),
-      scoped,
-    );
-    expect(resolveMerchantFromEvidence(values, descriptor), global);
-    expect(resolveMerchantFromEvidence(values, 'COSTCO GAS #0422'), isNull);
-  });
+  test(
+    'scoped regex precedes global regex and preserves business variants',
+    () {
+      final scoped = owner('scoped', scope: source);
+      final global = owner('global');
+      final values = [scoped, global];
+      expect(
+        resolveMerchantFromEvidence(
+          values,
+          descriptor,
+          paymentSourceId: source,
+        ),
+        scoped,
+      );
+      expect(resolveMerchantFromEvidence(values, descriptor), global);
+      expect(resolveMerchantFromEvidence(values, 'COSTCO GAS #0422'), isNull);
+    },
+  );
 
   test('competing regex owners block fallback', () {
     final a = owner('alpha', scope: source);
     final b = owner('beta', scope: source);
     expect(
-      hasAmbiguousMerchantOwnership([a, b], descriptor, paymentSourceId: source),
+      hasAmbiguousMerchantOwnership(
+        [a, b],
+        descriptor,
+        paymentSourceId: source,
+      ),
       isTrue,
     );
     expect(
@@ -68,6 +79,9 @@ void main() {
 
   test('exact ownership precedes conflicting regex rules', () {
     final exact = Merchant(id: MerchantId('exact'), name: 'COSTCO WHSE');
-    expect(resolveMerchantFromEvidence([owner('regex'), exact], descriptor), exact);
+    expect(
+      resolveMerchantFromEvidence([owner('regex'), exact], descriptor),
+      exact,
+    );
   });
 }

@@ -393,18 +393,20 @@ Merchant? resolveMerchantFromEvidence(
   )) {
     return null;
   }
-  final exact = values.where(
-    (merchant) =>
-        merchant.status == MerchantStatus.active &&
-        (merchant.normalizedName == normalized ||
-            merchant.aliases.any(
-              (alias) =>
-                  alias.status == MerchantMatchingStatus.active &&
-                  alias.provenance != MerchantAliasProvenance.inferred &&
-                  alias.paymentSourceId == null &&
-                  alias.normalizedAlias == normalized,
-            )),
-  ).toList(growable: false);
+  final exact = values
+      .where(
+        (merchant) =>
+            merchant.status == MerchantStatus.active &&
+            (merchant.normalizedName == normalized ||
+                merchant.aliases.any(
+                  (alias) =>
+                      alias.status == MerchantMatchingStatus.active &&
+                      alias.provenance != MerchantAliasProvenance.inferred &&
+                      alias.paymentSourceId == null &&
+                      alias.normalizedAlias == normalized,
+                )),
+      )
+      .toList(growable: false);
   if (exact.isNotEmpty) return exact.length == 1 ? exact.single : null;
   final regexOwners = _regexOwners(values, text ?? '', paymentSourceId);
   if (regexOwners.isNotEmpty) {

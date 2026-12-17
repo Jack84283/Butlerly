@@ -34,7 +34,7 @@ void main() {
     expect((manifest['backupId']! as String), isNotEmpty);
     expect(manifest['appVersion'], '1.0.0');
     expect(manifest['appBuild'], '1');
-    expect(manifest['schemaVersion'], 17);
+    expect(manifest['schemaVersion'], 18);
   });
 
   test('schema 16 merchant aliases restore as global aliases', () async {
