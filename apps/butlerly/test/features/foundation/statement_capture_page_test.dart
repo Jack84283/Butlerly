@@ -341,6 +341,7 @@ Purchases
         final expectedMerchantName = merchantViewport.width >= 1200
             ? 'Costco'
             : '7-Eleven';
+        expect(find.byType(CheckboxListTile), findsNothing);
         if (merchantViewport.width >= 1200) {
           tester
               .widget<ButlerlyMerchantSelector>(
@@ -348,6 +349,12 @@ Purchases
               )
               .onChanged(expectedMerchant);
           await tester.pump();
+          expect(
+            tester
+                .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                .value,
+            isTrue,
+          );
           tester
               .widget<CheckboxListTile>(find.byType(CheckboxListTile))
               .onChanged!(false);
@@ -539,7 +546,7 @@ Purchases
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All (2)'))
               .selected,
           isTrue,
         );
@@ -574,7 +581,7 @@ Purchases
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All (2)'))
               .selected,
           isTrue,
         );

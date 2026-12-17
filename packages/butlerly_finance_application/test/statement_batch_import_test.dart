@@ -770,8 +770,14 @@ void main() {
         duplicateGroups: groups,
         duplicateChecker: DuplicateTransactionChecker(transactions),
       );
+      final before = await transactions.listAll();
       final selected = _row('costco-selected');
       final repeated = _row('costco-repeated');
+      final additional = [
+        _row('costco-third', amount: '13'),
+        _row('costco-fourth', amount: '14'),
+        _row('costco-fifth', amount: '15'),
+      ];
       final deferred = _row(
         'costco-deferred',
         status: StatementRowStatus.deferred,
@@ -807,6 +813,8 @@ void main() {
           'COSTCO WHSE #0147',
           merchantId: 'merchant.inferred',
         ),
+        for (final row in additional)
+          withDescriptor(row, 'COSTCO WHSE #0147'),
         withDescriptor(deferred, 'COSTCO WHSE #0147'),
         unrelated,
       ]);
@@ -822,6 +830,13 @@ void main() {
 
       expect(result, isA<ApplicationSuccess<void>>());
       expect(aliases.values.single.normalizedAlias, 'costco whse');
+      for (final row in [selected, repeated, ...additional]) {
+        expect(
+          statements.rows.singleWhere((value) => value.id == row.id).merchantId,
+          merchant.id.value,
+        );
+      }
+      expect(await transactions.listAll(), orderedEquals(before));
       expect(
         statements.rows.singleWhere((row) => row.id == repeated.id).merchantId,
         merchant.id.value,
