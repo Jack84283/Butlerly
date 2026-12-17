@@ -536,6 +536,9 @@ Purchases
     await waitFor(find.widgetWithText(ChoiceChip, 'All (5)'));
     expect(find.widgetWithText(ChoiceChip, 'Matched (0)'), findsOneWidget);
     final edit = find.widgetWithText(ButlerlyCompactActionButton, 'Edit').first;
+    final reviewScroll = tester.state<ScrollableState>(
+      find.ancestor(of: edit, matching: find.byType(Scrollable)).first,
+    );
     await tester.ensureVisible(edit);
     await tester.tap(edit);
     await waitFor(find.byType(ButlerlyMerchantSelector));
@@ -551,10 +554,20 @@ Purchases
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);
-    await waitFor(find.widgetWithText(ChoiceChip, 'Matched (1)'));
-    expect(find.widgetWithText(ChoiceChip, 'All (5)'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Not Matched (3)'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Needs review (1)'), findsOneWidget);
+    for (var attempt = 0; attempt < 100; attempt++) {
+      final rows = await tester.runAsync(
+        () => database.database.query('statement_rows'),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      if (rows != null &&
+          rows.length == 5 &&
+          rows.every((row) => row['merchant_id'] == 'merchant.costco')) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 15)),
+      );
+    }
     await tester.runAsync(() async {
       final rows = await database.database.query('statement_rows');
       expect(rows, hasLength(5));
@@ -575,6 +588,15 @@ Purchases
         equals(before!),
       );
     });
+    // The correction sheet and ensureVisible may move the review list away
+    // from its lazily built header. Scrolling is not a reassessment trigger.
+    await tester.pumpAndSettle();
+    reviewScroll.position.jumpTo(0);
+    await tester.pump();
+    await waitFor(find.widgetWithText(ChoiceChip, 'Matched (1)'));
+    expect(find.widgetWithText(ChoiceChip, 'All (5)'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Not Matched (3)'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Needs review (1)'), findsOneWidget);
   });
 
   for (final viewport in [const Size(390, 1100), const Size(1200, 1100)]) {
