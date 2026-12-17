@@ -94,7 +94,7 @@ final class SqliteMerchantRepository
         columns: ['id'],
         where:
             'normalized_alias = ? AND payment_source_id IS NULL '
-            'AND merchant_id <> ? AND status = ?',
+            "AND merchant_id <> ? AND status = ? AND provenance <> 'inferred'",
         whereArgs: [
           value.normalizedName,
           value.id.value,
@@ -115,12 +115,14 @@ final class SqliteMerchantRepository
               AND a.payment_source_id IS NULL
               AND b.payment_source_id IS NULL
               AND a.status = 'active' AND b.status = 'active'
+              AND a.provenance <> 'inferred' AND b.provenance <> 'inferred'
             UNION ALL
             SELECT 1 FROM merchant_aliases a
             JOIN merchants m ON a.normalized_alias = m.normalized_name
             WHERE a.merchant_id = ? AND m.id <> ?
               AND a.payment_source_id IS NULL
               AND a.status = 'active' AND m.status = 'active'
+              AND a.provenance <> 'inferred'
             LIMIT 1""",
         List.filled(4, value.id.value),
       );

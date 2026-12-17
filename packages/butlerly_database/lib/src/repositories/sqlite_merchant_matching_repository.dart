@@ -172,7 +172,8 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
     final scopeArgs = value.paymentSourceId == null
         ? const <Object?>[]
         : <Object?>[value.paymentSourceId!.value];
-    if (value.paymentSourceId == null) {
+    if (value.paymentSourceId == null &&
+        value.provenance != MerchantAliasProvenance.inferred) {
       final canonicalConflicts = await executor.query(
         'merchants',
         columns: ['id'],
@@ -195,7 +196,8 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
       'merchant_aliases',
       columns: ['id'],
       where:
-          'normalized_alias = ? AND status = ? AND merchant_id <> ? AND '
+          "normalized_alias = ? AND status = ? AND merchant_id <> ? "
+           "AND provenance <> 'inferred' AND "
           '$scopeWhere',
       whereArgs: [
         value.normalizedAlias,
@@ -205,7 +207,8 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
       ],
       limit: 1,
     );
-    if (conflicts.isNotEmpty) {
+    if (value.provenance != MerchantAliasProvenance.inferred &&
+        conflicts.isNotEmpty) {
       throw const RepositoryException(
         RepositoryFailureCode.constraint,
         'merchant alias already belongs to another merchant',

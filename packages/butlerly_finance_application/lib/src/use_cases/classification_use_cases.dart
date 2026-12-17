@@ -45,6 +45,20 @@ final class ProposeTransactionClassification {
             merchants,
           ).resolve(description, paymentSourceId: paymentSourceId)
         : await merchants.findById(merchantId);
+    if (merchantId == null &&
+        merchant == null &&
+        await MerchantResolutionService(merchants).hasAmbiguousOwnership(
+          description,
+          paymentSourceId: paymentSourceId,
+        )) {
+      return ClassificationProposal(
+        merchantId: null,
+        categoryId: null,
+        subcategoryId: null,
+        source: ClassificationSource.unresolved,
+        reason: 'ambiguous merchant ownership',
+      );
+    }
     final normalizedDescription = normalizeMerchantName(description ?? '');
     final candidates = historical == null
         ? (await transactions.listAll())

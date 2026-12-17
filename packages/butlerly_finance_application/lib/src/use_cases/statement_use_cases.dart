@@ -1690,7 +1690,9 @@ final class StatementServices {
               )
               .toList();
           if (existing.any(
-            (alias) => alias.merchantId != MerchantId(row.merchantId!),
+            (alias) =>
+                alias.provenance != MerchantAliasProvenance.inferred &&
+                alias.merchantId != MerchantId(row.merchantId!),
           )) {
             throw const DomainValidationException(
               code: DomainErrorCode.invalidState,
@@ -1699,7 +1701,10 @@ final class StatementServices {
                   'This statement description is already mapped to another merchant.',
             );
           }
-          if (existing.isEmpty) {
+          final owned = existing
+              .where((alias) => alias.merchantId == MerchantId(row.merchantId!))
+              .firstOrNull;
+          if (owned == null) {
             final now = clock.now();
             aliasToPersist = MerchantAlias(
               id: MerchantAliasId(
@@ -1713,7 +1718,7 @@ final class StatementServices {
               updatedAt: now,
             );
           } else {
-            final alias = existing.single;
+            final alias = owned;
             if (alias.provenance != MerchantAliasProvenance.userConfirmed) {
               aliasToPersist = MerchantAlias(
                 id: alias.id,
