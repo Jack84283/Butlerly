@@ -170,9 +170,20 @@ class _MasterDataPageState extends State<MasterDataPage> {
   Future<void> _editMerchant(Merchant merchant) async {
     final finance = _finance;
     if (finance == null) return;
+    final sourceResult = await finance.listPaymentSources();
+    if (!mounted) return;
+    if (sourceResult is! ApplicationSuccess<List<PaymentSource>>) {
+      _accepted(sourceResult);
+      return;
+    }
     final draft = await showButlerlyBottomSheet<_MerchantDraft>(
       context: context,
-      builder: (_) => _MerchantEditorSheet(merchant: merchant),
+      builder: (_) => _MerchantEditorSheet(
+        merchant: merchant,
+        sources: sourceResult.value,
+        finance: finance,
+        onAliasesChanged: _refresh,
+      ),
     );
     if (!mounted || draft == null) return;
     if (draft.name == merchant.name &&
@@ -835,9 +846,17 @@ final class _MerchantDraft {
 }
 
 class _MerchantEditorSheet extends StatefulWidget {
-  const _MerchantEditorSheet({required this.merchant});
+  const _MerchantEditorSheet({
+    required this.merchant,
+    required this.sources,
+    required this.finance,
+    required this.onAliasesChanged,
+  });
 
   final Merchant merchant;
+  final List<PaymentSource> sources;
+  final FinanceServices finance;
+  final VoidCallback onAliasesChanged;
 
   @override
   State<_MerchantEditorSheet> createState() => _MerchantEditorSheetState();
@@ -847,10 +866,15 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
   late final TextEditingController _name;
   late final TextEditingController _aliases;
   late final TextEditingController _patterns;
+  late List<MerchantAlias> _scopedAliases;
+  var _aliasBusy = false;
 
   @override
   void initState() {
     super.initState();
+    _scopedAliases = widget.merchant.aliases
+        .where((alias) => alias.paymentSourceId != null)
+        .toList();
     _name = TextEditingController(text: widget.merchant.name);
     _aliases = TextEditingController(
       text: widget.merchant.aliases
@@ -880,6 +904,148 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
       .toSet()
       .toList(growable: false);
 
+  String _sourceLabel(PaymentSourceId? id) {
+    final source = widget.sources.where((value) => value.id == id).firstOrNull;
+    if (source == null) return context.l10n.text('merchantAliasMissingSource');
+    return source.lastFour == null
+        ? source.name
+        : '${source.name} ••••${source.lastFour}';
+  }
+
+  Future<void> _reloadAliases() async {
+    final list = widget.finance.listMerchantAliases;
+    if (list == null) return;
+    final result = await list(widget.merchant.id.value);
+    if (!mounted) return;
+    if (result case ApplicationSuccess<List<MerchantAlias>>(:final value)) {
+      setState(() {
+        _scopedAliases = value
+            .where((alias) => alias.paymentSourceId != null)
+            .toList();
+      });
+      widget.onAliasesChanged();
+    } else {
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
+    }
+  }
+
+  Future<void> _changeAlias(MerchantAlias? existing) async {
+    final save = widget.finance.saveMerchantAlias;
+    if (save == null || _aliasBusy) return;
+    final controller = TextEditingController(text: existing?.alias);
+    var source = existing?.paymentSourceId;
+    final result = await showButlerlyBottomSheet<(String, PaymentSourceId)>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => ButlerlySheet(
+          title: Text(context.l10n.text('merchantScopedAliases')),
+          content: Column(
+            children: [
+              TextField(
+                controller: controller,
+                decoration: InputDecoration(
+                  labelText: context.l10n.text('merchantAliasDescriptor'),
+                ),
+              ),
+              if (existing != null)
+                Text(_sourceLabel(source))
+              else
+                DropdownButtonFormField<PaymentSourceId>(
+                  initialValue: source,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.text('paymentSource'),
+                  ),
+                  items: [
+                    for (final value in widget.sources)
+                      if (value.status == PaymentSourceStatus.active)
+                        DropdownMenuItem(
+                          value: value.id,
+                          child: Text(_sourceLabel(value.id)),
+                        ),
+                  ],
+                  onChanged: (value) => setSheetState(() => source = value),
+                ),
+              Text(context.l10n.text('merchantAliasFutureOnly')),
+            ],
+          ),
+          actions: [
+            ButlerlyCancelButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.text('cancel')),
+            ),
+            FilledButton(
+              onPressed: () {
+                final selected = source;
+                if (selected == null ||
+                    normalizeMerchantName(controller.text).isEmpty) {
+                  return;
+                }
+                Navigator.pop(context, (controller.text.trim(), selected));
+              },
+              child: Text(context.l10n.text('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (!mounted || result == null || _aliasBusy) return;
+    setState(() => _aliasBusy = true);
+    final saved = await save(
+      id:
+          existing?.id.value ??
+          'user.merchant-alias.${DateTime.now().microsecondsSinceEpoch}',
+      merchantId: widget.merchant.id.value,
+      alias: result.$1,
+      paymentSourceId: result.$2,
+    );
+    if (!mounted) return;
+    if (saved is ApplicationSuccess<MerchantAlias>) {
+      await _reloadAliases();
+    } else {
+      ButlerlyToast.transientError(
+        context,
+        context.l10n.text('merchantAliasSaveFailed'),
+      );
+    }
+    if (mounted) setState(() => _aliasBusy = false);
+  }
+
+  Future<void> _removeAlias(MerchantAlias alias) async {
+    final remove = widget.finance.deleteMerchantAlias;
+    if (remove == null || _aliasBusy) return;
+    final confirmed = await showButlerlyBottomSheet<bool>(
+      context: context,
+      builder: (context) => ButlerlySheet(
+        title: Text(context.l10n.text('remove')),
+        content: Text(
+          '${alias.alias}\n${context.l10n.text('merchantAliasFutureOnly')}',
+        ),
+        actions: [
+          ButlerlyCancelButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.text('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.text('confirm')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _aliasBusy) return;
+    setState(() => _aliasBusy = true);
+    final result = await remove(alias.id.value);
+    if (!mounted) return;
+    if (result is ApplicationSuccess<void>) {
+      await _reloadAliases();
+    } else {
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
+    }
+    if (mounted) setState(() => _aliasBusy = false);
+  }
+
   @override
   Widget build(BuildContext context) => ButlerlySheet(
     key: const ValueKey('master-data-edit-sheet'),
@@ -900,6 +1066,36 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
             labelText: context.l10n.text('merchantAliases'),
             helperText: context.l10n.text('merchantAliasesBody'),
           ),
+        ),
+        const SizedBox(height: ButlerlySpacing.standard),
+        Text(context.l10n.text('merchantScopedAliases')),
+        Text(context.l10n.text('merchantAliasFutureOnly')),
+        for (final alias in _scopedAliases)
+          ListTile(
+            title: Text(alias.alias),
+            subtitle: Text(
+              '${_sourceLabel(alias.paymentSourceId)} · '
+              '${context.l10n.text('merchantAliasProvenance_${alias.provenance.name}')}',
+            ),
+            trailing: Wrap(
+              children: [
+                IconButton(
+                  tooltip: context.l10n.text('edit'),
+                  onPressed: _aliasBusy ? null : () => _changeAlias(alias),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  tooltip: context.l10n.text('remove'),
+                  onPressed: _aliasBusy ? null : () => _removeAlias(alias),
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ),
+          ),
+        TextButton.icon(
+          onPressed: _aliasBusy ? null : () => _changeAlias(null),
+          icon: const Icon(Icons.add),
+          label: Text(context.l10n.text('add')),
         ),
         TextField(
           controller: _patterns,

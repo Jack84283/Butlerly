@@ -110,6 +110,7 @@ final class SaveMerchantAlias {
     required String merchantId,
     required String alias,
     String? normalizedAlias,
+    PaymentSourceId? paymentSourceId,
   }) => runApplication('save merchant alias', () async {
     final now = clock.now();
     final existing = await repository.findById(MerchantAliasId(id));
@@ -118,7 +119,7 @@ final class SaveMerchantAlias {
       merchantId: MerchantId(merchantId),
       alias: alias,
       normalizedAlias: normalizedAlias,
-      paymentSourceId: existing?.paymentSourceId,
+      paymentSourceId: existing?.paymentSourceId ?? paymentSourceId,
       provenance: existing?.provenance ?? MerchantAliasProvenance.manual,
       status: existing?.status ?? MerchantMatchingStatus.active,
       createdAt: existing?.createdAt ?? now,
