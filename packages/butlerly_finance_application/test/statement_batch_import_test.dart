@@ -792,10 +792,10 @@ void main() {
       }
       final before = await transactions.listAll();
       final selected = _row('costco-selected', amount: '11');
-      final repeated = _row('costco-repeated');
+      final repeated = _row('costco-repeated', amount: '40');
       final additional = [
-        _row('costco-third', amount: '13'),
-        _row('costco-fourth', amount: '14'),
+        _row('costco-third', amount: '80'),
+        _row('costco-fourth', amount: '120'),
         _row('costco-fifth', amount: '15'),
       ];
       final deferred = _row(

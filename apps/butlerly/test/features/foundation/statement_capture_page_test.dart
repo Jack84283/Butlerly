@@ -431,6 +431,154 @@ Purchases
     );
   }
 
+  testWidgets('remembered mapping reassesses five statement rows and counts', (
+    tester,
+  ) async {
+    const viewport = Size(1200, 1100);
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final sourceId = PaymentSourceId('sample-card');
+    await tester.runAsync(() async {
+      await finance.savePaymentSource(
+        PaymentSource(
+          id: sourceId,
+          name: 'Example card',
+          type: PaymentSourceType.card,
+          lastFour: '1234',
+          issuer: 'Citi',
+          currency: 'USD',
+        ),
+      );
+      final now = DateTime.utc(2026, 11, 4);
+      final repository = SqliteTransactionRepository(
+        database.persistenceDatabase,
+      );
+      for (final (id, amount) in [
+        ('existing-purchase', '11'),
+        ('ambiguous-one', '15'),
+        ('ambiguous-two', '15'),
+      ]) {
+        await repository.save(
+          Transaction(
+            id: TransactionId(id),
+            timing: const UnknownTransactionTime(
+              UnknownTransactionTimeReason.unknown,
+            ),
+            money: Money(
+              amount: DecimalValue.parse(amount),
+              currency: CurrencyCode('USD'),
+            ),
+            direction: TransactionDirection.expense,
+            sourceType: TransactionSourceType.manual,
+            transactionDate: '2026-11-04',
+            description: 'Costco purchase',
+            merchantId: MerchantId('merchant.costco'),
+            paymentSourceId: sourceId,
+            provenance: [
+              Provenance(
+                id: ProvenanceId('provenance-$id'),
+                sourceType: ProvenanceSourceType.userEntry,
+                capturedAt: now,
+              ),
+            ],
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      }
+    });
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'text': '''
+Costco Anywhere Visa Card by Citi
+Account number ending in: 1234
+Billing period: 10/19/2026 - 11/18/2026
+Page 1 of 1
+CARDHOLDER SUMMARY
+New Charges USD 266.00
+ACCOUNT SUMMARY
+Sale Date Post Date Description Amount
+Purchases
+11/04 11/05 ZQX MERCHANT 11.00
+11/04 11/05 ZQX MERCHANT 40.00
+11/04 11/05 ZQX MERCHANT 80.00
+11/04 11/05 ZQX MERCHANT 120.00
+11/04 11/05 ZQX MERCHANT 15.00
+''',
+      },
+    );
+    await capture(tester, viewport: viewport, theme: AppTheme.navy);
+    final before = await tester.runAsync(() async {
+      final rows = await database.database.query('statement_rows');
+      expect(rows, hasLength(5));
+      expect(rows.every((row) => row['merchant_id'] == null), isTrue);
+      await database.database.update('statement_rows', {'confidence': .9});
+      return database.database.query('transactions', orderBy: 'id');
+    });
+    await tester.tap(find.byType(ButlerlyCard).first);
+    Future<void> waitFor(Finder finder) async {
+      for (
+        var attempt = 0;
+        attempt < 100 && finder.evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(finder, findsOneWidget);
+    }
+
+    await waitFor(find.widgetWithText(ChoiceChip, 'All (5)'));
+    expect(find.widgetWithText(ChoiceChip, 'Matched (0)'), findsOneWidget);
+    final edit = find.widgetWithText(ButlerlyCompactActionButton, 'Edit').first;
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await waitFor(find.byType(ButlerlyMerchantSelector));
+    tester
+        .widget<ButlerlyMerchantSelector>(
+          find.byType(ButlerlyMerchantSelector),
+        )
+        .onChanged('merchant.costco');
+    await tester.pump();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    final save = find.widgetWithText(FilledButton, 'Save corrections');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await waitFor(find.widgetWithText(ChoiceChip, 'Matched (1)'));
+    expect(find.widgetWithText(ChoiceChip, 'All (5)'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Not Matched (3)'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Needs review (1)'), findsOneWidget);
+    await tester.runAsync(() async {
+      final rows = await database.database.query('statement_rows');
+      expect(rows, hasLength(5));
+      expect(
+        rows.every((row) => row['merchant_id'] == 'merchant.costco'),
+        isTrue,
+      );
+      expect(
+        await database.database.query(
+          'merchant_aliases',
+          where: 'payment_source_id = ? AND merchant_id = ?',
+          whereArgs: ['sample-card', 'merchant.costco'],
+        ),
+        hasLength(1),
+      );
+      expect(
+        await database.database.query('transactions', orderBy: 'id'),
+        equals(before!),
+      );
+    });
+  });
+
   for (final viewport in [const Size(390, 1100), const Size(1200, 1100)]) {
     testWidgets(
       'statement review shows classification and settlement actions at ${viewport.width}',
