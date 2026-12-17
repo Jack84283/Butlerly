@@ -56,17 +56,24 @@ final class MerchantAlias {
   );
 }
 
+enum MerchantPatternKind { substring, regex }
+
 final class MerchantNormalizationPattern {
   MerchantNormalizationPattern({
     required this.id,
     required this.merchantId,
     required String pattern,
     String? normalizedPattern,
+    this.kind = MerchantPatternKind.substring,
+    this.paymentSourceId,
+    this.provenance = MerchantAliasProvenance.unknown,
     this.status = MerchantMatchingStatus.active,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) : pattern = _required(pattern, 'pattern'),
-       normalizedPattern = _normalized(normalizedPattern, pattern),
+       normalizedPattern = kind == MerchantPatternKind.regex
+           ? pattern.trim()
+           : _normalized(normalizedPattern, pattern),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
     if (this.normalizedPattern.isEmpty) {
@@ -82,6 +89,9 @@ final class MerchantNormalizationPattern {
   final MerchantId merchantId;
   final String pattern;
   final String normalizedPattern;
+  final MerchantPatternKind kind;
+  final PaymentSourceId? paymentSourceId;
+  final MerchantAliasProvenance provenance;
   final MerchantMatchingStatus status;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -92,6 +102,9 @@ final class MerchantNormalizationPattern {
         merchantId: merchantId,
         pattern: pattern,
         normalizedPattern: normalizedPattern,
+        kind: kind,
+        paymentSourceId: paymentSourceId,
+        provenance: provenance,
         status: MerchantMatchingStatus.archived,
         createdAt: createdAt,
         updatedAt: at,
@@ -183,4 +196,36 @@ String? confirmedMerchantRegexCandidate(String descriptor) {
   }
   return '^${RegExp.escape(prefix)}${RegExp.escape(marker.group(2)!)}'
       r'\d{2,12}$';
+}
+
+/// Accept only the bounded, anchored grammar emitted by candidate generation.
+/// Decode the escaped literal prefix and regenerate the expression. Arbitrary
+/// imported regex syntax is never executed.
+RegExp? compileConfirmedMerchantRegex(String expression) {
+  const suffix = r'\d{2,12}$';
+  if (!expression.startsWith('^') ||
+      !expression.endsWith(suffix) ||
+      expression.length > 512) {
+    return null;
+  }
+  final escaped = expression.substring(1, expression.length - suffix.length);
+  final literal = StringBuffer();
+  for (var index = 0; index < escaped.length; index++) {
+    if (escaped[index] == r'\') {
+      if (++index >= escaped.length) return null;
+    }
+    literal.write(escaped[index]);
+  }
+  if (confirmedMerchantRegexCandidate('${literal}123') != expression) {
+    return null;
+  }
+  return RegExp(expression, caseSensitive: false);
+}
+
+bool matchesConfirmedMerchantRegex(String expression, String descriptor) {
+  final text = descriptor.trim();
+  if (text.length > 256 || text.contains('\n') || text.contains('\r')) {
+    return false;
+  }
+  return compileConfirmedMerchantRegex(expression)?.hasMatch(text) ?? false;
 }

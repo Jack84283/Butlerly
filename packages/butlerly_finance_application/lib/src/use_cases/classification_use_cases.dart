@@ -320,13 +320,41 @@ bool hasAmbiguousMerchantOwnership(
           ))
         merchant.id,
   };
-  return exactOwners.length > 1 ||
-      (exactOwners.length == 1 &&
-          !values.any(
-            (merchant) =>
-                merchant.id == exactOwners.single &&
-                merchant.status == MerchantStatus.active,
-          ));
+  if (exactOwners.isNotEmpty) {
+    return exactOwners.length > 1 ||
+        !values.any(
+          (merchant) =>
+              merchant.id == exactOwners.single &&
+              merchant.status == MerchantStatus.active,
+        );
+  }
+  final owners = _regexOwners(values, text ?? '', paymentSourceId);
+  return owners.length > 1 ||
+      (owners.length == 1 && owners.single.status != MerchantStatus.active);
+}
+
+List<Merchant> _regexOwners(
+  Iterable<Merchant> values,
+  String text,
+  PaymentSourceId? paymentSourceId,
+) {
+  List<Merchant> inScope(PaymentSourceId? scope) => values
+      .where(
+        (merchant) => merchant.normalizationPatterns.any(
+          (pattern) =>
+              pattern.kind == MerchantPatternKind.regex &&
+              pattern.status == MerchantMatchingStatus.active &&
+              pattern.provenance == MerchantAliasProvenance.userConfirmed &&
+              pattern.paymentSourceId == scope &&
+              matchesConfirmedMerchantRegex(pattern.pattern, text),
+        ),
+      )
+      .toList(growable: false);
+  if (paymentSourceId != null) {
+    final scoped = inScope(paymentSourceId);
+    if (scoped.isNotEmpty) return scoped;
+  }
+  return inScope(null);
 }
 
 /// Resolves a merchant only through Butlerly's deterministic canonical,
@@ -358,7 +386,33 @@ Merchant? resolveMerchantFromEvidence(
         ? scopedMatches.single
         : null;
   }
-  if (hasAmbiguousMerchantOwnership(values, text)) return null;
+  if (hasAmbiguousMerchantOwnership(
+    values,
+    text,
+    paymentSourceId: paymentSourceId,
+  )) {
+    return null;
+  }
+  final exact = values.where(
+    (merchant) =>
+        merchant.status == MerchantStatus.active &&
+        (merchant.normalizedName == normalized ||
+            merchant.aliases.any(
+              (alias) =>
+                  alias.status == MerchantMatchingStatus.active &&
+                  alias.provenance != MerchantAliasProvenance.inferred &&
+                  alias.paymentSourceId == null &&
+                  alias.normalizedAlias == normalized,
+            )),
+  ).toList(growable: false);
+  if (exact.isNotEmpty) return exact.length == 1 ? exact.single : null;
+  final regexOwners = _regexOwners(values, text ?? '', paymentSourceId);
+  if (regexOwners.isNotEmpty) {
+    return regexOwners.length == 1 &&
+            regexOwners.single.status == MerchantStatus.active
+        ? regexOwners.single
+        : null;
+  }
   final matches = <_MerchantMatch>[];
   for (final merchant in values.where(
     (value) => value.status == MerchantStatus.active,
@@ -406,7 +460,9 @@ Merchant? resolveMerchantFromEvidence(
       }
     }
     for (final pattern in merchant.normalizationPatterns.where(
-      (value) => value.status == MerchantMatchingStatus.active,
+      (value) =>
+          value.kind == MerchantPatternKind.substring &&
+          value.status == MerchantMatchingStatus.active,
     )) {
       if (normalized.contains(pattern.normalizedPattern)) {
         evidence.add(
