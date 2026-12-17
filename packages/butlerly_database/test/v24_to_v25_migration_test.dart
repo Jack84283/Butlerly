@@ -352,7 +352,9 @@ void main() {
       upgraded,
     ).saveConfiguration(
       merchant: migratedMerchant,
-      aliases: migratedMerchant.aliases.toList(growable: false),
+      aliases: migratedMerchant.aliases
+          .where((alias) => alias.paymentSourceId == null)
+          .toList(growable: false),
       patterns: migratedMerchant.normalizationPatterns.toList(growable: false),
     );
     expect(
@@ -360,6 +362,19 @@ void main() {
         MerchantId('global'),
       )).map((value) => value.id.value),
       containsAll(['alias.square-canonical', 'alias.square']),
+    );
+    final inferred = await aliases.findById(
+      MerchantAliasId('alias.inferred-conflict'),
+    );
+    expect(inferred?.merchantId, MerchantId('global'));
+    expect(inferred?.paymentSourceId, PaymentSourceId('source-stable'));
+    expect(inferred?.provenance, MerchantAliasProvenance.inferred);
+    expect(
+      (await lookup.findExactDescriptorOwners(
+        'abc services',
+        paymentSourceId: PaymentSourceId('source-stable'),
+      )).single.id,
+      MerchantId('scoped'),
     );
     await upgraded.close();
     await upgraded.open();
