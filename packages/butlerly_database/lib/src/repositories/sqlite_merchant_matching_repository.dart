@@ -21,6 +21,7 @@ final class SqliteMerchantMatchingConfigurationRepository
         final aliasIds = <String>{};
         for (final alias in aliases) {
           if (alias.merchantId != merchant.id ||
+              alias.paymentSourceId != null ||
               !aliasIds.add(alias.id.value)) {
             throw const RepositoryException(
               RepositoryFailureCode.constraint,
@@ -31,7 +32,7 @@ final class SqliteMerchantMatchingConfigurationRepository
         final previous = await transaction.query(
           'merchant_aliases',
           columns: ['id'],
-          where: 'merchant_id = ?',
+          where: 'merchant_id = ? AND payment_source_id IS NULL',
           whereArgs: [merchant.id.value],
         );
         for (final row in previous) {
@@ -148,8 +149,9 @@ final class SqliteMerchantAliasRepository implements MerchantAliasRepository {
       _remove(database.connection, 'merchant_aliases', id.value);
 }
 
-// Reserve active aliases even when their merchant is archived. This avoids
-// introducing a conflicting mapping when that merchant is reactivated.
+// Reserve active aliases in the same scope even when their merchant or payment
+// source is archived. Stable source IDs keep historical resolution intact and
+// reactivation therefore requires no alias mutation.
 Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
   final rows = await executor.query(
     'merchant_aliases',
@@ -164,38 +166,73 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
     );
   }
   if (value.status == MerchantMatchingStatus.active) {
-    final canonicalConflicts = await executor.query(
-      'merchants',
-      columns: ['id'],
-      where: 'normalized_name = ? AND id <> ? AND status = ?',
-      whereArgs: [
-        value.normalizedAlias,
-        value.merchantId.value,
-        MerchantStatus.active.name,
-      ],
-      limit: 1,
-    );
-    if (canonicalConflicts.isNotEmpty) {
-      throw const RepositoryException(
-        RepositoryFailureCode.constraint,
-        'merchant alias conflicts with another merchant name',
+    final scopeWhere = value.paymentSourceId == null
+        ? 'payment_source_id IS NULL'
+        : 'payment_source_id = ?';
+    final scopeArgs = value.paymentSourceId == null
+        ? const <Object?>[]
+        : <Object?>[value.paymentSourceId!.value];
+    if (value.paymentSourceId == null &&
+        value.provenance != MerchantAliasProvenance.inferred) {
+      final canonicalConflicts = await executor.query(
+        'merchants',
+        columns: ['id'],
+        where: 'normalized_name = ? AND id <> ? AND status = ?',
+        whereArgs: [
+          value.normalizedAlias,
+          value.merchantId.value,
+          MerchantStatus.active.name,
+        ],
+        limit: 1,
       );
+      if (canonicalConflicts.isNotEmpty) {
+        throw const RepositoryException(
+          RepositoryFailureCode.constraint,
+          'merchant alias conflicts with another merchant name',
+        );
+      }
     }
     final conflicts = await executor.query(
       'merchant_aliases',
       columns: ['id'],
-      where: 'normalized_alias = ? AND status = ? AND merchant_id <> ?',
+      where:
+          "normalized_alias = ? AND status = ? AND merchant_id <> ? "
+          "AND provenance <> 'inferred' AND "
+          '$scopeWhere',
       whereArgs: [
         value.normalizedAlias,
         MerchantMatchingStatus.active.name,
         value.merchantId.value,
+        ...scopeArgs,
       ],
       limit: 1,
     );
-    if (conflicts.isNotEmpty) {
+    if (value.provenance != MerchantAliasProvenance.inferred &&
+        conflicts.isNotEmpty) {
       throw const RepositoryException(
         RepositoryFailureCode.constraint,
         'merchant alias already belongs to another merchant',
+      );
+    }
+    final duplicates = await executor.query(
+      'merchant_aliases',
+      columns: ['id'],
+      where:
+          'id <> ? AND merchant_id = ? AND normalized_alias = ? AND status = ? AND '
+          '$scopeWhere',
+      whereArgs: [
+        value.id.value,
+        value.merchantId.value,
+        value.normalizedAlias,
+        value.status.name,
+        ...scopeArgs,
+      ],
+      limit: 1,
+    );
+    if (duplicates.isNotEmpty) {
+      throw const RepositoryException(
+        RepositoryFailureCode.constraint,
+        'merchant alias already exists in this scope',
       );
     }
   }
@@ -204,6 +241,8 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
     'merchant_id': value.merchantId.value,
     'alias': value.alias,
     'normalized_alias': value.normalizedAlias,
+    'payment_source_id': value.paymentSourceId?.value,
+    'provenance': value.provenance.name,
     'status': value.status.name,
     'created_at': rows.isEmpty
         ? value.createdAt.toIso8601String()
@@ -328,6 +367,12 @@ MerchantAlias _alias(Map<String, Object?> row) => MerchantAlias(
   merchantId: MerchantId(row['merchant_id']! as String),
   alias: row['alias']! as String,
   normalizedAlias: row['normalized_alias']! as String,
+  paymentSourceId: row['payment_source_id'] == null
+      ? null
+      : PaymentSourceId(row['payment_source_id']! as String),
+  provenance: MerchantAliasProvenance.values.byName(
+    row['provenance'] as String? ?? 'unknown',
+  ),
   status: MerchantMatchingStatus.values.byName(row['status']! as String),
   createdAt: DateTime.parse(row['created_at']! as String),
   updatedAt: DateTime.parse(row['updated_at']! as String),

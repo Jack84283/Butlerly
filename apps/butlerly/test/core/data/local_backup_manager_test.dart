@@ -24,6 +24,14 @@ void main() {
         addTearDown(destination.dispose);
         const timestamp = '2026-08-20T12:00:00.000Z';
         final db = source.database.database;
+        await db.insert('payment_sources', {
+          'id': 'source-stable-id',
+          'name': 'Statement Card',
+          'type': 'card',
+          'status': 'archived',
+          'created_at': timestamp,
+          'updated_at': timestamp,
+        });
         await db.insert('merchants', {
           'id': 'merchant.user.statement-test',
           'name': 'Statement test shop',
@@ -36,6 +44,7 @@ void main() {
           'merchant_id': 'merchant.user.statement-test',
           'alias': 'STATEMENT SHOP',
           'normalized_alias': 'statement shop',
+          'payment_source_id': 'source-stable-id',
           'created_at': timestamp,
           'updated_at': timestamp,
         });
@@ -55,6 +64,7 @@ void main() {
         await db.insert('financial_statements', {
           'id': 'statement-test-s',
           'evidence_id': 'statement-test-e',
+          'payment_source_id': 'source-stable-id',
           'status': 'ready',
           'created_at': timestamp,
           'updated_at': timestamp,
@@ -112,6 +122,7 @@ void main() {
         );
         expect(aliases.single['merchant_id'], 'merchant.user.statement-test');
         expect(aliases.single['normalized_alias'], 'statement shop');
+        expect(aliases.single['payment_source_id'], 'source-stable-id');
       },
     );
   }

@@ -92,7 +92,9 @@ final class SqliteMerchantRepository
       final conflicts = await tx.query(
         'merchant_aliases',
         columns: ['id'],
-        where: 'normalized_alias = ? AND merchant_id <> ? AND status = ?',
+        where:
+            'normalized_alias = ? AND payment_source_id IS NULL '
+            "AND merchant_id <> ? AND status = ? AND provenance <> 'inferred'",
         whereArgs: [
           value.normalizedName,
           value.id.value,
@@ -110,12 +112,17 @@ final class SqliteMerchantRepository
         """SELECT 1 FROM merchant_aliases a
             JOIN merchant_aliases b ON a.normalized_alias = b.normalized_alias
             WHERE a.merchant_id = ? AND b.merchant_id <> ?
+              AND a.payment_source_id IS NULL
+              AND b.payment_source_id IS NULL
               AND a.status = 'active' AND b.status = 'active'
+              AND a.provenance <> 'inferred' AND b.provenance <> 'inferred'
             UNION ALL
             SELECT 1 FROM merchant_aliases a
             JOIN merchants m ON a.normalized_alias = m.normalized_name
             WHERE a.merchant_id = ? AND m.id <> ?
+              AND a.payment_source_id IS NULL
               AND a.status = 'active' AND m.status = 'active'
+              AND a.provenance <> 'inferred'
             LIMIT 1""",
         List.filled(4, value.id.value),
       );
@@ -140,13 +147,31 @@ final class SqliteMerchantRepository
 
   @override
   Future<List<Merchant>> findExactDescriptorOwners(
-    String normalizedDescriptor,
-  ) async {
+    String normalizedDescriptor, {
+    PaymentSourceId? paymentSourceId,
+  }) async {
     if (normalizedDescriptor.isEmpty) return const [];
+    if (paymentSourceId != null) {
+      final scopedRows = await database.connection.rawQuery(
+        """SELECT DISTINCT m.* FROM merchant_aliases a
+           JOIN merchants m ON m.id = a.merchant_id
+           WHERE a.normalized_alias = ? AND a.status = 'active'
+             AND a.provenance <> 'inferred'
+             AND a.payment_source_id = ?""",
+        [normalizedDescriptor, paymentSourceId.value],
+      );
+      if (scopedRows.isNotEmpty) {
+        return scopedRows
+            .map((row) => _fromRow(row, aliases: const [], patterns: const []))
+            .toList(growable: false);
+      }
+    }
     final rows = await database.connection.rawQuery(
       """SELECT DISTINCT m.* FROM merchant_aliases a
          JOIN merchants m ON m.id = a.merchant_id
          WHERE a.normalized_alias = ? AND a.status = 'active'
+           AND a.provenance <> 'inferred'
+           AND a.payment_source_id IS NULL
          UNION
          SELECT m.* FROM merchants m
          WHERE m.normalized_name = ? AND m.status = 'active'""",
@@ -248,6 +273,12 @@ MerchantAlias _aliasFromRow(Map<String, Object?> row) => MerchantAlias(
   merchantId: MerchantId(row['merchant_id']! as String),
   alias: row['alias']! as String,
   normalizedAlias: row['normalized_alias']! as String,
+  paymentSourceId: row['payment_source_id'] == null
+      ? null
+      : PaymentSourceId(row['payment_source_id']! as String),
+  provenance: MerchantAliasProvenance.values.byName(
+    row['provenance'] as String? ?? 'unknown',
+  ),
   status: MerchantMatchingStatus.values.byName(row['status']! as String),
   createdAt: DateTime.parse(row['created_at']! as String),
   updatedAt: DateTime.parse(row['updated_at']! as String),

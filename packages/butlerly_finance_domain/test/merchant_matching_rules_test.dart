@@ -47,6 +47,20 @@ void main() {
     expect(normalizeMerchantName('HAIDILAO #1234'), 'haidilao');
   });
 
+  test('normalization strips only explicit processor and store markers', () {
+    expect(normalizeMerchantName('  SQ *JOE   COFFEE  '), 'joe coffee');
+    expect(normalizeMerchantName('COSTCO WHSE #123'), 'costco whse');
+    expect(normalizeMerchantName('Costco Store 1234'), 'costco');
+    expect(normalizeMerchantName('Costco Location #1234'), 'costco');
+    expect(normalizeMerchantName('Shared Shop 1234'), 'shared shop');
+    expect(normalizeMerchantName('Studio 54'), 'studio 54');
+    expect(normalizeMerchantName('76 Gas'), '76 gas');
+    expect(normalizeMerchantName('SQ Solutions'), 'sq solutions');
+    expect(normalizeLegacyMerchantNameV24('SQ *JOE COFFEE'), 'sq joe coffee');
+    expect(normalizeLegacyMerchantNameV24('Studio 54'), 'studio');
+    expect(normalizeLegacyMerchantNameV24('76 Gas'), 'gas');
+  });
+
   test(
     'transaction rules match supported conditions and apply assignments',
     () {

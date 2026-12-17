@@ -34,7 +34,173 @@ void main() {
     expect((manifest['backupId']! as String), isNotEmpty);
     expect(manifest['appVersion'], '1.0.0');
     expect(manifest['appBuild'], '1');
-    expect(manifest['schemaVersion'], 16);
+    expect(manifest['schemaVersion'], 17);
+  });
+
+  test('schema 16 merchant aliases restore as global aliases', () async {
+    final source = await _Fixture.create();
+    addTearDown(source.dispose);
+    const timestamp = '2026-12-15T12:00:00.000Z';
+    await source.database.database.insert('categories', {
+      'id': 'category.schema16',
+      'name': 'Schema 16 Category',
+      'origin': 'user',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchants', {
+      'id': 'merchant.schema16',
+      'name': 'Schema 16 Merchant',
+      'normalized_name': 'schema 16 merchant',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'SQ *ABC Cafe',
+      'normalized_alias': 'sq abc cafe',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-archived',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'ABC Cafe',
+      'normalized_alias': 'abc cafe',
+      'status': 'archived',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-number',
+      'merchant_id': 'merchant.schema16',
+      'alias': '76 Gas',
+      'normalized_alias': 'gas',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-dependency-a',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'SQ *Studio',
+      'normalized_alias': 'sq studio',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.database.database.insert('merchant_aliases', {
+      'id': 'alias.schema16-dependency-b',
+      'merchant_id': 'merchant.schema16',
+      'alias': 'Studio 54',
+      'normalized_alias': 'studio',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await source.insertTransaction(
+      'transaction.schema16',
+      description: 'SQ *ABC Cafe',
+    );
+    await source.database.database.update(
+      'transactions',
+      {
+        'category_id': 'category.schema16',
+        'normalized_description': 'sq abc cafe',
+      },
+      where: 'id = ?',
+      whereArgs: ['transaction.schema16'],
+    );
+    await source.insertTransaction(
+      'transaction.schema16-number',
+      description: '76 Gas',
+    );
+    await source.database.database.update(
+      'transactions',
+      {'category_id': 'category.schema16', 'normalized_description': 'gas'},
+      where: 'id = ?',
+      whereArgs: ['transaction.schema16-number'],
+    );
+    final backup = File(path.join(source.root.path, 'schema16.butlerlybackup'));
+    await source.manager.createBackup(backup);
+    await _rewriteBackupMetadata(backup, (metadata) {
+      final manifest = (metadata['manifest']! as Map).cast<String, Object?>();
+      manifest['schemaVersion'] = 16;
+      final tables = (metadata['tables']! as Map).cast<String, Object?>();
+      final aliases = (tables['merchant_aliases']! as List).cast<Map>();
+      for (final alias in aliases) {
+        alias.remove('payment_source_id');
+        alias.remove('provenance');
+      }
+    });
+
+    for (final mode in [LocalRestoreMode.replace, LocalRestoreMode.merge]) {
+      final destination = await _Fixture.create();
+      addTearDown(destination.dispose);
+      await destination.manager.restore(backup, mode: mode);
+
+      final restored = (await destination.database.database.query(
+        'merchant_aliases',
+        where: 'id = ?',
+        whereArgs: ['alias.schema16'],
+      )).single;
+      expect(restored['merchant_id'], 'merchant.schema16');
+      expect(restored['payment_source_id'], isNull);
+      expect(restored['provenance'], 'unknown');
+      expect(restored['normalized_alias'], 'abc cafe');
+      final archived = (await destination.database.database.query(
+        'merchant_aliases',
+        where: 'id = ?',
+        whereArgs: ['alias.schema16-archived'],
+      )).single;
+      expect(archived['status'], 'archived');
+      expect(archived['normalized_alias'], 'abc cafe');
+      final descriptor = normalizeMerchantName('SQ *ABC Cafe');
+      final owners = await SqliteMerchantRepository(
+        destination.database.persistenceDatabase,
+      ).findExactDescriptorOwners(descriptor);
+      expect(owners.single.id, MerchantId('merchant.schema16'));
+      final historical = await SqliteTransactionRepository(
+        destination.database.persistenceDatabase,
+      ).findClassificationCandidates(normalizedDescription: descriptor);
+      expect(historical.single.id, TransactionId('transaction.schema16'));
+      final numberDescriptor = normalizeMerchantName('76 Gas');
+      final numberedOwner = await SqliteMerchantRepository(
+        destination.database.persistenceDatabase,
+      ).findExactDescriptorOwners(numberDescriptor);
+      expect(numberedOwner.single.id, MerchantId('merchant.schema16'));
+      final numberedHistory = await SqliteTransactionRepository(
+        destination.database.persistenceDatabase,
+      ).findClassificationCandidates(normalizedDescription: numberDescriptor);
+      expect(
+        numberedHistory.single.id,
+        TransactionId('transaction.schema16-number'),
+      );
+      final restoredNumberAlias = (await destination.database.database.query(
+        'merchant_aliases',
+        where: 'id = ?',
+        whereArgs: ['alias.schema16-number'],
+      )).single;
+      expect(restoredNumberAlias['normalized_alias'], '76 gas');
+      final dependentAliases = await destination.database.database.query(
+        'merchant_aliases',
+        columns: ['id', 'normalized_alias'],
+        where: 'id IN (?, ?)',
+        whereArgs: [
+          'alias.schema16-dependency-a',
+          'alias.schema16-dependency-b',
+        ],
+        orderBy: 'id',
+      );
+      expect(dependentAliases, [
+        {'id': 'alias.schema16-dependency-a', 'normalized_alias': 'studio'},
+        {'id': 'alias.schema16-dependency-b', 'normalized_alias': 'studio 54'},
+      ]);
+    }
   });
 
   test('backup and restore preserves the optional financial profile', () async {

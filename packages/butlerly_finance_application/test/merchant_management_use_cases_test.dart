@@ -17,6 +17,14 @@ void main() {
         createdAt: createdAt,
         updatedAt: createdAt,
       );
+      final scopedAlias = MerchantAlias(
+        id: MerchantAliasId('alias.scoped'),
+        merchantId: MerchantId('merchant.costco'),
+        alias: 'Scoped statement descriptor',
+        paymentSourceId: PaymentSourceId('source-stable'),
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      );
       final existingPattern = MerchantNormalizationPattern(
         id: MerchantNormalizationPatternId('pattern.old'),
         merchantId: MerchantId('merchant.costco'),
@@ -34,7 +42,7 @@ void main() {
               id: MerchantId('merchant.costco'),
               name: 'Costco',
               rawName: 'COSTCO #1234',
-              aliases: [existingAlias],
+              aliases: [existingAlias, scopedAlias],
               normalizationPatterns: [existingPattern],
             ),
             aliases: const ['Costco old'],
@@ -47,6 +55,9 @@ void main() {
       expect(repository.aliases.single.alias, 'Costco old');
       expect(repository.aliases.single.id, existingAlias.id);
       expect(repository.aliases.single.createdAt, existingAlias.createdAt);
+      expect(repository.aliases.single.provenance, existingAlias.provenance);
+      expect(repository.merchant?.aliases, contains(scopedAlias));
+      expect(repository.aliases, isNot(contains(scopedAlias)));
       expect(repository.patterns.single.pattern, 'COSTCO OLD');
       expect(repository.patterns.single.id, existingPattern.id);
       expect(repository.patterns.single.createdAt, existingPattern.createdAt);
@@ -87,6 +98,50 @@ void main() {
           transaction.id,
         ))!.reviewIssues.single.status,
         ReviewIssueStatus.resolved,
+      );
+    },
+  );
+
+  test(
+    'preserves legacy normalized keys for unchanged alias identities',
+    () async {
+      final canonical = MerchantAlias(
+        id: MerchantAliasId('alias.canonical'),
+        merchantId: MerchantId('merchant.cafe'),
+        alias: 'ABC Cafe',
+        normalizedAlias: 'abc cafe',
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      );
+      final legacySquare = MerchantAlias(
+        id: MerchantAliasId('alias.square'),
+        merchantId: MerchantId('merchant.cafe'),
+        alias: 'SQ *ABC Cafe',
+        normalizedAlias: 'sq abc cafe',
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      );
+      final repository = _ConfigurationRepository();
+
+      await UpdateMerchantMatchingConfiguration(
+        repository,
+        _FixedClock(createdAt.add(const Duration(hours: 1))),
+      ).call(
+        merchant: Merchant(
+          id: MerchantId('merchant.cafe'),
+          name: 'ABC Cafe',
+          aliases: [canonical, legacySquare],
+        ),
+        aliases: const ['ABC Cafe', 'SQ *ABC Cafe'],
+        patterns: const [],
+      );
+
+      expect(repository.aliases, hasLength(2));
+      expect(
+        repository.aliases
+            .singleWhere((value) => value.id == legacySquare.id)
+            .normalizedAlias,
+        'sq abc cafe',
       );
     },
   );

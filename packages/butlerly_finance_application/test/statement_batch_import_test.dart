@@ -233,6 +233,101 @@ void main() {
     },
   );
 
+  test(
+    'source-specific exact aliases override only their stable source',
+    () async {
+      final global = Merchant(
+        id: MerchantId('global'),
+        name: 'Global Merchant',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.global'),
+            merchantId: MerchantId('global'),
+            alias: 'ABC Services',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final scoped = Merchant(
+        id: MerchantId('scoped'),
+        name: 'Scoped Merchant',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.scoped'),
+            merchantId: MerchantId('scoped'),
+            alias: 'ABC Services',
+            paymentSourceId: PaymentSourceId('source-b'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final repository = _IndexedMerchants([global, scoped]);
+      final resolver = MerchantResolutionService(repository);
+
+      expect(
+        (await resolver.resolve(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-b'),
+        ))?.id,
+        scoped.id,
+      );
+      expect(
+        (await resolver.resolve(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-a'),
+        ))?.id,
+        global.id,
+      );
+      expect((await resolver.resolve('ABC SERVICES'))?.id, global.id);
+      expect(repository.catalogReads, 0);
+    },
+  );
+
+  test(
+    'same-source exact conflicts are ambiguous and never fall back',
+    () async {
+      Merchant scoped(String id) => Merchant(
+        id: MerchantId(id),
+        name: '$id merchant',
+        aliases: [
+          MerchantAlias(
+            id: MerchantAliasId('alias.$id'),
+            merchantId: MerchantId(id),
+            alias: 'ABC Services',
+            paymentSourceId: PaymentSourceId('source-b'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final repository = _IndexedMerchants([
+        scoped('one'),
+        scoped('two'),
+        Merchant(id: MerchantId('fallback'), name: 'ABC Services'),
+      ]);
+      final resolver = MerchantResolutionService(repository);
+
+      expect(
+        await resolver.resolve(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-b'),
+          allowFuzzy: true,
+        ),
+        isNull,
+      );
+      expect(
+        await resolver.hasAmbiguousOwnership(
+          'ABC SERVICES',
+          paymentSourceId: PaymentSourceId('source-b'),
+        ),
+        isTrue,
+      );
+      expect(repository.catalogReads, 0);
+    },
+  );
+
   test('indexed ambiguity and archived ownership block fallback', () async {
     final active = Merchant(id: MerchantId('active'), name: 'Example Shop');
     final archived = Merchant(
@@ -741,6 +836,242 @@ void main() {
       );
     },
   );
+
+  test(
+    'explicit correction remembers a source-scoped alias without financial writes',
+    () async {
+      final before = await transactions.listAll();
+      final merchant = Merchant(
+        id: MerchantId('merchant.scoped'),
+        name: 'Scoped',
+      );
+      final aliases = _Aliases();
+      statements.assignedSource = 'source-stable-id';
+      final mappedService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([merchant]),
+        merchantAliases: aliases,
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final selected = _row(
+        'scoped-selected',
+        merchantDescriptor: 'ABC SERVICES #1234',
+        merchantId: merchant.id.value,
+        dispositionReason: 'userCorrected',
+      );
+      await statements.saveRows([selected]);
+
+      final result = await mappedService.correctAndRememberMerchant(
+        selected,
+        rememberMapping: true,
+      );
+
+      expect(result, isA<ApplicationSuccess<void>>());
+      expect(
+        aliases.values.single.paymentSourceId,
+        PaymentSourceId('source-stable-id'),
+      );
+      expect(aliases.values.single.normalizedAlias, 'abc services');
+      expect(
+        aliases.values.single.provenance,
+        MerchantAliasProvenance.userConfirmed,
+      );
+      expect(await transactions.listAll(), orderedEquals(before));
+    },
+  );
+
+  test('explicit confirmation promotes an existing alias', () async {
+    final source = PaymentSourceId('source-stable-id');
+    final alias = MerchantAlias(
+      id: MerchantAliasId('alias.legacy'),
+      merchantId: MerchantId('merchant.scoped'),
+      alias: 'ABC Services',
+      paymentSourceId: source,
+      createdAt: now.subtract(const Duration(days: 1)),
+      updatedAt: now,
+    );
+    final merchant = Merchant(
+      id: alias.merchantId,
+      name: 'Scoped Merchant',
+      aliases: [alias],
+    );
+    final aliases = _Aliases();
+    await aliases.save(alias);
+    statements.assignedSource = source.value;
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([merchant]),
+      merchantAliases: aliases,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final selected = _row(
+      'promoted',
+      merchantDescriptor: 'ABC Services',
+      merchantId: merchant.id.value,
+      dispositionReason: 'userCorrected',
+    );
+    await statements.saveRows([selected]);
+    final result = await service.correctAndRememberMerchant(
+      selected,
+      rememberMapping: true,
+    );
+    expect(result, isA<ApplicationSuccess<void>>());
+    final saved = aliases.values.single;
+    expect(saved.id, alias.id);
+    expect(saved.alias, alias.alias);
+    expect(saved.createdAt, alias.createdAt);
+    expect(saved.paymentSourceId, source);
+    expect(saved.provenance, MerchantAliasProvenance.userConfirmed);
+  });
+
+  test('inferred aliases never override established ownership', () async {
+    final source = PaymentSourceId('source-b');
+    Merchant owner(String id, MerchantAliasProvenance provenance) => Merchant(
+      id: MerchantId(id),
+      name: '$id merchant',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('alias.$id'),
+          merchantId: MerchantId(id),
+          alias: 'ABC Services',
+          paymentSourceId: source,
+          provenance: provenance,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final inferred = owner('inferred', MerchantAliasProvenance.inferred);
+    final confirmed = owner('confirmed', MerchantAliasProvenance.userConfirmed);
+    for (final repository in [
+      _Merchants([inferred, confirmed]),
+      _IndexedMerchants([inferred, confirmed]),
+    ]) {
+      final resolver = MerchantResolutionService(repository);
+      expect(
+        (await resolver.resolve('ABC Services', paymentSourceId: source))?.id,
+        confirmed.id,
+      );
+      expect(
+        await resolver.hasAmbiguousOwnership(
+          'ABC Services',
+          paymentSourceId: source,
+        ),
+        isFalse,
+      );
+    }
+    expect(
+      await MerchantResolutionService(
+        _Merchants([inferred]),
+      ).resolve('ABC Services', paymentSourceId: source),
+      isNull,
+    );
+  });
+
+  test('explicit confirmation can override another inferred alias', () async {
+    final source = PaymentSourceId('source-stable-id');
+    final inferred = MerchantAlias(
+      id: MerchantAliasId('alias.inferred'),
+      merchantId: MerchantId('merchant.inferred'),
+      alias: 'ABC Services',
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.inferred,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final merchant = Merchant(
+      id: MerchantId('merchant.confirmed'),
+      name: 'Confirmed Merchant',
+    );
+    final aliases = _Aliases();
+    await aliases.save(inferred);
+    statements.assignedSource = source.value;
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _Merchants([
+        merchant,
+        Merchant(
+          id: inferred.merchantId,
+          name: 'Inferred Merchant',
+          aliases: [inferred],
+        ),
+      ]),
+      merchantAliases: aliases,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final selected = _row(
+      'confirmed-over-inferred',
+      merchantDescriptor: 'ABC Services',
+      merchantId: merchant.id.value,
+      dispositionReason: 'userCorrected',
+    );
+    await statements.saveRows([selected]);
+    final result = await service.correctAndRememberMerchant(
+      selected,
+      rememberMapping: true,
+    );
+    expect(result, isA<ApplicationSuccess<void>>());
+    expect(aliases.values, hasLength(2));
+    final confirmed = aliases.values.singleWhere(
+      (alias) => alias.merchantId == merchant.id,
+    );
+    expect(confirmed.provenance, MerchantAliasProvenance.userConfirmed);
+    expect(confirmed.paymentSourceId, source);
+  });
+
+  test('ambiguous merchant ownership blocks history classification', () async {
+    Merchant owner(String id) => Merchant(
+      id: MerchantId(id),
+      name: '$id merchant',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('alias.$id'),
+          merchantId: MerchantId(id),
+          alias: 'ABC Services',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+    );
+    final first = owner('first');
+    final second = owner('second');
+    await transactions.save(
+      _transaction(
+        'history',
+        amount: '12',
+        categoryId: 'category.food',
+        description: 'ABC Services',
+        merchantId: first.id,
+      ),
+    );
+    for (final repository in [
+      _Merchants([first, second]),
+      _IndexedMerchants([first, second]),
+    ]) {
+      final classifier = ProposeTransactionClassification(
+        transactions,
+        repository,
+      );
+      final result = await classifier.call(description: 'ABC Services');
+      final proposal =
+          (result as ApplicationSuccess<ClassificationProposal>).value;
+      expect(proposal.source, ClassificationSource.unresolved);
+      expect(proposal.categoryId, isNull);
+      expect(proposal.merchantId, isNull);
+    }
+  });
 
   test('partial merchant propagation resumes without edits lost', () async {
     final before = await transactions.listAll();
@@ -2856,15 +3187,32 @@ final class _IndexedMerchants
 
   @override
   Future<List<Merchant>> findExactDescriptorOwners(
-    String normalizedDescriptor,
-  ) async {
+    String normalizedDescriptor, {
+    PaymentSourceId? paymentSourceId,
+  }) async {
     lookups.add(normalizedDescriptor);
+    final scoped = paymentSourceId == null
+        ? const <Merchant>[]
+        : owners
+              .where(
+                (merchant) => merchant.aliases.any(
+                  (alias) =>
+                      alias.status == MerchantMatchingStatus.active &&
+                      alias.provenance != MerchantAliasProvenance.inferred &&
+                      alias.paymentSourceId == paymentSourceId &&
+                      alias.normalizedAlias == normalizedDescriptor,
+                ),
+              )
+              .toList(growable: false);
+    if (scoped.isNotEmpty) return scoped;
     return owners.where((merchant) {
       return (merchant.status == MerchantStatus.active &&
               merchant.normalizedName == normalizedDescriptor) ||
           merchant.aliases.any(
             (alias) =>
                 alias.status == MerchantMatchingStatus.active &&
+                alias.provenance != MerchantAliasProvenance.inferred &&
+                alias.paymentSourceId == null &&
                 alias.normalizedAlias == normalizedDescriptor,
           );
     }).toList();
