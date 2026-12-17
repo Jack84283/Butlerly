@@ -969,10 +969,9 @@ void main() {
       );
     }
     expect(
-      await MerchantResolutionService(_Merchants([inferred])).resolve(
-        'ABC Services',
-        paymentSourceId: source,
-      ),
+      await MerchantResolutionService(
+        _Merchants([inferred]),
+      ).resolve('ABC Services', paymentSourceId: source),
       isNull,
     );
   });

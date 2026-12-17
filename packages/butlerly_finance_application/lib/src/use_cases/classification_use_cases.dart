@@ -219,7 +219,9 @@ final class MerchantResolutionService {
         merchant.normalizedName,
         ...merchant.aliases
             .where((alias) => alias.status == MerchantMatchingStatus.active)
-            .where((alias) => alias.provenance != MerchantAliasProvenance.inferred)
+            .where(
+              (alias) => alias.provenance != MerchantAliasProvenance.inferred,
+            )
             .where((alias) => alias.paymentSourceId == null)
             .map((alias) => alias.normalizedAlias),
       ];
