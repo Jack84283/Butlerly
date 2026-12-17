@@ -770,8 +770,28 @@ void main() {
         duplicateGroups: groups,
         duplicateChecker: DuplicateTransactionChecker(transactions),
       );
+      await transactions.save(
+        _transaction(
+          'existing-costco',
+          amount: '11',
+          paymentSourceId: 'source',
+          description: 'Costco purchase',
+          merchantId: merchant.id,
+        ),
+      );
+      for (final id in ['ambiguous-costco-a', 'ambiguous-costco-b']) {
+        await transactions.save(
+          _transaction(
+            id,
+            amount: '15',
+            paymentSourceId: 'source',
+            description: 'Costco purchase',
+            merchantId: merchant.id,
+          ),
+        );
+      }
       final before = await transactions.listAll();
-      final selected = _row('costco-selected');
+      final selected = _row('costco-selected', amount: '11');
       final repeated = _row('costco-repeated');
       final additional = [
         _row('costco-third', amount: '13'),
@@ -813,8 +833,7 @@ void main() {
           'COSTCO WHSE #0147',
           merchantId: 'merchant.inferred',
         ),
-        for (final row in additional)
-          withDescriptor(row, 'COSTCO WHSE #0147'),
+        for (final row in additional) withDescriptor(row, 'COSTCO WHSE #0147'),
         withDescriptor(deferred, 'COSTCO WHSE #0147'),
         unrelated,
       ]);
@@ -836,6 +855,38 @@ void main() {
           merchant.id.value,
         );
       }
+      final reassessmentService = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: _Merchants([
+          Merchant(
+            id: merchant.id,
+            name: merchant.name,
+            aliases: aliases.values,
+          ),
+        ]),
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final eligibleIds = [selected, repeated, ...additional]
+          .map((row) => row.id)
+          .toSet();
+      final assessment = await reassessmentService.assessMatches(
+        statements.rows.where((row) => eligibleIds.contains(row.id)).toList(),
+        'source',
+      );
+      final matches =
+          (assessment as ApplicationSuccess<Map<String, StatementMatchAssessment>>)
+              .value;
+      expect(matches, hasLength(5));
+      expect(matches[selected.id]?.status, StatementMatchStatus.matched);
+      expect(matches[selected.id]?.transaction?.id, 'existing-costco');
+      expect(matches[repeated.id]?.status, StatementMatchStatus.notMatched);
+      expect(matches[additional[0].id]?.status, StatementMatchStatus.notMatched);
+      expect(matches[additional[1].id]?.status, StatementMatchStatus.notMatched);
+      expect(matches[additional[2].id]?.status, StatementMatchStatus.needsReview);
       expect(await transactions.listAll(), orderedEquals(before));
       expect(
         statements.rows.singleWhere((row) => row.id == repeated.id).merchantId,
@@ -1256,6 +1307,7 @@ void main() {
       duplicateGroups: groups,
       duplicateChecker: DuplicateTransactionChecker(transactions),
     );
+    final before = await transactions.listAll();
     final row = _row('canonical-collision');
     await statements.saveRows([row]);
     final result = await mappedService.correctAndRememberMerchant(
@@ -1283,6 +1335,8 @@ void main() {
     expect(result, isA<ApplicationFailure<void>>());
     expect(aliases.values, isEmpty);
     expect(statements.rows.single.merchantId, isNull);
+    expect(statements.rows.single.description, row.description);
+    expect(await transactions.listAll(), orderedEquals(before));
   });
 
   test(

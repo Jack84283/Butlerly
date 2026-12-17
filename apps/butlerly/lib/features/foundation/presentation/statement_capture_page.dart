@@ -1775,13 +1775,10 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
   }
 
   Future<List<StatementRow>?> _authoritativeRowsForAction() async {
-    final request = ++_matchRequest;
+    final request = _matchRequest;
     setState(() {
-      _matching = false;
-      // Keep the last completed assessments visible while an action fetches
-      // authoritative rows. The request token still prevents an older async
-      // response from replacing newer state, and resetting the filter keeps a
-      // cancelled action from leaving every row hidden.
+      // Reading authoritative rows must not cancel an ongoing reassessment.
+      // A cancelled action otherwise leaves the assessment empty.
       _matchFilter = null;
     });
     final result = await widget.service.rows(widget.statement.id);

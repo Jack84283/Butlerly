@@ -335,6 +335,12 @@ Purchases
           find.widgetWithText(TextField, 'Amount'),
           '15.00',
         );
+        final aliasesBefore = await tester.runAsync(
+          () => database.database.query('merchant_aliases', orderBy: 'id'),
+        );
+        final transactionsBefore = await tester.runAsync(
+          () => database.database.query('transactions', orderBy: 'id'),
+        );
         final expectedMerchant = merchantViewport.width >= 1200
             ? 'merchant.costco'
             : 'merchant.7_eleven';
@@ -384,6 +390,14 @@ Purchases
           final row = (await database.database.query('statement_rows')).single;
           expect(row['merchant_id'], expectedMerchant, reason: '$row');
           expect(row['amount'], '15');
+          expect(
+            await database.database.query('merchant_aliases', orderBy: 'id'),
+            orderedEquals(aliasesBefore!),
+          );
+          expect(
+            await database.database.query('transactions', orderBy: 'id'),
+            orderedEquals(transactionsBefore!),
+          );
           expect(
             row['source_context'],
             contains(
@@ -538,6 +552,25 @@ Purchases
           await tester.pump(const Duration(milliseconds: 50));
         }
         expect(find.text('Correct extracted row'), findsOneWidget);
+        final rowsBeforeCancel = await tester.runAsync(
+          () => database.database.query('statement_rows', orderBy: 'id'),
+        );
+        final aliasesBeforeCancel = await tester.runAsync(
+          () => database.database.query('merchant_aliases', orderBy: 'id'),
+        );
+        final transactionsBeforeCancel = await tester.runAsync(
+          () => database.database.query('transactions', orderBy: 'id'),
+        );
+        tester
+            .widget<ButlerlyMerchantSelector>(
+              find.byType(ButlerlyMerchantSelector),
+            )
+            .onChanged('merchant.costco');
+        await tester.pump();
+        expect(
+          tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+          isTrue,
+        );
         tester
             .widget<OutlinedButton>(
               find.widgetWithText(OutlinedButton, 'Cancel'),
@@ -551,6 +584,20 @@ Purchases
           isTrue,
         );
         expect(find.text('AUTOPAY'), findsOneWidget);
+        await tester.runAsync(() async {
+          expect(
+            await database.database.query('statement_rows', orderBy: 'id'),
+            orderedEquals(rowsBeforeCancel!),
+          );
+          expect(
+            await database.database.query('merchant_aliases', orderBy: 'id'),
+            orderedEquals(aliasesBeforeCancel!),
+          );
+          expect(
+            await database.database.query('transactions', orderBy: 'id'),
+            orderedEquals(transactionsBeforeCancel!),
+          );
+        });
 
         await tester.ensureVisible(unmatchedFilter);
         await tester.tap(unmatchedFilter);
