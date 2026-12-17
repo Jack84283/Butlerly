@@ -1065,8 +1065,8 @@ void main() {
         repository,
       );
       final result = await classifier.call(description: 'ABC Services');
-      final proposal = (result as ApplicationSuccess<ClassificationProposal>)
-          .value;
+      final proposal =
+          (result as ApplicationSuccess<ClassificationProposal>).value;
       expect(proposal.source, ClassificationSource.unresolved);
       expect(proposal.categoryId, isNull);
       expect(proposal.merchantId, isNull);

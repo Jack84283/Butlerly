@@ -197,7 +197,7 @@ Future<void> _saveAlias(DatabaseExecutor executor, MerchantAlias value) async {
       columns: ['id'],
       where:
           "normalized_alias = ? AND status = ? AND merchant_id <> ? "
-           "AND provenance <> 'inferred' AND "
+          "AND provenance <> 'inferred' AND "
           '$scopeWhere',
       whereArgs: [
         value.normalizedAlias,
