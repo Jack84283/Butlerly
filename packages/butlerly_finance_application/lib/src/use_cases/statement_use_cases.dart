@@ -2046,7 +2046,7 @@ final class StatementServices {
 
   Future<StatementRow> _editableCorrectionRow(
     StatementRow row,
-    DateTime? expectedUpdatedAt,
+    DateTime expectedUpdatedAt,
   ) async {
     final current = (await statements.listRows(row.statementId))
         .where((value) => value.id == row.id)
@@ -2054,7 +2054,7 @@ final class StatementServices {
     if (current == null ||
         !_isEditableCorrectionStatus(current.status) ||
         !_isEditableCorrectionStatus(row.status) ||
-        (expectedUpdatedAt != null && current.updatedAt != expectedUpdatedAt)) {
+        current.updatedAt != expectedUpdatedAt) {
       throw const DomainValidationException(
         code: DomainErrorCode.invalidState,
         field: 'statementRow',
@@ -2083,10 +2083,10 @@ final class StatementServices {
         message: 'The statement row has changed. Refresh before editing.',
       );
     }
-    // Compatibility for repositories without a revision-aware write. The
-    // production SQLite implementation performs the check atomically.
-    await _editableCorrectionRow(row, expectedUpdatedAt);
-    await statements.updateRow(row);
+    throw const RepositoryException(
+      RepositoryFailureCode.unavailable,
+      'persist statement correction atomically',
+    );
   }
 
   Future<void> _correct(

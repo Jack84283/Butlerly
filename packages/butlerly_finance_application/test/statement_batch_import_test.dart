@@ -1002,7 +1002,11 @@ void main() {
       isA<ApplicationFailure<void>>(),
     );
     expect(statements.rows.single, same(current));
-    final finalized = _row('stale', status: StatementRowStatus.saved);
+    final finalized = _row(
+      'stale',
+      status: StatementRowStatus.saved,
+      transactionId: 'existing-transaction',
+    );
     await statements.updateRow(finalized);
     expect(
       await service.correctAndRememberMerchant(

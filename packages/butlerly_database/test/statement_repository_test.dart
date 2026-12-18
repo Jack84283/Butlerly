@@ -170,7 +170,10 @@ void main() {
     // Exercise the persisted-status guard independently of the revision guard.
     await database.connection.update(
       'statement_rows',
-      {'status': StatementRowStatus.saved.name},
+      {
+        'status': StatementRowStatus.saved.name,
+        'transaction_id': 'existing-transaction',
+      },
       where: 'id = ?',
       whereArgs: ['correction-row'],
     );
