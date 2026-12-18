@@ -62,6 +62,25 @@ void main() {
     );
   });
 
+  test('resolver checks persisted payment source status', () async {
+    final scoped = owner('scoped', scope: source);
+    final sources = _Sources(
+      PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card),
+    );
+    final resolver = MerchantResolutionService(
+      _Catalog([scoped]),
+      paymentSources: sources,
+    );
+    expect(await resolver.resolve(descriptor, paymentSourceId: source), scoped);
+    sources.value = PaymentSource(
+      id: source,
+      name: 'Card',
+      type: PaymentSourceType.card,
+      status: PaymentSourceStatus.archived,
+    );
+    expect(await resolver.resolve(descriptor, paymentSourceId: source), isNull);
+  });
+
   test('competing regex owners block fallback', () {
     final a = owner('alpha', scope: source);
     final b = owner('beta', scope: source);
@@ -98,4 +117,38 @@ void main() {
       exact,
     );
   });
+}
+
+final class _Sources implements PaymentSourceRepository {
+  _Sources(this.value);
+
+  PaymentSource value;
+
+  @override
+  Future<PaymentSource?> findById(PaymentSourceId id) async =>
+      id == value.id ? value : null;
+
+  @override
+  Future<List<PaymentSource>> listAll() async => [value];
+
+  @override
+  Future<void> save(PaymentSource source) async {
+    value = source;
+  }
+}
+
+final class _Catalog implements MerchantRepository {
+  _Catalog(this.values);
+
+  final List<Merchant> values;
+
+  @override
+  Future<Merchant?> findById(MerchantId id) async =>
+      values.where((value) => value.id == id).firstOrNull;
+
+  @override
+  Future<List<Merchant>> listAll() async => values;
+
+  @override
+  Future<void> save(Merchant merchant) async {}
 }

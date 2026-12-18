@@ -764,15 +764,16 @@ final class StatementServices {
           ? row
           : _copyWithInferredMerchant(row, null);
     }
-    final merchant = await MerchantResolutionService(
-      merchants!,
-      paymentSources: paymentSources,
-    ).resolve(
-      text,
-      paymentSourceId: await _merchantPaymentSourceId(row),
-      loadCatalog: loadCatalog,
-      allowFuzzy: true,
-    );
+    final merchant =
+        await MerchantResolutionService(
+          merchants!,
+          paymentSources: paymentSources,
+        ).resolve(
+          text,
+          paymentSourceId: await _merchantPaymentSourceId(row),
+          loadCatalog: loadCatalog,
+          allowFuzzy: true,
+        );
     if (merchant == null) {
       return row.merchantId == null
           ? row
@@ -1726,14 +1727,15 @@ final class StatementServices {
                     alias.merchantId != selected,
               )
               .toList();
-          final canCorrect =
-              canLearnRegex && _merchantExplicitlySelected(row);
+          final canCorrect = canLearnRegex && _merchantExplicitlySelected(row);
           if (conflicts.isNotEmpty &&
               (!canCorrect ||
-                  conflicts.map((alias) => alias.merchantId).toSet().length != 1 ||
+                  conflicts.map((alias) => alias.merchantId).toSet().length !=
+                      1 ||
                   conflicts.any(
                     (alias) =>
-                        alias.provenance != MerchantAliasProvenance.userConfirmed ||
+                        alias.provenance !=
+                            MerchantAliasProvenance.userConfirmed ||
                         !alias.id.value.startsWith('statement-alias.'),
                   ))) {
             throw const DomainValidationException(
@@ -1755,7 +1757,8 @@ final class StatementServices {
                       rule.merchantId != selected &&
                       rule.kind == MerchantPatternKind.regex &&
                       rule.status == MerchantMatchingStatus.active &&
-                      rule.provenance == MerchantAliasProvenance.userConfirmed &&
+                      rule.provenance ==
+                          MerchantAliasProvenance.userConfirmed &&
                       rule.paymentSourceId == paymentSourceId &&
                       matchesConfirmedMerchantRegex(rule.pattern, descriptor),
                 )
@@ -1780,7 +1783,9 @@ final class StatementServices {
               expression,
               descriptor,
               ignoredAliases: aliasesToArchive.map((value) => value.id).toSet(),
-              ignoredPatterns: patternsToArchive.map((value) => value.id).toSet(),
+              ignoredPatterns: patternsToArchive
+                  .map((value) => value.id)
+                  .toSet(),
             );
           }
           final owned = existing

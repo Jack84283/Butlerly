@@ -1000,6 +1000,15 @@ void main() {
       isA<ApplicationSuccess<void>>(),
     );
     expect(patterns.values.single.merchantId, MerchantId('alpha'));
+    patterns.failSaves = true;
+    expect(
+      await mappedService.correctAndRememberMerchant(
+        selected('beta'),
+        rememberMapping: true,
+      ),
+      isA<ApplicationFailure<void>>(),
+    );
+    patterns.failSaves = false;
     expect(
       await mappedService.correctAndRememberMerchant(
         selected('beta'),
@@ -1015,15 +1024,17 @@ void main() {
       isA<ApplicationSuccess<void>>(),
     );
     expect(
-      patterns.values.where(
-        (value) => value.status == MerchantMatchingStatus.active,
-      ).single.merchantId,
+      patterns.values
+          .where((value) => value.status == MerchantMatchingStatus.active)
+          .single
+          .merchantId,
       MerchantId('beta'),
     );
     expect(
-      aliases.values.where(
-        (value) => value.status == MerchantMatchingStatus.active,
-      ).single.merchantId,
+      aliases.values
+          .where((value) => value.status == MerchantMatchingStatus.active)
+          .single
+          .merchantId,
       MerchantId('beta'),
     );
     expect(
@@ -3411,6 +3422,7 @@ final class _LearningMerchants implements MerchantRepository {
 
 final class _Patterns implements MerchantNormalizationPatternRepository {
   final values = <MerchantNormalizationPattern>[];
+  bool failSaves = false;
 
   @override
   Future<MerchantNormalizationPattern?> findById(
@@ -3428,6 +3440,12 @@ final class _Patterns implements MerchantNormalizationPatternRepository {
 
   @override
   Future<void> save(MerchantNormalizationPattern value) async {
+    if (failSaves) {
+      throw const RepositoryException(
+        RepositoryFailureCode.unavailable,
+        'injected regex persistence failure',
+      );
+    }
     values.removeWhere((item) => item.id == value.id);
     values.add(value);
   }

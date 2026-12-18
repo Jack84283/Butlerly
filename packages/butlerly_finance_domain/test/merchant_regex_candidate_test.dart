@@ -21,14 +21,8 @@ void main() {
 
   test('validated regex is bounded and preserves Unicode descriptors', () {
     final expression = confirmedMerchantRegexCandidate('北京超市食品 #123')!;
-    expect(
-      matchesConfirmedMerchantRegex(expression, '北京超市食品 #456'),
-      isTrue,
-    );
-    expect(
-      matchesConfirmedMerchantRegex(expression, '北京超市药店 #456'),
-      isFalse,
-    );
+    expect(matchesConfirmedMerchantRegex(expression, '北京超市食品 #456'), isTrue);
+    expect(matchesConfirmedMerchantRegex(expression, '北京超市药店 #456'), isFalse);
     expect(compileConfirmedMerchantRegex(r'^(a+)+$'), isNull);
     expect(compileConfirmedMerchantRegex(r'^.*\d{2,12}$'), isNull);
     expect(

@@ -16,8 +16,8 @@ void main() {
     final current = await File('database/schema/v1.sql').readAsString();
     final legacySchema = current.replaceFirst(
       "      pattern_kind TEXT NOT NULL DEFAULT 'substring' CHECK(pattern_kind IN ('substring', 'regex')),\n"
-      '      payment_source_id TEXT REFERENCES payment_sources(id),\n'
-      "      provenance TEXT NOT NULL DEFAULT 'unknown' CHECK(provenance IN ('unknown', 'userConfirmed', 'manual', 'inferred')),\n",
+          '      payment_source_id TEXT REFERENCES payment_sources(id),\n'
+          "      provenance TEXT NOT NULL DEFAULT 'unknown' CHECK(provenance IN ('unknown', 'userConfirmed', 'manual', 'inferred')),\n",
       '',
     );
     final legacy = ButlerlyDatabase(

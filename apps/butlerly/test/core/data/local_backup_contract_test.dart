@@ -105,7 +105,8 @@ void main() {
       final tables = (metadata['tables']! as Map).cast<String, Object?>();
       final patterns = (tables['merchant_normalization_patterns']! as List)
           .cast<Map>();
-      patterns.singleWhere((row) => row['id'] == 'rule.regex')
+      patterns
+          .singleWhere((row) => row['id'] == 'rule.regex')
           .remove('payment_source_id');
     });
     await expectLater(
