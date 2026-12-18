@@ -1044,10 +1044,7 @@ void main() {
     );
     await statements.saveRows([selected]);
     expect(
-      await service.correctAndRememberMerchant(
-        selected,
-        rememberMapping: true,
-      ),
+      await service.correctAndRememberMerchant(selected, rememberMapping: true),
       isA<ApplicationSuccess<void>>(),
     );
     statements.assignedSource = 'card-b';

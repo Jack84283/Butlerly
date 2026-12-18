@@ -230,7 +230,8 @@ final class SqliteStatementRepository
       final count = await tx.update(
         'statement_rows',
         _row(row),
-        where: 'id = ? AND statement_id = ? AND updated_at = ? '
+        where:
+            'id = ? AND statement_id = ? AND updated_at = ? '
             'AND status IN (?, ?, ?, ?)',
         whereArgs: [
           row.id,

@@ -128,67 +128,70 @@ void main() {
     },
   );
 
-  test('statement correction compares the revision and editable status', () async {
-    final now = DateTime.utc(2026, 8, 26);
-    final later = now.add(const Duration(minutes: 1));
-    StatementRow row(StatementRowStatus status, DateTime revision) =>
-        StatementRow(
-          id: 'correction-row',
-          statementId: 'correction-statement',
-          position: 0,
-          originalText: 'Merchant',
-          status: status,
+  test(
+    'statement correction compares the revision and editable status',
+    () async {
+      final now = DateTime.utc(2026, 8, 26);
+      final later = now.add(const Duration(minutes: 1));
+      StatementRow row(StatementRowStatus status, DateTime revision) =>
+          StatementRow(
+            id: 'correction-row',
+            statementId: 'correction-statement',
+            position: 0,
+            originalText: 'Merchant',
+            status: status,
+            createdAt: now,
+            updatedAt: revision,
+          );
+      await statements.saveStatementWithRows(
+        FinancialStatement(
+          id: 'correction-statement',
+          evidenceId: 'evidence',
+          paymentSourceId: 'source',
+          status: StatementStatus.ready,
           createdAt: now,
-          updatedAt: revision,
-        );
-    await statements.saveStatementWithRows(
-      FinancialStatement(
-        id: 'correction-statement',
-        evidenceId: 'evidence',
-        paymentSourceId: 'source',
-        status: StatementStatus.ready,
-        createdAt: now,
-        updatedAt: now,
-      ),
-      [row(StatementRowStatus.pending, now)],
-    );
-    expect(
-      await statements.compareAndSetCorrection(
-        row: row(StatementRowStatus.unresolved, later),
-        expectedUpdatedAt: now,
-      ),
-      isTrue,
-    );
-    expect(
-      await statements.compareAndSetCorrection(
-        row: row(StatementRowStatus.pending, later),
-        expectedUpdatedAt: now,
-      ),
-      isFalse,
-    );
-    await statements.updateRow(row(StatementRowStatus.skipped, later));
-    // Exercise the persisted-status guard independently of the revision guard.
-    await database.connection.update(
-      'statement_rows',
-      {
-        'status': StatementRowStatus.saved.name,
-        'transaction_id': 'existing-transaction',
-      },
-      where: 'id = ?',
-      whereArgs: ['correction-row'],
-    );
-    expect(
-      await statements.compareAndSetCorrection(
-        row: row(StatementRowStatus.pending, later),
-        expectedUpdatedAt: later,
-      ),
-      isFalse,
-    );
-    expect(
-      (await statements.listRows('correction-statement')).single.status,
-      StatementRowStatus.saved,
-    );
-  });
+          updatedAt: now,
+        ),
+        [row(StatementRowStatus.pending, now)],
+      );
+      expect(
+        await statements.compareAndSetCorrection(
+          row: row(StatementRowStatus.unresolved, later),
+          expectedUpdatedAt: now,
+        ),
+        isTrue,
+      );
+      expect(
+        await statements.compareAndSetCorrection(
+          row: row(StatementRowStatus.pending, later),
+          expectedUpdatedAt: now,
+        ),
+        isFalse,
+      );
+      await statements.updateRow(row(StatementRowStatus.skipped, later));
+      // Exercise the persisted-status guard independently of the revision guard.
+      await database.connection.update(
+        'statement_rows',
+        {
+          'status': StatementRowStatus.saved.name,
+          'transaction_id': 'existing-transaction',
+        },
+        where: 'id = ?',
+        whereArgs: ['correction-row'],
+      );
+      expect(
+        await statements.compareAndSetCorrection(
+          row: row(StatementRowStatus.pending, later),
+          expectedUpdatedAt: later,
+        ),
+        isFalse,
+      );
+      expect(
+        (await statements.listRows('correction-statement')).single.status,
+        StatementRowStatus.saved,
+      );
+    },
+  );
 
   test(
     'merchant recognition compare-and-set accepts nullable legacy guards',

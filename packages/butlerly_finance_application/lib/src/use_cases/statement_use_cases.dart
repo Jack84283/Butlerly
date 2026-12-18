@@ -2048,9 +2048,9 @@ final class StatementServices {
     StatementRow row,
     DateTime expectedUpdatedAt,
   ) async {
-    final current = (await statements.listRows(row.statementId))
-        .where((value) => value.id == row.id)
-        .firstOrNull;
+    final current = (await statements.listRows(
+      row.statementId,
+    )).where((value) => value.id == row.id).firstOrNull;
     if (current == null ||
         !_isEditableCorrectionStatus(current.status) ||
         !_isEditableCorrectionStatus(row.status) ||
@@ -2089,10 +2089,7 @@ final class StatementServices {
     );
   }
 
-  Future<void> _correct(
-    StatementRow row, {
-    DateTime? expectedUpdatedAt,
-  }) async {
+  Future<void> _correct(StatementRow row, {DateTime? expectedUpdatedAt}) async {
     final previous = (await statements.listRows(
       row.statementId,
     )).where((value) => value.id == row.id).firstOrNull;

@@ -81,18 +81,19 @@ void main() {
         ),
     ];
     final repository = _ConfigurationRepository();
-    final result = await UpdateMerchantMatchingConfiguration(
-      repository,
-      _FixedClock(createdAt),
-    ).call(
-      merchant: Merchant(
-        id: id,
-        name: 'Renamed',
-        normalizationPatterns: rules,
-      ),
-      aliases: const [],
-      patterns: [expression, expression, 'COSTCO OLD'],
-    );
+    final result =
+        await UpdateMerchantMatchingConfiguration(
+          repository,
+          _FixedClock(createdAt),
+        ).call(
+          merchant: Merchant(
+            id: id,
+            name: 'Renamed',
+            normalizationPatterns: rules,
+          ),
+          aliases: const [],
+          patterns: [expression, expression, 'COSTCO OLD'],
+        );
     expect(result, isA<ApplicationSuccess<Merchant>>());
     expect(repository.patterns.single.pattern, 'COSTCO OLD');
     expect(repository.merchant!.normalizationPatterns, containsAll(rules));
