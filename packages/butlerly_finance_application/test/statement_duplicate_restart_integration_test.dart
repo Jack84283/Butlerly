@@ -1315,6 +1315,7 @@ void main() {
             id: ProvenanceId('repeat-provenance'),
             sourceType: ProvenanceSourceType.scan,
             capturedAt: now,
+            originalRepresentation: 'statement.pdf',
           ),
           createdAt: now,
         ),
