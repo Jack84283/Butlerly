@@ -213,7 +213,7 @@ CREATE TABLE merchant_normalization_patterns (
       pattern TEXT NOT NULL,
       normalized_pattern TEXT NOT NULL,
       pattern_kind TEXT NOT NULL DEFAULT 'substring' CHECK(pattern_kind IN ('substring', 'regex')),
-      payment_source_id TEXT REFERENCES payment_sources(id),
+      payment_source_id TEXT REFERENCES payment_sources(id) CHECK(pattern_kind = 'regex' OR payment_source_id IS NULL),
       provenance TEXT NOT NULL DEFAULT 'unknown' CHECK(provenance IN ('unknown', 'userConfirmed', 'manual', 'inferred')),
       status TEXT NOT NULL DEFAULT 'active',
       created_at TEXT NOT NULL,

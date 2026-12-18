@@ -2844,6 +2844,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       await widget.service.correctAndRememberMerchant(
         corrected,
         rememberMapping: rememberMerchantMapping,
+        expectedUpdatedAt: row.updatedAt,
       ),
       'statementManualDispositionFailed',
     );

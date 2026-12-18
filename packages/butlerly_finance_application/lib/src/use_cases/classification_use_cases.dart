@@ -486,6 +486,7 @@ Merchant? resolveMerchantFromEvidence(
     for (final pattern in merchant.normalizationPatterns.where(
       (value) =>
           value.kind == MerchantPatternKind.substring &&
+          value.paymentSourceId == null &&
           value.status == MerchantMatchingStatus.active,
     )) {
       if (normalized.contains(pattern.normalizedPattern)) {

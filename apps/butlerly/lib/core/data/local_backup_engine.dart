@@ -1895,6 +1895,13 @@ final class LocalBackupManager {
             'is missing its payment source scope.',
           );
         }
+        if (table == 'merchant_normalization_patterns' &&
+            raw['pattern_kind'] == 'substring' &&
+            raw['payment_source_id'] != null) {
+          throw FormatException(
+            'Backup table "$table" row $index contains a scoped substring.',
+          );
+        }
         for (final key in identityKeys) {
           if (!raw.containsKey(key)) {
             throw FormatException(

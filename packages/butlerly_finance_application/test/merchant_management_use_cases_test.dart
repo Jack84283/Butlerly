@@ -64,6 +64,41 @@ void main() {
     },
   );
 
+  test('legacy editor cannot turn regex rules into substring rules', () async {
+    final id = MerchantId('merchant.costco');
+    final expression = confirmedMerchantRegexCandidate('COSTCO WHSE #123')!;
+    final rules = [
+      for (final scope in ['card-a', 'card-b'])
+        MerchantNormalizationPattern(
+          id: MerchantNormalizationPatternId('regex.$scope'),
+          merchantId: id,
+          pattern: expression,
+          kind: MerchantPatternKind.regex,
+          paymentSourceId: PaymentSourceId(scope),
+          provenance: MerchantAliasProvenance.userConfirmed,
+          createdAt: createdAt,
+          updatedAt: createdAt,
+        ),
+    ];
+    final repository = _ConfigurationRepository();
+    final result = await UpdateMerchantMatchingConfiguration(
+      repository,
+      _FixedClock(createdAt),
+    ).call(
+      merchant: Merchant(
+        id: id,
+        name: 'Renamed',
+        normalizationPatterns: rules,
+      ),
+      aliases: const [],
+      patterns: [expression, expression, 'COSTCO OLD'],
+    );
+    expect(result, isA<ApplicationSuccess<Merchant>>());
+    expect(repository.patterns.single.pattern, 'COSTCO OLD');
+    expect(repository.merchant!.normalizationPatterns, containsAll(rules));
+    expect(repository.merchant!.normalizationPatterns, hasLength(3));
+  });
+
   test(
     'reconciles existing merchant review after configuration changes',
     () async {

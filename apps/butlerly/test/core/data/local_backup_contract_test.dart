@@ -113,6 +113,23 @@ void main() {
       source.manager.restore(malformed, mode: LocalRestoreMode.replace),
       throwsA(isA<FormatException>()),
     );
+    final scopedSubstring = File(
+      path.join(source.root.path, 'scoped-substring.backup'),
+    );
+    await source.manager.createBackup(scopedSubstring);
+    await _rewriteBackupMetadata(scopedSubstring, (metadata) {
+      final tables = (metadata['tables']! as Map).cast<String, Object?>();
+      final patterns = (tables['merchant_normalization_patterns']! as List)
+          .cast<Map>();
+      patterns.singleWhere((row) => row['id'] == 'rule.regex')['pattern_kind'] =
+          'substring';
+    });
+    for (final mode in [LocalRestoreMode.merge, LocalRestoreMode.replace]) {
+      await expectLater(
+        source.manager.restore(scopedSubstring, mode: mode),
+        throwsA(isA<FormatException>()),
+      );
+    }
   });
 
   test('schema 16 merchant aliases restore as global aliases', () async {

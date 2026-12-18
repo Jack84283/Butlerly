@@ -358,6 +358,14 @@ abstract interface class StatementRepository {
   Future<void> removeStatement(String id);
 }
 
+/// Revision-guarded persistence for corrections to editable statement rows.
+abstract interface class StatementCorrectionRepository {
+  Future<bool> compareAndSetCorrection({
+    required StatementRow row,
+    required DateTime expectedUpdatedAt,
+  });
+}
+
 /// Atomic persistence used by automatic statement merchant recognition.
 ///
 /// Implementations compare [expectedUpdatedAt] with the latest row revision

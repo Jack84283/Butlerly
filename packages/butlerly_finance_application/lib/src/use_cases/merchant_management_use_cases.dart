@@ -53,19 +53,25 @@ final class UpdateMerchantMatchingConfiguration {
       for (final value in merchant.normalizationPatterns)
         if (value.kind == MerchantPatternKind.substring) value.pattern: value,
     };
+    final regexExpressions = merchant.normalizationPatterns
+        .where((value) => value.kind == MerchantPatternKind.regex)
+        .map((value) => value.pattern)
+        .toSet();
     final savedPatterns = [
       for (var index = 0; index < patterns.length; index++)
-        MerchantNormalizationPattern(
-          id:
-              existingPatterns[patterns[index]]?.id ??
-              MerchantNormalizationPatternId(
-                'user.merchant-pattern.${now.microsecondsSinceEpoch}.$index',
-              ),
-          merchantId: merchant.id,
-          pattern: patterns[index],
-          createdAt: existingPatterns[patterns[index]]?.createdAt ?? now,
-          updatedAt: now,
-        ),
+        if (!regexExpressions.contains(patterns[index]) ||
+            existingPatterns.containsKey(patterns[index]))
+          MerchantNormalizationPattern(
+            id:
+                existingPatterns[patterns[index]]?.id ??
+                MerchantNormalizationPatternId(
+                  'user.merchant-pattern.${now.microsecondsSinceEpoch}.$index',
+                ),
+            merchantId: merchant.id,
+            pattern: patterns[index],
+            createdAt: existingPatterns[patterns[index]]?.createdAt ?? now,
+            updatedAt: now,
+          ),
     ];
     final updated = Merchant(
       id: merchant.id,

@@ -76,6 +76,13 @@ final class MerchantNormalizationPattern {
            : _normalized(normalizedPattern, pattern),
        createdAt = createdAt.toUtc(),
        updatedAt = updatedAt.toUtc() {
+    if (kind == MerchantPatternKind.substring && paymentSourceId != null) {
+      invalid(
+        code: DomainErrorCode.invalidState,
+        field: 'paymentSourceId',
+        message: 'Substring patterns cannot be scoped to a payment source.',
+      );
+    }
     if (this.normalizedPattern.isEmpty) {
       invalid(
         code: DomainErrorCode.emptyValue,

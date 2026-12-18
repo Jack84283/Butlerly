@@ -16,7 +16,7 @@ void main() {
     final current = await File('database/schema/v1.sql').readAsString();
     final legacySchema = current.replaceFirst(
       "      pattern_kind TEXT NOT NULL DEFAULT 'substring' CHECK(pattern_kind IN ('substring', 'regex')),\n"
-          '      payment_source_id TEXT REFERENCES payment_sources(id),\n'
+          "      payment_source_id TEXT REFERENCES payment_sources(id) CHECK(pattern_kind = 'regex' OR payment_source_id IS NULL),\n"
           "      provenance TEXT NOT NULL DEFAULT 'unknown' CHECK(provenance IN ('unknown', 'userConfirmed', 'manual', 'inferred')),\n",
       '',
     );
@@ -74,6 +74,15 @@ void main() {
     expect(old.kind, MerchantPatternKind.substring);
     expect(old.paymentSourceId, isNull);
     expect(old.provenance, MerchantAliasProvenance.unknown);
+    await expectLater(
+      upgraded.connection.update(
+        'merchant_normalization_patterns',
+        {'payment_source_id': 'card'},
+        where: 'id = ?',
+        whereArgs: ['legacy-pattern'],
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
 
     final expression = confirmedMerchantRegexCandidate('COSTCO WHSE #123')!;
     final rule = MerchantNormalizationPattern(

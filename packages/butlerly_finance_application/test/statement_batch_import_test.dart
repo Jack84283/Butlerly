@@ -962,6 +962,106 @@ void main() {
     },
   );
 
+  test('stale and finalized statement edits cannot learn mappings', () async {
+    final patterns = _Patterns();
+    final aliases = _AtomicAliases(patterns);
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _LearningMerchants(aliases, patterns),
+      merchantAliases: aliases,
+      merchantPatterns: patterns,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final selected = _row(
+      'stale',
+      merchantDescriptor: 'COSTCO WHSE #0147',
+      merchantId: 'alpha',
+      dispositionReason: 'userCorrected',
+    );
+    await statements.saveRows([selected]);
+    expect(
+      await service.correctAndRememberMerchant(
+        selected,
+        rememberMapping: false,
+        expectedUpdatedAt: selected.updatedAt,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    final current = statements.rows.single;
+    expect(current.updatedAt.isAfter(selected.updatedAt), isTrue);
+    expect(
+      await service.correctAndRememberMerchant(
+        selected,
+        rememberMapping: true,
+        expectedUpdatedAt: selected.updatedAt,
+      ),
+      isA<ApplicationFailure<void>>(),
+    );
+    expect(statements.rows.single, same(current));
+    final finalized = _row('stale', status: StatementRowStatus.saved);
+    await statements.updateRow(finalized);
+    expect(
+      await service.correctAndRememberMerchant(
+        selected,
+        rememberMapping: true,
+        expectedUpdatedAt: finalized.updatedAt,
+      ),
+      isA<ApplicationFailure<void>>(),
+    );
+    expect(statements.rows.single, same(finalized));
+    expect(aliases.values, isEmpty);
+    expect(patterns.values, isEmpty);
+  });
+
+  test('same statement row can learn independently for two sources', () async {
+    statements.assignedSource = 'card-a';
+    final patterns = _Patterns();
+    final aliases = _AtomicAliases(patterns);
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: _LearningMerchants(aliases, patterns),
+      merchantAliases: aliases,
+      merchantPatterns: patterns,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    final selected = _row(
+      'source-reassignment',
+      merchantDescriptor: 'COSTCO WHSE #0147',
+      merchantId: 'alpha',
+      dispositionReason: 'userCorrected',
+    );
+    await statements.saveRows([selected]);
+    expect(
+      await service.correctAndRememberMerchant(
+        selected,
+        rememberMapping: true,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    statements.assignedSource = 'card-b';
+    expect(
+      await service.correctAndRememberMerchant(
+        statements.rows.single,
+        rememberMapping: true,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    expect(aliases.values.map((alias) => alias.id).toSet(), hasLength(2));
+    expect(
+      aliases.values.map((alias) => alias.paymentSourceId),
+      unorderedEquals([PaymentSourceId('card-a'), PaymentSourceId('card-b')]),
+    );
+    expect(patterns.values, hasLength(2));
+  });
+
   test('learned merchant ownership can be corrected and retried', () async {
     final source = PaymentSourceId('source-stable-id');
     statements.assignedSource = source.value;
@@ -1005,6 +1105,9 @@ void main() {
       await mappedService.correctAndRememberMerchant(
         selected('beta'),
         rememberMapping: true,
+        expectedUpdatedAt: statements.rows
+            .singleWhere((row) => row.id == selected('beta').id)
+            .updatedAt,
       ),
       isA<ApplicationFailure<void>>(),
     );
@@ -1015,6 +1118,9 @@ void main() {
       await mappedService.correctAndRememberMerchant(
         selected('beta'),
         rememberMapping: true,
+        expectedUpdatedAt: statements.rows
+            .singleWhere((row) => row.id == selected('beta').id)
+            .updatedAt,
       ),
       isA<ApplicationSuccess<void>>(),
     );
@@ -1022,6 +1128,9 @@ void main() {
       await mappedService.correctAndRememberMerchant(
         selected('beta'),
         rememberMapping: true,
+        expectedUpdatedAt: statements.rows
+            .singleWhere((row) => row.id == selected('beta').id)
+            .updatedAt,
       ),
       isA<ApplicationSuccess<void>>(),
     );
@@ -3625,6 +3734,7 @@ final class _Transactions implements TransactionRepository {
 final class _Statements
     implements
         StatementRepository,
+        StatementCorrectionRepository,
         StatementMerchantRecognitionRepository,
         StatementWorkflowRepository {
   _Statements(this.transactions);
@@ -3660,6 +3770,30 @@ final class _Statements
   Future<void> updateRow(StatementRow row) async {
     rows.removeWhere((v) => v.id == row.id);
     rows.add(row);
+  }
+
+  @override
+  Future<bool> compareAndSetCorrection({
+    required StatementRow row,
+    required DateTime expectedUpdatedAt,
+  }) async {
+    final current = rows
+        .where(
+          (value) => value.id == row.id && value.statementId == row.statementId,
+        )
+        .firstOrNull;
+    if (current == null ||
+        current.updatedAt != expectedUpdatedAt ||
+        ![
+          StatementRowStatus.pending,
+          StatementRowStatus.unresolved,
+          StatementRowStatus.deferred,
+          StatementRowStatus.skipped,
+        ].contains(current.status)) {
+      return false;
+    }
+    await updateRow(row);
+    return true;
   }
 
   @override

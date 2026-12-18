@@ -10,6 +10,7 @@ import 'sqlite_transaction_repository.dart';
 final class SqliteStatementRepository
     implements
         StatementRepository,
+        StatementCorrectionRepository,
         StatementMerchantRecognitionRepository,
         StatementWorkflowRepository {
   const SqliteStatementRepository(this.database);
@@ -219,6 +220,33 @@ final class SqliteStatementRepository
       throw mapDatabaseException(error, 'update statement row');
     }
   }
+
+  @override
+  Future<bool> compareAndSetCorrection({
+    required StatementRow row,
+    required DateTime expectedUpdatedAt,
+  }) => _mapped('correct statement row revision', () async {
+    return database.transaction((tx) async {
+      final count = await tx.update(
+        'statement_rows',
+        _row(row),
+        where: 'id = ? AND statement_id = ? AND updated_at = ? '
+            'AND status IN (?, ?, ?, ?)',
+        whereArgs: [
+          row.id,
+          row.statementId,
+          expectedUpdatedAt.toUtc().toIso8601String(),
+          StatementRowStatus.pending.name,
+          StatementRowStatus.unresolved.name,
+          StatementRowStatus.deferred.name,
+          StatementRowStatus.skipped.name,
+        ],
+      );
+      if (count != 1) return false;
+      await refreshStatementStatus(tx, row.statementId, row.updatedAt);
+      return true;
+    });
+  });
 
   @override
   Future<StatementRow?> compareAndSetInferredMerchant({

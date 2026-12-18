@@ -1651,13 +1651,19 @@ final class StatementServices {
   Future<ApplicationResult<void>> correctAndRememberMerchant(
     StatementRow row, {
     required bool rememberMapping,
+    DateTime? expectedUpdatedAt,
   }) => _runExclusive(
     () => runApplication('correct statement row and merchant mapping', () async {
+      final previous = await _editableCorrectionRow(
+        row,
+        expectedUpdatedAt ?? row.updatedAt,
+      );
+      final revision = previous.updatedAt;
       MerchantAlias? aliasToPersist;
       MerchantNormalizationPattern? patternToPersist;
       final aliasesToArchive = <MerchantAlias>[];
       final patternsToArchive = <MerchantNormalizationPattern>[];
-      final paymentSourceId = await _merchantPaymentSourceId(row);
+      final paymentSourceId = await _merchantPaymentSourceId(previous);
       final canLearnRegex =
           paymentSourceId != null &&
           (paymentSources == null ||
@@ -1790,11 +1796,14 @@ final class StatementServices {
               .firstOrNull;
           if (owned == null) {
             final now = clock.now();
+            final aliasKey = [
+              row.statementId,
+              row.id,
+              row.merchantId!,
+              if (paymentSourceId != null) paymentSourceId.value,
+            ].map(Uri.encodeComponent).join('|');
             aliasToPersist = MerchantAlias(
-              id: MerchantAliasId(
-                'statement-alias.${row.statementId}.${row.id}.'
-                '${Uri.encodeComponent(row.merchantId!)}',
-              ),
+              id: MerchantAliasId('statement-alias.$aliasKey'),
               merchantId: MerchantId(row.merchantId!),
               alias: descriptor,
               provenance: MerchantAliasProvenance.userConfirmed,
@@ -1830,8 +1839,9 @@ final class StatementServices {
             status: row.status,
             sourceContext: context,
             clearSourceContext: context == null,
-            updatedAt: clock.now(),
+            updatedAt: _nextRowRevision(revision),
           ),
+          expectedUpdatedAt: revision,
         );
         return;
       }
@@ -1858,9 +1868,9 @@ final class StatementServices {
         status: row.status,
         sourceContext:
             '${context ?? 'Local extraction'}; merchantMappingPending',
-        updatedAt: clock.now(),
+        updatedAt: _nextRowRevision(revision),
       );
-      await _correct(pending);
+      await _correct(pending, expectedUpdatedAt: revision);
       // Keep the pending row as durable retry evidence, but commit all
       // merchant ownership changes as one transaction.
       if (learningRepository is AtomicMerchantLearningRepository) {
@@ -1946,14 +1956,15 @@ final class StatementServices {
               candidate,
         ]);
       }
-      await statements.updateRow(
+      await _persistCorrection(
         _copy(
           pending,
           status: pending.status,
           sourceContext: context,
           clearSourceContext: context == null,
-          updatedAt: clock.now(),
+          updatedAt: _nextRowRevision(pending.updatedAt),
         ),
+        pending.updatedAt,
       );
     }),
   );
@@ -2027,12 +2038,70 @@ final class StatementServices {
     );
   }
 
-  Future<void> _correct(StatementRow row) async {
+  static bool _isEditableCorrectionStatus(StatementRowStatus status) =>
+      status == StatementRowStatus.pending ||
+      status == StatementRowStatus.unresolved ||
+      status == StatementRowStatus.deferred ||
+      status == StatementRowStatus.skipped;
+
+  Future<StatementRow> _editableCorrectionRow(
+    StatementRow row,
+    DateTime? expectedUpdatedAt,
+  ) async {
+    final current = (await statements.listRows(row.statementId))
+        .where((value) => value.id == row.id)
+        .firstOrNull;
+    if (current == null ||
+        !_isEditableCorrectionStatus(current.status) ||
+        !_isEditableCorrectionStatus(row.status) ||
+        (expectedUpdatedAt != null && current.updatedAt != expectedUpdatedAt)) {
+      throw const DomainValidationException(
+        code: DomainErrorCode.invalidState,
+        field: 'statementRow',
+        message: 'The statement row has changed. Refresh before editing.',
+      );
+    }
+    return current;
+  }
+
+  Future<void> _persistCorrection(
+    StatementRow row,
+    DateTime expectedUpdatedAt,
+  ) async {
+    final repository = statements;
+    if (repository is StatementCorrectionRepository) {
+      if (await (repository as StatementCorrectionRepository)
+          .compareAndSetCorrection(
+            row: row,
+            expectedUpdatedAt: expectedUpdatedAt,
+          )) {
+        return;
+      }
+      throw const DomainValidationException(
+        code: DomainErrorCode.invalidState,
+        field: 'statementRow',
+        message: 'The statement row has changed. Refresh before editing.',
+      );
+    }
+    // Compatibility for repositories without a revision-aware write. The
+    // production SQLite implementation performs the check atomically.
+    await _editableCorrectionRow(row, expectedUpdatedAt);
+    await statements.updateRow(row);
+  }
+
+  Future<void> _correct(
+    StatementRow row, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     final previous = (await statements.listRows(
       row.statementId,
     )).where((value) => value.id == row.id).firstOrNull;
     await _invalidateAnalysis();
-    await statements.updateRow(row);
+    if (expectedUpdatedAt == null) {
+      await statements.updateRow(row);
+    } else {
+      await _persistCorrection(row, expectedUpdatedAt);
+    }
     if (previous == null) {
       return;
     }
