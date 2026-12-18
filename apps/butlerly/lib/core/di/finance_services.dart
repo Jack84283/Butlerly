@@ -82,6 +82,7 @@ final class FinanceServices {
        proposeTransactionClassification = ProposeTransactionClassification(
          transactions,
          merchants,
+         paymentSources: paymentSources,
          historical: transactions is HistoricalClassificationRepository
              ? transactions as HistoricalClassificationRepository
              : null,
@@ -92,6 +93,7 @@ final class FinanceServices {
          classifier: ProposeTransactionClassification(
            transactions,
            merchants,
+           paymentSources: paymentSources,
            historical: transactions is HistoricalClassificationRepository
                ? transactions as HistoricalClassificationRepository
                : null,
@@ -111,6 +113,7 @@ final class FinanceServices {
          classifier: ProposeTransactionClassification(
            transactions,
            merchants,
+           paymentSources: paymentSources,
            historical: transactions is HistoricalClassificationRepository
                ? transactions as HistoricalClassificationRepository
                : null,
@@ -136,6 +139,7 @@ final class FinanceServices {
          classifier: ProposeTransactionClassification(
            transactions,
            merchants,
+           paymentSources: paymentSources,
            historical: transactions is HistoricalClassificationRepository
                ? transactions as HistoricalClassificationRepository
                : null,
@@ -536,6 +540,7 @@ final class FinanceServices {
                classifier: ProposeTransactionClassification(
                  transactions,
                  merchants,
+                 paymentSources: paymentSources,
                  historical: transactions is HistoricalClassificationRepository
                      ? transactions as HistoricalClassificationRepository
                      : null,

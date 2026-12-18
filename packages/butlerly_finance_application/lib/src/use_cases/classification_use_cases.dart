@@ -28,11 +28,13 @@ final class ProposeTransactionClassification {
     this.transactions,
     this.merchants, {
     this.historical,
+    this.paymentSources,
   });
 
   final TransactionRepository transactions;
   final MerchantRepository merchants;
   final HistoricalClassificationRepository? historical;
+  final PaymentSourceRepository? paymentSources;
 
   Future<ApplicationResult<ClassificationProposal>> call({
     MerchantId? merchantId,
@@ -43,11 +45,15 @@ final class ProposeTransactionClassification {
     final merchant = merchantId == null
         ? await MerchantResolutionService(
             merchants,
+            paymentSources: paymentSources,
           ).resolve(description, paymentSourceId: paymentSourceId)
         : await merchants.findById(merchantId);
     if (merchantId == null &&
         merchant == null &&
-        await MerchantResolutionService(merchants).hasAmbiguousOwnership(
+        await MerchantResolutionService(
+          merchants,
+          paymentSources: paymentSources,
+        ).hasAmbiguousOwnership(
           description,
           paymentSourceId: paymentSourceId,
         )) {
@@ -130,9 +136,16 @@ final class ProposeTransactionClassification {
 /// Read-only recognition shared by classification and statement intake.
 /// Fuzzy matching remains opt-in to preserve channel-specific behavior.
 final class MerchantResolutionService {
-  const MerchantResolutionService(this.repository);
+  const MerchantResolutionService(this.repository, {this.paymentSources});
 
   final MerchantRepository repository;
+  final PaymentSourceRepository? paymentSources;
+
+  Future<bool> _allowScopedRegex(PaymentSourceId? id) async =>
+      id == null ||
+      paymentSources == null ||
+      (await paymentSources!.findById(id))?.status ==
+          PaymentSourceStatus.active;
 
   Future<Merchant?> resolve(
     String? text, {
@@ -153,6 +166,7 @@ final class MerchantResolutionService {
       values,
       text,
       paymentSourceId: paymentSourceId,
+      allowScopedRegex: await _allowScopedRegex(paymentSourceId),
       fallback: allowFuzzy
           ? () => _fuzzyMerchantMatch(values, normalized)
           : null,
@@ -173,6 +187,7 @@ final class MerchantResolutionService {
       await repository.listAll(),
       text,
       paymentSourceId: paymentSourceId,
+      allowScopedRegex: await _allowScopedRegex(paymentSourceId),
     );
   }
 
@@ -283,6 +298,7 @@ bool hasAmbiguousMerchantOwnership(
   Iterable<Merchant> values,
   String? text, {
   PaymentSourceId? paymentSourceId,
+  bool allowScopedRegex = true,
 }) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return false;
@@ -328,7 +344,11 @@ bool hasAmbiguousMerchantOwnership(
               merchant.status == MerchantStatus.active,
         );
   }
-  final owners = _regexOwners(values, text ?? '', paymentSourceId);
+  final owners = _regexOwners(
+    values,
+    text ?? '',
+    allowScopedRegex ? paymentSourceId : null,
+  );
   return owners.length > 1 ||
       (owners.length == 1 && owners.single.status != MerchantStatus.active);
 }
@@ -364,6 +384,7 @@ Merchant? resolveMerchantFromEvidence(
   String? text, {
   PaymentSourceId? paymentSourceId,
   Merchant? Function()? fallback,
+  bool allowScopedRegex = true,
 }) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return null;
@@ -386,29 +407,30 @@ Merchant? resolveMerchantFromEvidence(
         ? scopedMatches.single
         : null;
   }
-  if (hasAmbiguousMerchantOwnership(
-    values,
-    text,
-    paymentSourceId: paymentSourceId,
-  )) {
-    return null;
-  }
   final exact = values
       .where(
         (merchant) =>
-            merchant.status == MerchantStatus.active &&
-            (merchant.normalizedName == normalized ||
-                merchant.aliases.any(
-                  (alias) =>
-                      alias.status == MerchantMatchingStatus.active &&
-                      alias.provenance != MerchantAliasProvenance.inferred &&
-                      alias.paymentSourceId == null &&
-                      alias.normalizedAlias == normalized,
-                )),
+            (merchant.status == MerchantStatus.active &&
+                merchant.normalizedName == normalized) ||
+            merchant.aliases.any(
+              (alias) =>
+                  alias.status == MerchantMatchingStatus.active &&
+                  alias.provenance != MerchantAliasProvenance.inferred &&
+                  alias.paymentSourceId == null &&
+                  alias.normalizedAlias == normalized,
+            ),
       )
       .toList(growable: false);
-  if (exact.isNotEmpty) return exact.length == 1 ? exact.single : null;
-  final regexOwners = _regexOwners(values, text ?? '', paymentSourceId);
+  if (exact.isNotEmpty) {
+    return exact.length == 1 && exact.single.status == MerchantStatus.active
+        ? exact.single
+        : null;
+  }
+  final regexOwners = _regexOwners(
+    values,
+    text ?? '',
+    allowScopedRegex ? paymentSourceId : null,
+  );
   if (regexOwners.isNotEmpty) {
     return regexOwners.length == 1 &&
             regexOwners.single.status == MerchantStatus.active

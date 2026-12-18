@@ -201,7 +201,24 @@ String? confirmedMerchantRegexCandidate(String descriptor) {
 /// Accept only the bounded, anchored grammar emitted by candidate generation.
 /// Decode the escaped literal prefix and regenerate the expression. Arbitrary
 /// imported regex syntax is never executed.
+final _confirmedRegexCache = LinkedHashMap<String, RegExp?>();
+
 RegExp? compileConfirmedMerchantRegex(String expression) {
+  if (expression.length > 512) return null;
+  if (_confirmedRegexCache.containsKey(expression)) {
+    final cached = _confirmedRegexCache.remove(expression);
+    _confirmedRegexCache[expression] = cached;
+    return cached;
+  }
+  final result = _compileConfirmedMerchantRegex(expression);
+  if (_confirmedRegexCache.length >= 256) {
+    _confirmedRegexCache.remove(_confirmedRegexCache.keys.first);
+  }
+  _confirmedRegexCache[expression] = result;
+  return result;
+}
+
+RegExp? _compileConfirmedMerchantRegex(String expression) {
   const suffix = r'\d{2,12}$';
   if (!expression.startsWith('^') ||
       !expression.endsWith(suffix) ||
@@ -216,10 +233,10 @@ RegExp? compileConfirmedMerchantRegex(String expression) {
     }
     literal.write(escaped[index]);
   }
-  if (confirmedMerchantRegexCandidate('${literal}123') != expression) {
+  if (confirmedMerchantRegexCandidate('${literal}12') != expression) {
     return null;
   }
-  return RegExp(expression, caseSensitive: false);
+  return RegExp(expression, caseSensitive: false, unicode: true);
 }
 
 bool matchesConfirmedMerchantRegex(String expression, String descriptor) {

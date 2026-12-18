@@ -962,6 +962,77 @@ void main() {
     },
   );
 
+  test('learned merchant ownership can be corrected and retried', () async {
+    final source = PaymentSourceId('source-stable-id');
+    statements.assignedSource = source.value;
+    final aliases = _Aliases();
+    final patterns = _Patterns();
+    final catalog = _LearningMerchants(aliases, patterns);
+    final mappedService = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: catalog,
+      merchantAliases: aliases,
+      merchantPatterns: patterns,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    StatementRow selected(String merchant) => _row(
+      'learned',
+      merchantDescriptor: 'COSTCO WHSE #0147',
+      merchantId: merchant,
+      dispositionReason: 'userCorrected',
+    );
+    final unrelated = _row(
+      'unrelated',
+      merchantDescriptor: 'Completely unrelated',
+      merchantId: 'existing-inference',
+    );
+    await statements.saveRows([selected('alpha'), unrelated]);
+    final before = await transactions.listAll();
+    expect(
+      await mappedService.correctAndRememberMerchant(
+        selected('alpha'),
+        rememberMapping: true,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    expect(patterns.values.single.merchantId, MerchantId('alpha'));
+    expect(
+      await mappedService.correctAndRememberMerchant(
+        selected('beta'),
+        rememberMapping: true,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    expect(
+      await mappedService.correctAndRememberMerchant(
+        selected('beta'),
+        rememberMapping: true,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    expect(
+      patterns.values.where(
+        (value) => value.status == MerchantMatchingStatus.active,
+      ).single.merchantId,
+      MerchantId('beta'),
+    );
+    expect(
+      aliases.values.where(
+        (value) => value.status == MerchantMatchingStatus.active,
+      ).single.merchantId,
+      MerchantId('beta'),
+    );
+    expect(
+      statements.rows.singleWhere((row) => row.id == unrelated.id).merchantId,
+      unrelated.merchantId,
+    );
+    expect(await transactions.listAll(), orderedEquals(before));
+  });
+
   test('explicit confirmation promotes an existing alias', () async {
     final source = PaymentSourceId('source-stable-id');
     final alias = MerchantAlias(
@@ -3311,6 +3382,55 @@ final class _IndexedMerchants
 
   @override
   Future<void> save(Merchant merchant) async {}
+}
+
+final class _LearningMerchants implements MerchantRepository {
+  _LearningMerchants(this.aliases, this.patterns);
+
+  final _Aliases aliases;
+  final _Patterns patterns;
+
+  @override
+  Future<List<Merchant>> listAll() async => [
+    for (final id in ['alpha', 'beta'])
+      Merchant(
+        id: MerchantId(id),
+        name: id,
+        aliases: await aliases.listForMerchant(MerchantId(id)),
+        normalizationPatterns: await patterns.listForMerchant(MerchantId(id)),
+      ),
+  ];
+
+  @override
+  Future<Merchant?> findById(MerchantId id) async =>
+      (await listAll()).where((value) => value.id == id).firstOrNull;
+
+  @override
+  Future<void> save(Merchant merchant) async {}
+}
+
+final class _Patterns implements MerchantNormalizationPatternRepository {
+  final values = <MerchantNormalizationPattern>[];
+
+  @override
+  Future<MerchantNormalizationPattern?> findById(
+    MerchantNormalizationPatternId id,
+  ) async => values.where((value) => value.id == id).firstOrNull;
+
+  @override
+  Future<List<MerchantNormalizationPattern>> listForMerchant(
+    MerchantId id,
+  ) async => values.where((value) => value.merchantId == id).toList();
+
+  @override
+  Future<void> remove(MerchantNormalizationPatternId id) async =>
+      values.removeWhere((value) => value.id == id);
+
+  @override
+  Future<void> save(MerchantNormalizationPattern value) async {
+    values.removeWhere((item) => item.id == value.id);
+    values.add(value);
+  }
 }
 
 class _Aliases implements MerchantAliasRepository {

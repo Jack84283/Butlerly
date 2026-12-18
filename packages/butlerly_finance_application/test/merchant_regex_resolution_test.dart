@@ -48,6 +48,20 @@ void main() {
     },
   );
 
+  test('inactive source cannot apply scoped regex', () {
+    final scoped = owner('scoped', scope: source);
+    final global = owner('global');
+    expect(
+      resolveMerchantFromEvidence(
+        [scoped, global],
+        descriptor,
+        paymentSourceId: source,
+        allowScopedRegex: false,
+      ),
+      global,
+    );
+  });
+
   test('competing regex owners block fallback', () {
     final a = owner('alpha', scope: source);
     final b = owner('beta', scope: source);
