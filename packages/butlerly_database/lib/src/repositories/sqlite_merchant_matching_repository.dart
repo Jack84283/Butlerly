@@ -178,10 +178,7 @@ final class SqliteMerchantAliasRepository
           }
           final count = await tx.update(
             'merchant_aliases',
-            {
-              'status': 'archived',
-              'updated_at': at.toUtc().toIso8601String(),
-            },
+            {'status': 'archived', 'updated_at': at.toUtc().toIso8601String()},
             where:
                 "id = ? AND merchant_id = ? AND payment_source_id = ? "
                 "AND status = 'active' AND provenance = 'userConfirmed' "
@@ -209,10 +206,7 @@ final class SqliteMerchantAliasRepository
           }
           final count = await tx.update(
             'merchant_normalization_patterns',
-            {
-              'status': 'archived',
-              'updated_at': at.toUtc().toIso8601String(),
-            },
+            {'status': 'archived', 'updated_at': at.toUtc().toIso8601String()},
             where:
                 "id = ? AND merchant_id = ? AND payment_source_id = ? "
                 "AND status = 'active' AND provenance = 'userConfirmed' "
@@ -440,12 +434,11 @@ final class SqliteMerchantNormalizationPatternRepository
   final ButlerlyDatabase database;
 
   @override
-  Future<void> save(MerchantNormalizationPattern value) =>
-      _save(
-        database.connection,
-        'merchant_normalization_patterns',
-        _patternValues(value),
-      );
+  Future<void> save(MerchantNormalizationPattern value) => _save(
+    database.connection,
+    'merchant_normalization_patterns',
+    _patternValues(value),
+  );
 
   @override
   Future<MerchantNormalizationPattern?> findById(

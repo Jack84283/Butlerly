@@ -115,9 +115,9 @@ void main() {
     final expression = confirmedMerchantRegexCandidate('COSTCO WHSE #123')!;
     await database.open();
     for (final id in [oldOwner, newOwner]) {
-      await SqliteMerchantRepository(database).save(
-        Merchant(id: id, name: id.value),
-      );
+      await SqliteMerchantRepository(
+        database,
+      ).save(Merchant(id: id, name: id.value));
     }
     await SqlitePaymentSourceRepository(database).save(
       PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card),
