@@ -1878,6 +1878,15 @@ final class LocalBackupManager {
             );
           }
         }
+        if (sourceSchema < 18 &&
+            table == 'merchant_normalization_patterns' &&
+            (raw['pattern_kind'] == 'regex' ||
+                raw['payment_source_id'] != null)) {
+          throw FormatException(
+            'Backup schema $sourceSchema table "$table" row $index '
+            'contains matching metadata introduced in schema 18.',
+          );
+        }
         if (sourceSchema >= 18 &&
             table == 'merchant_normalization_patterns' &&
             !raw.containsKey('payment_source_id')) {

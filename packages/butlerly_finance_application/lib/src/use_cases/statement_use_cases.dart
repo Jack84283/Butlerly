@@ -1667,6 +1667,16 @@ final class StatementServices {
       );
       if (rememberMapping &&
           row.merchantId != null &&
+          paymentSourceId != null &&
+          !canLearnRegex) {
+        throw const DomainValidationException(
+          code: DomainErrorCode.invalidState,
+          field: 'merchantAlias',
+          message: 'Select an active payment source before learning a mapping.',
+        );
+      }
+      if (rememberMapping &&
+          row.merchantId != null &&
           merchantAliases != null) {
         final descriptor = _merchantDescriptor(row);
         final normalized = normalizeMerchantName(descriptor);
