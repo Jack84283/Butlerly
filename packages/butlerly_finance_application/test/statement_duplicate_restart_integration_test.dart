@@ -1141,6 +1141,7 @@ void main() {
               updatedAt: now.add(const Duration(seconds: 1)),
             ),
             rememberMapping: true,
+            expectedUpdatedAt: unknown.updatedAt,
           ),
           isA<ApplicationSuccess<void>>(),
         );
@@ -1177,6 +1178,7 @@ void main() {
               updatedAt: now.add(const Duration(seconds: 2)),
             ),
             rememberMapping: false,
+            expectedUpdatedAt: clear.updatedAt,
           ),
           isA<ApplicationSuccess<void>>(),
         );
