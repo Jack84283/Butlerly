@@ -965,8 +965,8 @@ void main() {
   test('learned merchant ownership can be corrected and retried', () async {
     final source = PaymentSourceId('source-stable-id');
     statements.assignedSource = source.value;
-    final aliases = _Aliases();
     final patterns = _Patterns();
+    final aliases = _AtomicAliases(patterns);
     final catalog = _LearningMerchants(aliases, patterns);
     final mappedService = StatementServices(
       statements,
@@ -1008,6 +1008,8 @@ void main() {
       ),
       isA<ApplicationFailure<void>>(),
     );
+    expect(patterns.values.single.merchantId, MerchantId('alpha'));
+    expect(aliases.values.single.merchantId, MerchantId('alpha'));
     patterns.failSaves = false;
     expect(
       await mappedService.correctAndRememberMerchant(
@@ -3477,6 +3479,48 @@ class _Aliases implements MerchantAliasRepository {
     }
     values.removeWhere((value) => value.id == alias.id);
     values.add(alias);
+  }
+}
+
+final class _AtomicAliases extends _Aliases
+    implements AtomicMerchantLearningRepository {
+  _AtomicAliases(this.patterns);
+
+  final _Patterns patterns;
+
+  @override
+  Future<void> commitConfirmedMapping({
+    required MerchantId merchantId,
+    required PaymentSourceId? paymentSourceId,
+    required String descriptor,
+    required List<MerchantAlias> retiredAliases,
+    required List<MerchantNormalizationPattern> retiredPatterns,
+    required MerchantAlias? alias,
+    required MerchantNormalizationPattern? pattern,
+    required DateTime at,
+  }) async {
+    final originalAliases = List<MerchantAlias>.of(values);
+    final originalPatterns = List<MerchantNormalizationPattern>.of(
+      patterns.values,
+    );
+    try {
+      for (final value in retiredAliases) {
+        await save(value.archive(at));
+      }
+      for (final value in retiredPatterns) {
+        await patterns.save(value.archive(at));
+      }
+      if (alias != null) await save(alias);
+      if (pattern != null) await patterns.save(pattern);
+    } catch (_) {
+      values
+        ..clear()
+        ..addAll(originalAliases);
+      patterns.values
+        ..clear()
+        ..addAll(originalPatterns);
+      rethrow;
+    }
   }
 }
 

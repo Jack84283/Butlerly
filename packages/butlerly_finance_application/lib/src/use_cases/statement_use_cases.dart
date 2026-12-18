@@ -1841,6 +1841,16 @@ final class StatementServices {
           'remember statement merchant mapping',
         );
       }
+      final learningRepository = merchantAliases;
+      if (learningRepository is! AtomicMerchantLearningRepository &&
+          (aliasesToArchive.isNotEmpty ||
+              patternsToArchive.isNotEmpty ||
+              patternToPersist != null)) {
+        throw const RepositoryException(
+          RepositoryFailureCode.unavailable,
+          'persist learned merchant ownership atomically',
+        );
+      }
       // Persist the correction and retry intent together before any alias or
       // repeated-row writes. Keep the intent until every step succeeds.
       final pending = _copy(
@@ -1851,17 +1861,23 @@ final class StatementServices {
         updatedAt: clock.now(),
       );
       await _correct(pending);
-      // Retire only the superseded, generated knowledge. A failed write
-      // leaves the pending intent intact; retry re-reads persisted ownership.
-      for (final rule in patternsToArchive) {
-        await merchantPatterns!.save(rule.archive(clock.now()));
-      }
-      for (final alias in aliasesToArchive) {
-        await merchantAliases!.save(alias.archive(clock.now()));
-      }
-      if (aliasToPersist != null) await merchantAliases!.save(aliasToPersist);
-      if (patternToPersist != null) {
-        await merchantPatterns!.save(patternToPersist);
+      // Keep the pending row as durable retry evidence, but commit all
+      // merchant ownership changes as one transaction.
+      if (learningRepository is AtomicMerchantLearningRepository) {
+        await (learningRepository as AtomicMerchantLearningRepository)
+            .commitConfirmedMapping(
+              merchantId: MerchantId(row.merchantId!),
+              paymentSourceId: paymentSourceId,
+              descriptor: _merchantDescriptor(row),
+              retiredAliases: aliasesToArchive,
+              retiredPatterns: patternsToArchive,
+              alias: aliasToPersist,
+              pattern: patternToPersist,
+              at: clock.now(),
+            );
+      } else if (aliasToPersist != null) {
+        // A single alias write is already atomic in the legacy contract.
+        await merchantAliases!.save(aliasToPersist);
       }
       final rows = List<StatementRow>.of(
         await statements.listRows(row.statementId),

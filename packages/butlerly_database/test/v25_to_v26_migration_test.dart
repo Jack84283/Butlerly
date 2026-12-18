@@ -96,4 +96,105 @@ void main() {
     expect(restored.provenance, MerchantAliasProvenance.userConfirmed);
     expect(await upgraded.passesIntegrityCheck(), isTrue);
   });
+
+  test('learned ownership transfer rolls back on a failed regex write', () async {
+    final directory = await Directory.systemTemp.createTemp('butlerly-learn-');
+    final database = ButlerlyDatabase(
+      factory: databaseFactoryFfi,
+      path: '${directory.path}/learning.db',
+      schemaSql: await File('database/schema/v1.sql').readAsString(),
+    );
+    addTearDown(() async {
+      await database.close();
+      await directory.delete(recursive: true);
+    });
+    final now = DateTime.utc(2026, 12, 17);
+    final source = PaymentSourceId('card');
+    final oldOwner = MerchantId('old-owner');
+    final newOwner = MerchantId('new-owner');
+    final expression = confirmedMerchantRegexCandidate('COSTCO WHSE #123')!;
+    await database.open();
+    for (final id in [oldOwner, newOwner]) {
+      await SqliteMerchantRepository(database).save(
+        Merchant(id: id, name: id.value),
+      );
+    }
+    await SqlitePaymentSourceRepository(database).save(
+      PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card),
+    );
+    MerchantAlias aliasFor(MerchantId owner) => MerchantAlias(
+      id: MerchantAliasId('statement-alias.${owner.value}'),
+      merchantId: owner,
+      alias: 'COSTCO WHSE #123',
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.userConfirmed,
+      createdAt: now,
+      updatedAt: now,
+    );
+    MerchantNormalizationPattern patternFor(MerchantId owner) =>
+        MerchantNormalizationPattern(
+          id: MerchantNormalizationPatternId('learned-regex.${owner.value}'),
+          merchantId: owner,
+          pattern: expression,
+          kind: MerchantPatternKind.regex,
+          paymentSourceId: source,
+          provenance: MerchantAliasProvenance.userConfirmed,
+          createdAt: now,
+          updatedAt: now,
+        );
+    final aliases = SqliteMerchantAliasRepository(database);
+    final patterns = SqliteMerchantNormalizationPatternRepository(database);
+    final oldAlias = aliasFor(oldOwner);
+    final oldPattern = patternFor(oldOwner);
+    final newAlias = aliasFor(newOwner);
+    final newPattern = patternFor(newOwner);
+    await aliases.save(oldAlias);
+    await patterns.save(oldPattern);
+    await database.connection.execute(
+      "CREATE TRIGGER fail_learned_regex BEFORE INSERT ON "
+      "merchant_normalization_patterns WHEN NEW.id = 'learned-regex.new-owner' "
+      "BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
+    );
+    Future<void> transfer() => aliases.commitConfirmedMapping(
+      merchantId: newOwner,
+      paymentSourceId: source,
+      descriptor: 'COSTCO WHSE #123',
+      retiredAliases: [oldAlias],
+      retiredPatterns: [oldPattern],
+      alias: newAlias,
+      pattern: newPattern,
+      at: now.add(const Duration(seconds: 1)),
+    );
+    await expectLater(transfer(), throwsA(isA<RepositoryException>()));
+    expect(
+      (await aliases.findById(oldAlias.id))!.status,
+      MerchantMatchingStatus.active,
+    );
+    expect(
+      (await patterns.findById(oldPattern.id))!.status,
+      MerchantMatchingStatus.active,
+    );
+    expect(await aliases.findById(newAlias.id), isNull);
+    expect(await patterns.findById(newPattern.id), isNull);
+    await database.connection.execute('DROP TRIGGER fail_learned_regex');
+    await transfer();
+    expect(
+      (await aliases.findById(oldAlias.id))!.status,
+      MerchantMatchingStatus.archived,
+    );
+    expect(
+      (await patterns.findById(oldPattern.id))!.status,
+      MerchantMatchingStatus.archived,
+    );
+    expect(
+      (await aliases.findById(newAlias.id))!.status,
+      MerchantMatchingStatus.active,
+    );
+    expect(
+      (await patterns.findById(newPattern.id))!.status,
+      MerchantMatchingStatus.active,
+    );
+    await expectLater(transfer(), throwsA(isA<RepositoryException>()));
+    expect(await database.passesIntegrityCheck(), isTrue);
+  });
 }
