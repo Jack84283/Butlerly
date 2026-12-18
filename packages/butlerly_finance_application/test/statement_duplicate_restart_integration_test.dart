@@ -1270,136 +1270,158 @@ void main() {
       }
     },
   );
-  test('confirmed mapping survives four corrections across distinct rows', () async {
-    final directory = await Directory.systemTemp.createTemp('butlerly-repeat-learn-');
-    final now = DateTime.utc(2026, 12, 17);
-    final database = ButlerlyDatabase(
-      factory: databaseFactoryFfi,
-      path: '${directory.path}/butlerly.db',
-      schemaSql: await File('../butlerly_database/database/schema/v1.sql').readAsString(),
-    );
-    addTearDown(() async {
-      await database.close();
-      await directory.delete(recursive: true);
-    });
-    await database.open();
-    final source = PaymentSourceId('card-repeat');
-    final alpha = MerchantId('alpha');
-    final beta = MerchantId('beta');
-    final merchants = SqliteMerchantRepository(database);
-    final aliases = SqliteMerchantAliasRepository(database);
-    final patterns = SqliteMerchantNormalizationPatternRepository(database);
-    final statements = SqliteStatementRepository(database);
-    final transactions = SqliteTransactionRepository(database);
-    final groups = SqliteDuplicateCandidateGroupRepository(database);
-    final sources = SqlitePaymentSourceRepository(database);
-    for (final owner in [alpha, beta]) {
-      await merchants.save(Merchant(id: owner, name: owner.value));
-    }
-    await sources.save(PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card));
-    await SqliteEvidenceRepository(database).save(
-      EvidenceItem(
-        id: EvidenceId('repeat-evidence'),
-        type: EvidenceType.document,
-        originalName: 'statement.pdf',
-        mediaType: 'application/pdf',
-        provenance: Provenance(
-          id: ProvenanceId('repeat-provenance'),
-          sourceType: ProvenanceSourceType.scan,
-          capturedAt: now,
-        ),
-        createdAt: now,
-      ),
-    );
-    final statement = FinancialStatement(
-      id: 'repeat-statement',
-      evidenceId: 'repeat-evidence',
-      paymentSourceId: source.value,
-      status: StatementStatus.ready,
-      createdAt: now,
-      updatedAt: now,
-    );
-    final legacy = MerchantAlias(
-      id: MerchantAliasId('statement-alias.legacy-row.alpha'),
-      merchantId: alpha,
-      alias: 'COSTCO WHSE #0147',
-      paymentSourceId: source,
-      provenance: MerchantAliasProvenance.userConfirmed,
-      createdAt: now.subtract(const Duration(days: 1)),
-      updatedAt: now,
-    );
-    await aliases.save(legacy);
-    StatementRow row(int position, {MerchantId? owner}) => StatementRow(
-      id: 'repeat-row-$position',
-      statementId: statement.id,
-      position: position,
-      originalText: 'COSTCO WHSE #0147',
-      description: 'COSTCO WHSE #0147',
-      merchantDescriptor: 'COSTCO WHSE #0147',
-      status: StatementRowStatus.pending,
-      merchantId: owner?.value,
-      dispositionReason: owner == null ? null : 'userCorrected',
-      sourceContext: owner == null ? null : 'merchantExplicitlySelected',
-      createdAt: now,
-      updatedAt: now,
-    );
-    await statements.saveStatementWithRows(statement, [for (var i = 0; i < 4; i++) row(i)]);
-    final services = StatementServices(
-      statements,
-      transactions,
-      statements,
-      _Clock(now),
-      merchants: merchants,
-      merchantAliases: aliases,
-      merchantPatterns: patterns,
-      paymentSources: sources,
-      duplicateGroups: groups,
-      duplicateChecker: DuplicateTransactionChecker(transactions),
-    );
-    final identities = <MerchantId, MerchantAliasId>{};
-    final choices = [alpha, beta, alpha, beta];
-    for (var index = 0; index < choices.length; index++) {
-      final owner = choices[index];
-      final current = (await statements.listRows(statement.id))
-          .singleWhere((item) => item.id == row(index).id);
-      expect(
-        await services.correctAndRememberMerchant(
-          row(index, owner: owner),
-          rememberMapping: true,
-          expectedUpdatedAt: current.updatedAt,
-        ),
-        isA<ApplicationSuccess<void>>(),
-        reason: 'correction $index',
+  test(
+    'confirmed mapping survives four corrections across distinct rows',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'butlerly-repeat-learn-',
       );
-      final active = (await aliases.listForMerchant(owner))
-          .where((alias) => alias.status == MerchantMatchingStatus.active).single;
-      expect(active.id, identities.putIfAbsent(owner, () => active.id));
-      if (owner == alpha) {
-        expect(active.id, legacy.id);
-        expect(active.createdAt, legacy.createdAt);
+      final now = DateTime.utc(2026, 12, 17);
+      final database = ButlerlyDatabase(
+        factory: databaseFactoryFfi,
+        path: '${directory.path}/butlerly.db',
+        schemaSql: await File(
+          '../butlerly_database/database/schema/v1.sql',
+        ).readAsString(),
+      );
+      addTearDown(() async {
+        await database.close();
+        await directory.delete(recursive: true);
+      });
+      await database.open();
+      final source = PaymentSourceId('card-repeat');
+      final alpha = MerchantId('alpha');
+      final beta = MerchantId('beta');
+      final merchants = SqliteMerchantRepository(database);
+      final aliases = SqliteMerchantAliasRepository(database);
+      final patterns = SqliteMerchantNormalizationPatternRepository(database);
+      final statements = SqliteStatementRepository(database);
+      final transactions = SqliteTransactionRepository(database);
+      final groups = SqliteDuplicateCandidateGroupRepository(database);
+      final sources = SqlitePaymentSourceRepository(database);
+      for (final owner in [alpha, beta]) {
+        await merchants.save(Merchant(id: owner, name: owner.value));
       }
-      final activeRule = (await patterns.listForMerchant(owner))
-          .where((rule) => rule.status == MerchantMatchingStatus.active).single;
-      // Restore-compatible timestamp spelling, intentionally without .000.
-      for (final entry in [
-        ('merchant_aliases', active.id.value),
-        ('merchant_normalization_patterns', activeRule.id.value),
-      ]) {
-        await database.connection.update(
-          entry.$1,
-          {'updated_at': '2026-12-17T00:00:00Z'},
-          where: 'id = ?',
-          whereArgs: [entry.$2],
+      await sources.save(
+        PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card),
+      );
+      await SqliteEvidenceRepository(database).save(
+        EvidenceItem(
+          id: EvidenceId('repeat-evidence'),
+          type: EvidenceType.document,
+          originalName: 'statement.pdf',
+          mediaType: 'application/pdf',
+          provenance: Provenance(
+            id: ProvenanceId('repeat-provenance'),
+            sourceType: ProvenanceSourceType.scan,
+            capturedAt: now,
+          ),
+          createdAt: now,
+        ),
+      );
+      final statement = FinancialStatement(
+        id: 'repeat-statement',
+        evidenceId: 'repeat-evidence',
+        paymentSourceId: source.value,
+        status: StatementStatus.ready,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final legacy = MerchantAlias(
+        id: MerchantAliasId('statement-alias.legacy-row.alpha'),
+        merchantId: alpha,
+        alias: 'COSTCO WHSE #0147',
+        paymentSourceId: source,
+        provenance: MerchantAliasProvenance.userConfirmed,
+        createdAt: now.subtract(const Duration(days: 1)),
+        updatedAt: now,
+      );
+      await aliases.save(legacy);
+      StatementRow row(int position, {MerchantId? owner}) => StatementRow(
+        id: 'repeat-row-$position',
+        statementId: statement.id,
+        position: position,
+        originalText: 'COSTCO WHSE #0147',
+        description: 'COSTCO WHSE #0147',
+        merchantDescriptor: 'COSTCO WHSE #0147',
+        status: StatementRowStatus.pending,
+        merchantId: owner?.value,
+        dispositionReason: owner == null ? null : 'userCorrected',
+        sourceContext: owner == null ? null : 'merchantExplicitlySelected',
+        createdAt: now,
+        updatedAt: now,
+      );
+      await statements.saveStatementWithRows(statement, [
+        for (var i = 0; i < 4; i++) row(i),
+      ]);
+      final services = StatementServices(
+        statements,
+        transactions,
+        statements,
+        _Clock(now),
+        merchants: merchants,
+        merchantAliases: aliases,
+        merchantPatterns: patterns,
+        paymentSources: sources,
+        duplicateGroups: groups,
+        duplicateChecker: DuplicateTransactionChecker(transactions),
+      );
+      final identities = <MerchantId, MerchantAliasId>{};
+      final choices = [alpha, beta, alpha, beta];
+      for (var index = 0; index < choices.length; index++) {
+        final owner = choices[index];
+        final current = (await statements.listRows(
+          statement.id,
+        )).singleWhere((item) => item.id == row(index).id);
+        expect(
+          await services.correctAndRememberMerchant(
+            row(index, owner: owner),
+            rememberMapping: true,
+            expectedUpdatedAt: current.updatedAt,
+          ),
+          isA<ApplicationSuccess<void>>(),
+          reason: 'correction $index',
         );
+        final active = (await aliases.listForMerchant(owner))
+            .where((alias) => alias.status == MerchantMatchingStatus.active)
+            .single;
+        expect(active.id, identities.putIfAbsent(owner, () => active.id));
+        if (owner == alpha) {
+          expect(active.id, legacy.id);
+          expect(active.createdAt, legacy.createdAt);
+        }
+        final activeRule = (await patterns.listForMerchant(
+          owner,
+        )).where((rule) => rule.status == MerchantMatchingStatus.active).single;
+        // Restore-compatible timestamp spelling, intentionally without .000.
+        for (final entry in [
+          ('merchant_aliases', active.id.value),
+          ('merchant_normalization_patterns', activeRule.id.value),
+        ]) {
+          await database.connection.update(
+            entry.$1,
+            {'updated_at': '2026-12-17T00:00:00Z'},
+            where: 'id = ?',
+            whereArgs: [entry.$2],
+          );
+        }
+        final all = [
+          ...await aliases.listForMerchant(alpha),
+          ...await aliases.listForMerchant(beta),
+        ];
+        expect(
+          all
+              .where((value) => value.status == MerchantMatchingStatus.active)
+              .single
+              .merchantId,
+          owner,
+        );
+        expect(all, hasLength(index == 0 ? 1 : 2));
       }
-      final all = [...await aliases.listForMerchant(alpha), ...await aliases.listForMerchant(beta)];
-      expect(all.where((value) => value.status == MerchantMatchingStatus.active).single.merchantId, owner);
-      expect(all, hasLength(index == 0 ? 1 : 2));
-    }
-    expect(await transactions.listAll(), isEmpty);
-    expect(await database.passesIntegrityCheck(), isTrue);
-  });
-
+      expect(await transactions.listAll(), isEmpty);
+      expect(await database.passesIntegrityCheck(), isTrue);
+    },
+  );
 }
 
 FinancialStatement _statement() => FinancialStatement(

@@ -1820,13 +1820,16 @@ final class StatementServices {
               .firstOrNull;
           if (owned == null) {
             final now = clock.now();
-            final archived = matchingAliases.where(
-              (alias) =>
-                  alias.merchantId == selected &&
-                  alias.status == MerchantMatchingStatus.archived &&
-                  alias.provenance == MerchantAliasProvenance.userConfirmed &&
-                  alias.id.value.startsWith('statement-alias.'),
-            ).firstOrNull;
+            final archived = matchingAliases
+                .where(
+                  (alias) =>
+                      alias.merchantId == selected &&
+                      alias.status == MerchantMatchingStatus.archived &&
+                      alias.provenance ==
+                          MerchantAliasProvenance.userConfirmed &&
+                      alias.id.value.startsWith('statement-alias.'),
+                )
+                .firstOrNull;
             // Reuse legacy learned identities when returning to an old owner.
             // A new identity belongs to the mapping, not the statement row.
             final aliasKey = [
@@ -1835,7 +1838,9 @@ final class StatementServices {
               if (paymentSourceId != null) paymentSourceId.value,
             ].map(Uri.encodeComponent).join('|');
             aliasToPersist = MerchantAlias(
-              id: archived?.id ?? MerchantAliasId('statement-alias.mapping.$aliasKey'),
+              id:
+                  archived?.id ??
+                  MerchantAliasId('statement-alias.mapping.$aliasKey'),
               merchantId: selected,
               alias: archived?.alias ?? descriptor,
               normalizedAlias: archived?.normalizedAlias,

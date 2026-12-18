@@ -213,11 +213,15 @@ final class SqliteMerchantAliasRepository
             _learningConflict();
           }
           final revision = await _storedLearningRevision(
-            tx, 'merchant_aliases', value.id.value, value.updatedAt,
+            tx,
+            'merchant_aliases',
+            value.id.value,
+            value.updatedAt,
           );
           final archived = await tx.query(
             'merchant_aliases',
-            where: "merchant_id = ? AND normalized_alias = ? "
+            where:
+                "merchant_id = ? AND normalized_alias = ? "
                 "AND payment_source_id IS ? AND status = 'archived'",
             whereArgs: [
               value.merchantId.value,
@@ -225,7 +229,8 @@ final class SqliteMerchantAliasRepository
               paymentSourceId!.value,
             ],
           );
-          const where = "id = ? AND merchant_id = ? AND payment_source_id = ? "
+          const where =
+              "id = ? AND merchant_id = ? AND payment_source_id = ? "
               "AND status = 'active' AND provenance = 'userConfirmed' "
               'AND normalized_alias = ? AND updated_at = ?';
           final whereArgs = [
@@ -239,7 +244,10 @@ final class SqliteMerchantAliasRepository
           if (archived.isEmpty) {
             count = await tx.update(
               'merchant_aliases',
-              {'status': 'archived', 'updated_at': at.toUtc().toIso8601String()},
+              {
+                'status': 'archived',
+                'updated_at': at.toUtc().toIso8601String(),
+              },
               where: where,
               whereArgs: whereArgs,
             );
@@ -248,7 +256,8 @@ final class SqliteMerchantAliasRepository
             // that already had an archived record. Keep the original archive
             // and retire only the duplicate generated alias under the same CAS.
             final predecessor = _alias(archived.single);
-            if (predecessor.provenance != MerchantAliasProvenance.userConfirmed ||
+            if (predecessor.provenance !=
+                    MerchantAliasProvenance.userConfirmed ||
                 !predecessor.id.value.startsWith('statement-alias.')) {
               _learningConflict();
             }
@@ -278,7 +287,10 @@ final class SqliteMerchantAliasRepository
             _learningConflict();
           }
           final revision = await _storedLearningRevision(
-            tx, 'merchant_normalization_patterns', value.id.value, value.updatedAt,
+            tx,
+            'merchant_normalization_patterns',
+            value.id.value,
+            value.updatedAt,
           );
           final count = await tx.update(
             'merchant_normalization_patterns',
@@ -316,7 +328,8 @@ final class SqliteMerchantAliasRepository
                 previous.normalizedAlias != normalized ||
                 previous.provenance == MerchantAliasProvenance.manual ||
                 (previous.status == MerchantMatchingStatus.archived &&
-                    (previous.provenance != MerchantAliasProvenance.userConfirmed ||
+                    (previous.provenance !=
+                            MerchantAliasProvenance.userConfirmed ||
                         !previous.id.value.startsWith('statement-alias.')))) {
               _learningConflict();
             }
@@ -325,7 +338,8 @@ final class SqliteMerchantAliasRepository
             final archived = await tx.query(
               'merchant_aliases',
               columns: ['id'],
-              where: "merchant_id = ? AND normalized_alias = ? "
+              where:
+                  "merchant_id = ? AND normalized_alias = ? "
                   "AND payment_source_id IS ? AND status = 'archived' "
                   "AND provenance = 'userConfirmed' AND id LIKE 'statement-alias.%'",
               whereArgs: [merchantId.value, normalized, paymentSourceId?.value],
@@ -649,7 +663,8 @@ Future<String> _storedLearningRevision(
     limit: 1,
   );
   final raw = rows.firstOrNull?['updated_at'] as String?;
-  if (raw == null || DateTime.tryParse(raw)?.isAtSameMomentAs(expected) != true) {
+  if (raw == null ||
+      DateTime.tryParse(raw)?.isAtSameMomentAs(expected) != true) {
     _learningConflict();
   }
   return raw;

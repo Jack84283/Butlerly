@@ -221,7 +221,10 @@ void main() {
       whereArgs: [oldPattern.id.value],
     );
     await expectLater(transfer(), throwsA(isA<RepositoryException>()));
-    expect((await aliases.findById(oldAlias.id))!.status, MerchantMatchingStatus.active);
+    expect(
+      (await aliases.findById(oldAlias.id))!.status,
+      MerchantMatchingStatus.active,
+    );
     expect(await aliases.findById(newAlias.id), isNull);
     await database.connection.update(
       'merchant_normalization_patterns',
@@ -247,6 +250,38 @@ void main() {
       MerchantMatchingStatus.active,
     );
     await expectLater(transfer(), throwsA(isA<RepositoryException>()));
+
+    // Older versions could leave a second active identity alongside an
+    // archived learned alias for the same owner. Keep the archived identity.
+    final predecessor = MerchantAlias(
+      id: MerchantAliasId('statement-alias.legacy-new-owner'),
+      merchantId: newOwner,
+      alias: newAlias.alias,
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.userConfirmed,
+      status: MerchantMatchingStatus.archived,
+      createdAt: now.subtract(const Duration(days: 1)),
+      updatedAt: now,
+    );
+    await aliases.save(predecessor);
+    await aliases.commitConfirmedMapping(
+      merchantId: oldOwner,
+      paymentSourceId: source,
+      descriptor: 'COSTCO WHSE #123',
+      retiredAliases: [(await aliases.findById(newAlias.id))!],
+      retiredPatterns: [(await patterns.findById(newPattern.id))!],
+      alias: oldAlias,
+      pattern: oldPattern,
+      at: now.add(const Duration(seconds: 2)),
+    );
+    expect(await aliases.findById(newAlias.id), isNull);
+    final retained = (await aliases.findById(predecessor.id))!;
+    expect(retained.status, MerchantMatchingStatus.archived);
+    expect(retained.createdAt, predecessor.createdAt);
+    expect(
+      (await aliases.findById(oldAlias.id))!.status,
+      MerchantMatchingStatus.active,
+    );
     expect(await database.passesIntegrityCheck(), isTrue);
   });
 }
