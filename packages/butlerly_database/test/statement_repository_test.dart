@@ -97,6 +97,12 @@ void main() {
         ],
       );
 
+      await database.connection.update(
+        'statement_rows',
+        {'updated_at': '2026-08-26T00:00:00Z'},
+        where: 'id = ?',
+        whereArgs: ['merchant-cas-row'],
+      );
       final updated = await statements.compareAndSetInferredMerchant(
         statementId: 'merchant-cas-statement',
         rowId: 'merchant-cas-row',

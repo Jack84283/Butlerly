@@ -1737,7 +1737,9 @@ final class StatementServices {
             for (final merchant in allMerchants)
               if (merchant.status != MerchantStatus.active) merchant.id,
           };
-          if (conflicts.any((alias) => archivedOwners.contains(alias.merchantId))) {
+          if (conflicts.any(
+            (alias) => archivedOwners.contains(alias.merchantId),
+          )) {
             throw const DomainValidationException(
               code: DomainErrorCode.invalidState,
               field: 'merchantAlias',
@@ -1777,7 +1779,9 @@ final class StatementServices {
                       matchesConfirmedMerchantRegex(rule.pattern, descriptor),
                 )
                 .toList();
-            if (competing.any((rule) => archivedOwners.contains(rule.merchantId))) {
+            if (competing.any(
+              (rule) => archivedOwners.contains(rule.merchantId),
+            )) {
               throw const DomainValidationException(
                 code: DomainErrorCode.invalidState,
                 field: 'merchantAlias',

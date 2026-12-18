@@ -236,7 +236,8 @@ final class SqliteStatementRepository
       );
       final rawRevision = current.firstOrNull?['updated_at'] as String?;
       if (rawRevision == null ||
-          DateTime.tryParse(rawRevision)?.isAtSameMomentAs(expectedUpdatedAt) != true) {
+          DateTime.tryParse(rawRevision)?.isAtSameMomentAs(expectedUpdatedAt) !=
+              true) {
         return false;
       }
       final count = await tx.update(
@@ -279,7 +280,8 @@ final class SqliteStatementRepository
       );
       if (current.isEmpty) return null;
       final rawRevision = current.single['updated_at']! as String;
-      if (DateTime.tryParse(rawRevision)?.isAtSameMomentAs(expectedUpdatedAt) != true) {
+      if (DateTime.tryParse(rawRevision)?.isAtSameMomentAs(expectedUpdatedAt) !=
+          true) {
         return _statementRowFromDb(current.single);
       }
       await tx.update(

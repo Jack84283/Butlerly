@@ -175,6 +175,15 @@ final class SqliteMerchantAliasRepository
           );
           if (active.isEmpty) _learningConflict();
         }
+        final archivedAliases = await tx.rawQuery(
+          """SELECT a.id FROM merchant_aliases a
+             JOIN merchants m ON m.id = a.merchant_id
+             WHERE m.status <> 'active' AND a.status = 'active'
+               AND a.provenance <> 'inferred' AND a.normalized_alias = ?
+               AND a.payment_source_id IS ?""",
+          [normalized, paymentSourceId?.value],
+        );
+        if (archivedAliases.isNotEmpty) _learningConflict();
         if (paymentSourceId != null) {
           final archivedRules = await tx.rawQuery(
             """SELECT p.pattern FROM merchant_normalization_patterns p

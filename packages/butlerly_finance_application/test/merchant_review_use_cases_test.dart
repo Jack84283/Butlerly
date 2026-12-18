@@ -112,11 +112,7 @@ void main() {
       ReviewIssueStatus.active,
     );
     expect(
-      synchronizeMerchantReviewIssue(
-        row,
-        at,
-        merchants: [alpha],
-      ).reviewIssues,
+      synchronizeMerchantReviewIssue(row, at, merchants: [alpha]).reviewIssues,
       isEmpty,
     );
     expect(
@@ -187,27 +183,27 @@ void main() {
   );
 }
 
-Transaction _transaction({String? rawCounterparty, String? description, PaymentSourceId? paymentSourceId}) =>
-    Transaction(
-      id: TransactionId('transaction-1'),
-      timing: KnownTransactionTime(DateTime.utc(2026, 9, 1, 12)),
-      money: Money(
-        amount: DecimalValue.parse('12'),
-        currency: CurrencyCode('USD'),
-      ),
-      direction: TransactionDirection.expense,
-      sourceType: TransactionSourceType.manual,
-      transactionDate: '2026-09-01',
-      description: description,
-      rawCounterparty: rawCounterparty,
-      paymentSourceId: paymentSourceId,
-      provenance: [
-        Provenance(
-          id: ProvenanceId('provenance-1'),
-          sourceType: ProvenanceSourceType.userEntry,
-          capturedAt: DateTime.utc(2026, 9, 1),
-        ),
-      ],
-      createdAt: DateTime.utc(2026, 9, 1),
-      updatedAt: DateTime.utc(2026, 9, 1),
-    );
+Transaction _transaction({
+  String? rawCounterparty,
+  String? description,
+  PaymentSourceId? paymentSourceId,
+}) => Transaction(
+  id: TransactionId('transaction-1'),
+  timing: KnownTransactionTime(DateTime.utc(2026, 9, 1, 12)),
+  money: Money(amount: DecimalValue.parse('12'), currency: CurrencyCode('USD')),
+  direction: TransactionDirection.expense,
+  sourceType: TransactionSourceType.manual,
+  transactionDate: '2026-09-01',
+  description: description,
+  rawCounterparty: rawCounterparty,
+  paymentSourceId: paymentSourceId,
+  provenance: [
+    Provenance(
+      id: ProvenanceId('provenance-1'),
+      sourceType: ProvenanceSourceType.userEntry,
+      capturedAt: DateTime.utc(2026, 9, 1),
+    ),
+  ],
+  createdAt: DateTime.utc(2026, 9, 1),
+  updatedAt: DateTime.utc(2026, 9, 1),
+);

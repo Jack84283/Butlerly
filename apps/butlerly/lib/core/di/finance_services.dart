@@ -208,7 +208,11 @@ final class FinanceServices {
        listTags = ListTags(tags),
        saveMerchant = SaveMerchant(
          merchants,
-         synchronize: _merchantReviewSynchronizer(transactions, merchants, paymentSources),
+         synchronize: _merchantReviewSynchronizer(
+           transactions,
+           merchants,
+           paymentSources,
+         ),
        ),
        saveCategory = SaveCategory(
          categories,

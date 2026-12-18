@@ -3567,7 +3567,9 @@ final class _LearningMerchants implements MerchantRepository {
       Merchant(
         id: MerchantId(id),
         name: id,
-        status: archived.contains(id) ? MerchantStatus.archived : MerchantStatus.active,
+        status: archived.contains(id)
+            ? MerchantStatus.archived
+            : MerchantStatus.active,
         aliases: await aliases.listForMerchant(MerchantId(id)),
         normalizationPatterns: await patterns.listForMerchant(MerchantId(id)),
       ),

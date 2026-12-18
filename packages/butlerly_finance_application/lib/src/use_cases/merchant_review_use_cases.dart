@@ -50,7 +50,8 @@ Transaction synchronizeMerchantReviewIssue(
         evidence,
         paymentSourceId: transaction.paymentSourceId,
         allowScopedRegex: allowScopedRegex,
-      ) != null;
+      ) !=
+      null;
   // An ambiguous authoritative descriptor must not be bypassed by a global
   // match or by the alternate counterparty text.
   final hasDeterministicMerchant =
