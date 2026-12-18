@@ -166,6 +166,33 @@ final class SqliteMerchantAliasRepository
           );
           if (source.isEmpty) _learningConflict();
         }
+        for (final retiredOwner in retiredOwners) {
+          final active = await tx.query(
+            'merchants',
+            columns: ['id'],
+            where: "id = ? AND status = 'active'",
+            whereArgs: [retiredOwner.value],
+          );
+          if (active.isEmpty) _learningConflict();
+        }
+        if (paymentSourceId != null) {
+          final archivedRules = await tx.rawQuery(
+            """SELECT p.pattern FROM merchant_normalization_patterns p
+               JOIN merchants m ON m.id = p.merchant_id
+               WHERE m.status <> 'active' AND p.status = 'active'
+                 AND p.pattern_kind = 'regex' AND p.provenance = 'userConfirmed'
+                 AND p.payment_source_id = ?""",
+            [paymentSourceId.value],
+          );
+          if (archivedRules.any(
+            (rule) => matchesConfirmedMerchantRegex(
+              rule['pattern']! as String,
+              descriptor,
+            ),
+          )) {
+            _learningConflict();
+          }
+        }
         for (final value in retiredAliases) {
           if (value.paymentSourceId == null ||
               value.paymentSourceId != paymentSourceId ||

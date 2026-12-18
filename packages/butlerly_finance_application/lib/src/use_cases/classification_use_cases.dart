@@ -133,6 +133,15 @@ final class ProposeTransactionClassification {
   });
 }
 
+/// Shared payment-source eligibility for deterministic regex consumers.
+Future<bool> allowScopedMerchantRegex(
+  PaymentSourceRepository? sources,
+  PaymentSourceId? id,
+) async =>
+    id == null ||
+    sources == null ||
+    (await sources.findById(id))?.status == PaymentSourceStatus.active;
+
 /// Read-only recognition shared by classification and statement intake.
 /// Fuzzy matching remains opt-in to preserve channel-specific behavior.
 final class MerchantResolutionService {
@@ -141,11 +150,8 @@ final class MerchantResolutionService {
   final MerchantRepository repository;
   final PaymentSourceRepository? paymentSources;
 
-  Future<bool> _allowScopedRegex(PaymentSourceId? id) async =>
-      id == null ||
-      paymentSources == null ||
-      (await paymentSources!.findById(id))?.status ==
-          PaymentSourceStatus.active;
+  Future<bool> _allowScopedRegex(PaymentSourceId? id) =>
+      allowScopedMerchantRegex(paymentSources, id);
 
   Future<Merchant?> resolve(
     String? text, {

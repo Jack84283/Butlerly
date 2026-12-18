@@ -1733,6 +1733,17 @@ final class StatementServices {
                     alias.merchantId != selected,
               )
               .toList();
+          final archivedOwners = {
+            for (final merchant in allMerchants)
+              if (merchant.status != MerchantStatus.active) merchant.id,
+          };
+          if (conflicts.any((alias) => archivedOwners.contains(alias.merchantId))) {
+            throw const DomainValidationException(
+              code: DomainErrorCode.invalidState,
+              field: 'merchantAlias',
+              message: 'This mapping is reserved by an archived merchant.',
+            );
+          }
           final canCorrect = canLearnRegex && _merchantExplicitlySelected(row);
           if (conflicts.isNotEmpty &&
               (!canCorrect ||
@@ -1766,6 +1777,13 @@ final class StatementServices {
                       matchesConfirmedMerchantRegex(rule.pattern, descriptor),
                 )
                 .toList();
+            if (competing.any((rule) => archivedOwners.contains(rule.merchantId))) {
+              throw const DomainValidationException(
+                code: DomainErrorCode.invalidState,
+                field: 'merchantAlias',
+                message: 'This rule is reserved by an archived merchant.',
+              );
+            }
             if (canCorrect &&
                 competing.isNotEmpty &&
                 competing.map((rule) => rule.merchantId).toSet().length == 1 &&
@@ -2832,6 +2850,7 @@ final class StatementServices {
       classified,
       now,
       merchantRepository: merchants,
+      paymentSources: paymentSources,
     );
     return _PreparedStatementTransaction(value: resolved, proposal: proposal);
   }

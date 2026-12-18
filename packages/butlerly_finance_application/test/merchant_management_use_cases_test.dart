@@ -64,6 +64,36 @@ void main() {
     },
   );
 
+  test('merchant rename preserves archived substring metadata', () async {
+    final id = MerchantId('merchant.costco');
+    final rule = MerchantNormalizationPattern(
+      id: MerchantNormalizationPatternId('archived.rule'),
+      merchantId: id,
+      pattern: 'COSTCO OLD',
+      normalizedPattern: 'legacy costco key',
+      provenance: MerchantAliasProvenance.manual,
+      status: MerchantMatchingStatus.archived,
+      createdAt: createdAt,
+      updatedAt: createdAt,
+    );
+    final repository = _ConfigurationRepository();
+    final result = await UpdateMerchantMatchingConfiguration(
+      repository,
+      _FixedClock(createdAt.add(const Duration(hours: 1))),
+    ).call(
+      merchant: Merchant(
+        id: id,
+        name: 'Renamed',
+        normalizationPatterns: [rule],
+      ),
+      aliases: const [],
+      patterns: [rule.pattern],
+    );
+    expect(result, isA<ApplicationSuccess<Merchant>>());
+    expect(repository.patterns.single, same(rule));
+    expect(repository.merchant!.normalizationPatterns.single, same(rule));
+  });
+
   test('legacy editor cannot turn regex rules into substring rules', () async {
     final id = MerchantId('merchant.costco');
     final expression = confirmedMerchantRegexCandidate('COSTCO WHSE #123')!;

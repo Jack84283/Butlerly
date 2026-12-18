@@ -1063,6 +1063,53 @@ void main() {
     expect(patterns.values, hasLength(2));
   });
 
+  test('archived merchant mappings cannot be transferred', () async {
+    statements.assignedSource = 'card';
+    final patterns = _Patterns();
+    final aliases = _AtomicAliases(patterns);
+    final catalog = _LearningMerchants(aliases, patterns);
+    final service = StatementServices(
+      statements,
+      transactions,
+      statements,
+      _Clock(now),
+      merchants: catalog,
+      merchantAliases: aliases,
+      merchantPatterns: patterns,
+      duplicateGroups: groups,
+      duplicateChecker: DuplicateTransactionChecker(transactions),
+    );
+    StatementRow selected(String merchant) => _row(
+      'archive-protection',
+      merchantDescriptor: 'COSTCO WHSE #0147',
+      merchantId: merchant,
+      dispositionReason: 'userCorrected',
+    );
+    await statements.saveRows([selected('alpha')]);
+    expect(
+      await service.correctAndRememberMerchant(
+        selected('alpha'),
+        rememberMapping: true,
+      ),
+      isA<ApplicationSuccess<void>>(),
+    );
+    catalog.archived.add('alpha');
+    final current = statements.rows.single;
+    expect(
+      await service.correctAndRememberMerchant(
+        selected('beta'),
+        rememberMapping: true,
+        expectedUpdatedAt: current.updatedAt,
+      ),
+      isA<ApplicationFailure<void>>(),
+    );
+    expect(statements.rows.single, same(current));
+    expect(aliases.values.single.status, MerchantMatchingStatus.active);
+    expect(patterns.values.single.status, MerchantMatchingStatus.active);
+    expect(aliases.values.single.merchantId, MerchantId('alpha'));
+    expect(patterns.values.single.merchantId, MerchantId('alpha'));
+  });
+
   test('learned merchant ownership can be corrected and retried', () async {
     final source = PaymentSourceId('source-stable-id');
     statements.assignedSource = source.value;
@@ -3512,6 +3559,7 @@ final class _LearningMerchants implements MerchantRepository {
 
   final _Aliases aliases;
   final _Patterns patterns;
+  final archived = <String>{};
 
   @override
   Future<List<Merchant>> listAll() async => [
@@ -3519,6 +3567,7 @@ final class _LearningMerchants implements MerchantRepository {
       Merchant(
         id: MerchantId(id),
         name: id,
+        status: archived.contains(id) ? MerchantStatus.archived : MerchantStatus.active,
         aliases: await aliases.listForMerchant(MerchantId(id)),
         normalizationPatterns: await patterns.listForMerchant(MerchantId(id)),
       ),

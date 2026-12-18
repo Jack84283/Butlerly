@@ -41,12 +41,14 @@ final class CreatePaymentTransaction {
     this.repository,
     this.clock, {
     this.merchants,
+    this.paymentSources,
     this.consistencyGate,
   });
 
   final TransactionRepository repository;
   final ApplicationClock clock;
   final MerchantRepository? merchants;
+  final PaymentSourceRepository? paymentSources;
   final AnalysisConsistencyGate? consistencyGate;
 
   Future<ApplicationResult<TransactionDto>> call(
@@ -85,6 +87,7 @@ final class CreatePaymentTransaction {
         transaction,
         now,
         merchantRepository: merchants,
+        paymentSources: paymentSources,
       );
       await repository.save(resolved);
       return TransactionDto.fromDomain(resolved);

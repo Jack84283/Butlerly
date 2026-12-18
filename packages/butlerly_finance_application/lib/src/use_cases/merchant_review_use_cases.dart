@@ -25,6 +25,7 @@ Transaction synchronizeMerchantReviewIssue(
   Transaction transaction,
   DateTime at, {
   Iterable<Merchant> merchants = const [],
+  bool allowScopedRegex = true,
 }) {
   final issueId = ReviewIssueId(
     '$merchantReviewIssuePrefix${transaction.id.value}',
@@ -35,15 +36,29 @@ Transaction synchronizeMerchantReviewIssue(
   final usableEvidence = normalizeMerchantName(
     merchantEvidenceFor(transaction),
   ).isNotEmpty;
+  final primaryEvidence = merchantEvidenceFor(transaction);
   final alternateEvidence = transaction.rawCounterparty?.trim() ?? '';
-  final hasDeterministicMerchant =
+  bool ambiguous(String evidence) => hasAmbiguousMerchantOwnership(
+    merchants,
+    evidence,
+    paymentSourceId: transaction.paymentSourceId,
+    allowScopedRegex: allowScopedRegex,
+  );
+  bool resolves(String evidence) =>
       resolveMerchantFromEvidence(
-            merchants,
-            merchantEvidenceFor(transaction),
-          ) !=
-          null ||
-      (alternateEvidence != merchantEvidenceFor(transaction) &&
-          resolveMerchantFromEvidence(merchants, alternateEvidence) != null);
+        merchants,
+        evidence,
+        paymentSourceId: transaction.paymentSourceId,
+        allowScopedRegex: allowScopedRegex,
+      ) != null;
+  // An ambiguous authoritative descriptor must not be bypassed by a global
+  // match or by the alternate counterparty text.
+  final hasDeterministicMerchant =
+      !ambiguous(primaryEvidence) &&
+      (resolves(primaryEvidence) ||
+          (alternateEvidence != primaryEvidence &&
+              !ambiguous(alternateEvidence) &&
+              resolves(alternateEvidence)));
   final needsReview =
       transaction.status == TransactionStatus.active &&
       transaction.merchantId == null &&
@@ -90,6 +105,7 @@ Future<Transaction> synchronizeMerchantReviewIssueBestEffort(
   Transaction transaction,
   DateTime at, {
   MerchantRepository? merchantRepository,
+  PaymentSourceRepository? paymentSources,
 }) async {
   final repository = merchantRepository;
   // A missing optional repository means no catalog is configured, so retain
@@ -105,6 +121,10 @@ Future<Transaction> synchronizeMerchantReviewIssueBestEffort(
       transaction,
       at,
       merchants: await repository.listAll(),
+      allowScopedRegex: await allowScopedMerchantRegex(
+        paymentSources,
+        transaction.paymentSourceId,
+      ),
     );
   } catch (_) {
     if (transaction.merchantId != null) {
@@ -127,12 +147,14 @@ final class SynchronizeMerchantReviewIssues {
   const SynchronizeMerchantReviewIssues(
     this.transactions,
     this.merchants,
-    this.now,
-  );
+    this.now, {
+    this.paymentSources,
+  });
 
   final TransactionRepository transactions;
   final MerchantRepository merchants;
   final DateTime Function() now;
+  final PaymentSourceRepository? paymentSources;
 
   Future<ApplicationResult<int>> call() =>
       runApplication('synchronize merchant review issues', () async {
@@ -140,11 +162,16 @@ final class SynchronizeMerchantReviewIssues {
         final configuredMerchants = await merchants.listAll();
         final at = now();
         var updatedCount = 0;
+        final scopeEligibility = <PaymentSourceId?, bool>{};
         for (final transaction in values) {
+          final source = transaction.paymentSourceId;
+          final allowScoped = scopeEligibility[source] ??=
+              await allowScopedMerchantRegex(paymentSources, source);
           final synchronized = synchronizeMerchantReviewIssue(
             transaction,
             at,
             merchants: configuredMerchants,
+            allowScopedRegex: allowScoped,
           );
           if (identical(synchronized, transaction)) continue;
           await transactions.save(synchronized);

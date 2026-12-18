@@ -49,30 +49,37 @@ final class UpdateMerchantMatchingConfiguration {
           updatedAt: now,
         ),
     ];
-    final existingPatterns = {
-      for (final value in merchant.normalizationPatterns)
-        if (value.kind == MerchantPatternKind.substring) value.pattern: value,
-    };
+    final existingPatterns = <String, List<MerchantNormalizationPattern>>{};
+    for (final value in merchant.normalizationPatterns) {
+      if (value.kind == MerchantPatternKind.substring) {
+        existingPatterns.putIfAbsent(value.pattern, () => []).add(value);
+      }
+    }
     final regexExpressions = merchant.normalizationPatterns
         .where((value) => value.kind == MerchantPatternKind.regex)
         .map((value) => value.pattern)
         .toSet();
-    final savedPatterns = [
-      for (var index = 0; index < patterns.length; index++)
-        if (!regexExpressions.contains(patterns[index]) ||
-            existingPatterns.containsKey(patterns[index]))
+    final savedPatterns = <MerchantNormalizationPattern>[];
+    for (var index = 0; index < patterns.length; index++) {
+      final text = patterns[index];
+      final existing = existingPatterns[text];
+      if (existing != null && existing.isNotEmpty) {
+        // A legacy editor cannot change typed rule metadata.
+        savedPatterns.add(existing.removeAt(0));
+      } else if (!regexExpressions.contains(text)) {
+        savedPatterns.add(
           MerchantNormalizationPattern(
-            id:
-                existingPatterns[patterns[index]]?.id ??
-                MerchantNormalizationPatternId(
-                  'user.merchant-pattern.${now.microsecondsSinceEpoch}.$index',
-                ),
+            id: MerchantNormalizationPatternId(
+              'user.merchant-pattern.${now.microsecondsSinceEpoch}.$index',
+            ),
             merchantId: merchant.id,
-            pattern: patterns[index],
-            createdAt: existingPatterns[patterns[index]]?.createdAt ?? now,
+            pattern: text,
+            createdAt: now,
             updatedAt: now,
           ),
-    ];
+        );
+      }
+    }
     final updated = Merchant(
       id: merchant.id,
       name: merchant.name,

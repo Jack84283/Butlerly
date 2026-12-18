@@ -186,6 +186,23 @@ void main() {
     expect(await aliases.findById(newAlias.id), isNull);
     expect(await patterns.findById(newPattern.id), isNull);
     await database.connection.execute('DROP TRIGGER fail_learned_regex');
+    await SqliteMerchantRepository(database).save(
+      Merchant(id: oldOwner, name: oldOwner.value, status: MerchantStatus.archived),
+    );
+    await expectLater(transfer(), throwsA(isA<RepositoryException>()));
+    expect(
+      (await aliases.findById(oldAlias.id))!.status,
+      MerchantMatchingStatus.active,
+    );
+    expect(
+      (await patterns.findById(oldPattern.id))!.status,
+      MerchantMatchingStatus.active,
+    );
+    expect(await aliases.findById(newAlias.id), isNull);
+    expect(await patterns.findById(newPattern.id), isNull);
+    await SqliteMerchantRepository(database).save(
+      Merchant(id: oldOwner, name: oldOwner.value),
+    );
     await transfer();
     expect(
       (await aliases.findById(oldAlias.id))!.status,

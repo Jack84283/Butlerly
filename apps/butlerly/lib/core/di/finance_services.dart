@@ -4,10 +4,12 @@ import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 SynchronizeMerchantReviewIssues _merchantReviewSynchronizer(
   TransactionRepository transactions,
   MerchantRepository merchants,
+  PaymentSourceRepository paymentSources,
 ) => SynchronizeMerchantReviewIssues(
   transactions,
   merchants,
   const SystemApplicationClock().now,
+  paymentSources: paymentSources,
 );
 
 final class FinanceServices {
@@ -105,6 +107,7 @@ final class FinanceServices {
                  const SystemApplicationClock(),
                ),
          merchants: merchants,
+         paymentSources: paymentSources,
          consistencyGate: consistencyGate,
        ),
        createReceiptTransaction = CreateReceiptTransaction(
@@ -125,12 +128,14 @@ final class FinanceServices {
                  const SystemApplicationClock(),
                ),
          merchants: merchants,
+         paymentSources: paymentSources,
          consistencyGate: consistencyGate,
        ),
        createPaymentTransaction = CreatePaymentTransaction(
          transactions,
          const SystemApplicationClock(),
          merchants: merchants,
+         paymentSources: paymentSources,
          consistencyGate: consistencyGate,
        ),
        importTransaction = ImportTransaction(
@@ -151,6 +156,7 @@ final class FinanceServices {
                  const SystemApplicationClock(),
                ),
          merchants: merchants,
+         paymentSources: paymentSources,
          consistencyGate: consistencyGate,
        ),
        getTransaction = GetTransaction(
@@ -164,6 +170,7 @@ final class FinanceServices {
          const SystemApplicationClock(),
          preferences: preferences,
          merchants: merchants,
+         paymentSources: paymentSources,
          consistencyGate: consistencyGate,
        ),
        archiveTransaction = ArchiveTransaction(
@@ -201,7 +208,7 @@ final class FinanceServices {
        listTags = ListTags(tags),
        saveMerchant = SaveMerchant(
          merchants,
-         synchronize: _merchantReviewSynchronizer(transactions, merchants),
+         synchronize: _merchantReviewSynchronizer(transactions, merchants, paymentSources),
        ),
        saveCategory = SaveCategory(
          categories,
@@ -214,6 +221,7 @@ final class FinanceServices {
          merchants,
          const SystemApplicationClock(),
          preferences: preferences,
+         paymentSources: paymentSources,
          consistencyGate: consistencyGate,
        ),
        assignCategory = AssignCategory(
@@ -244,6 +252,7 @@ final class FinanceServices {
          transactions,
          merchants,
          const SystemApplicationClock().now,
+         paymentSources: paymentSources,
        ),
        resolveReviewIssue = ResolveReviewIssue(
          transactions,
@@ -582,6 +591,7 @@ final class FinanceServices {
                synchronize: _merchantReviewSynchronizer(
                  transactions,
                  merchants,
+                 paymentSources,
                ),
              ),
        deleteMerchantAlias = merchantAliases == null
@@ -591,6 +601,7 @@ final class FinanceServices {
                synchronize: _merchantReviewSynchronizer(
                  transactions,
                  merchants,
+                 paymentSources,
                ),
              ),
        listMerchantNormalizationPatterns = merchantNormalizationPatterns == null
@@ -604,6 +615,7 @@ final class FinanceServices {
                synchronize: _merchantReviewSynchronizer(
                  transactions,
                  merchants,
+                 paymentSources,
                ),
              ),
        deleteMerchantNormalizationPattern =
@@ -614,6 +626,7 @@ final class FinanceServices {
                synchronize: _merchantReviewSynchronizer(
                  transactions,
                  merchants,
+                 paymentSources,
                ),
              ),
        updateMerchantMatchingConfiguration =
@@ -625,6 +638,7 @@ final class FinanceServices {
                synchronize: _merchantReviewSynchronizer(
                  transactions,
                  merchants,
+                 paymentSources,
                ),
              ),
        listTransactionRules = transactionRules == null

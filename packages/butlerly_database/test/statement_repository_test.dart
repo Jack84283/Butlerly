@@ -154,6 +154,13 @@ void main() {
         ),
         [row(StatementRowStatus.pending, now)],
       );
+      // A valid historical backup may preserve this noncanonical timestamp.
+      await database.connection.update(
+        'statement_rows',
+        {'updated_at': '2026-08-26T00:00:00Z'},
+        where: 'id = ?',
+        whereArgs: ['correction-row'],
+      );
       expect(
         await statements.compareAndSetCorrection(
           row: row(StatementRowStatus.unresolved, later),
