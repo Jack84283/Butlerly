@@ -207,6 +207,28 @@ void main() {
     await SqliteMerchantRepository(
       database,
     ).save(Merchant(id: oldOwner, name: oldOwner.value));
+    // A restored revision can use a different ISO spelling without being stale.
+    await database.connection.update(
+      'merchant_aliases',
+      {'updated_at': '2026-12-17T00:00:00Z'},
+      where: 'id = ?',
+      whereArgs: [oldAlias.id.value],
+    );
+    await database.connection.update(
+      'merchant_normalization_patterns',
+      {'updated_at': '2026-12-17T00:00:01Z'},
+      where: 'id = ?',
+      whereArgs: [oldPattern.id.value],
+    );
+    await expectLater(transfer(), throwsA(isA<RepositoryException>()));
+    expect((await aliases.findById(oldAlias.id))!.status, MerchantMatchingStatus.active);
+    expect(await aliases.findById(newAlias.id), isNull);
+    await database.connection.update(
+      'merchant_normalization_patterns',
+      {'updated_at': '2026-12-17T00:00:00Z'},
+      where: 'id = ?',
+      whereArgs: [oldPattern.id.value],
+    );
     await transfer();
     expect(
       (await aliases.findById(oldAlias.id))!.status,

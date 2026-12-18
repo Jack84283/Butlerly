@@ -1716,14 +1716,16 @@ final class StatementServices {
               message: 'This statement description is already a merchant name.',
             );
           }
-          final existing = allMerchants
+          final matchingAliases = allMerchants
               .expand((merchant) => merchant.aliases)
               .where(
                 (alias) =>
-                    alias.status == MerchantMatchingStatus.active &&
                     alias.paymentSourceId == paymentSourceId &&
                     alias.normalizedAlias == normalized,
               )
+              .toList();
+          final existing = matchingAliases
+              .where((alias) => alias.status == MerchantMatchingStatus.active)
               .toList();
           final selected = MerchantId(row.merchantId!);
           final conflicts = existing
@@ -1818,19 +1820,28 @@ final class StatementServices {
               .firstOrNull;
           if (owned == null) {
             final now = clock.now();
+            final archived = matchingAliases.where(
+              (alias) =>
+                  alias.merchantId == selected &&
+                  alias.status == MerchantMatchingStatus.archived &&
+                  alias.provenance == MerchantAliasProvenance.userConfirmed &&
+                  alias.id.value.startsWith('statement-alias.'),
+            ).firstOrNull;
+            // Reuse legacy learned identities when returning to an old owner.
+            // A new identity belongs to the mapping, not the statement row.
             final aliasKey = [
-              row.statementId,
-              row.id,
-              row.merchantId!,
+              selected.value,
+              normalized,
               if (paymentSourceId != null) paymentSourceId.value,
             ].map(Uri.encodeComponent).join('|');
             aliasToPersist = MerchantAlias(
-              id: MerchantAliasId('statement-alias.$aliasKey'),
-              merchantId: MerchantId(row.merchantId!),
-              alias: descriptor,
+              id: archived?.id ?? MerchantAliasId('statement-alias.mapping.$aliasKey'),
+              merchantId: selected,
+              alias: archived?.alias ?? descriptor,
+              normalizedAlias: archived?.normalizedAlias,
               provenance: MerchantAliasProvenance.userConfirmed,
               paymentSourceId: paymentSourceId,
-              createdAt: now,
+              createdAt: archived?.createdAt ?? now,
               updatedAt: now,
             );
           } else {

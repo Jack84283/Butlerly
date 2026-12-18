@@ -212,21 +212,58 @@ final class SqliteMerchantAliasRepository
               value.status != MerchantMatchingStatus.active) {
             _learningConflict();
           }
-          final count = await tx.update(
+          final revision = await _storedLearningRevision(
+            tx, 'merchant_aliases', value.id.value, value.updatedAt,
+          );
+          final archived = await tx.query(
             'merchant_aliases',
-            {'status': 'archived', 'updated_at': at.toUtc().toIso8601String()},
-            where:
-                "id = ? AND merchant_id = ? AND payment_source_id = ? "
-                "AND status = 'active' AND provenance = 'userConfirmed' "
-                'AND normalized_alias = ? AND updated_at = ?',
+            where: "merchant_id = ? AND normalized_alias = ? "
+                "AND payment_source_id IS ? AND status = 'archived'",
             whereArgs: [
-              value.id.value,
               value.merchantId.value,
+              normalized,
               paymentSourceId!.value,
-              value.normalizedAlias,
-              value.updatedAt.toIso8601String(),
             ],
           );
+          const where = "id = ? AND merchant_id = ? AND payment_source_id = ? "
+              "AND status = 'active' AND provenance = 'userConfirmed' "
+              'AND normalized_alias = ? AND updated_at = ?';
+          final whereArgs = [
+            value.id.value,
+            value.merchantId.value,
+            paymentSourceId.value,
+            value.normalizedAlias,
+            revision,
+          ];
+          final int count;
+          if (archived.isEmpty) {
+            count = await tx.update(
+              'merchant_aliases',
+              {'status': 'archived', 'updated_at': at.toUtc().toIso8601String()},
+              where: where,
+              whereArgs: whereArgs,
+            );
+          } else {
+            // Older builds could create a second learned identity for a mapping
+            // that already had an archived record. Keep the original archive
+            // and retire only the duplicate generated alias under the same CAS.
+            final predecessor = _alias(archived.single);
+            if (predecessor.provenance != MerchantAliasProvenance.userConfirmed ||
+                !predecessor.id.value.startsWith('statement-alias.')) {
+              _learningConflict();
+            }
+            count = await tx.delete(
+              'merchant_aliases',
+              where: where,
+              whereArgs: whereArgs,
+            );
+            await tx.update(
+              'merchant_aliases',
+              {'updated_at': at.toUtc().toIso8601String()},
+              where: 'id = ?',
+              whereArgs: [predecessor.id.value],
+            );
+          }
           if (count != 1) _learningConflict();
         }
         for (final value in retiredPatterns) {
@@ -240,6 +277,9 @@ final class SqliteMerchantAliasRepository
               value.status != MerchantMatchingStatus.active) {
             _learningConflict();
           }
+          final revision = await _storedLearningRevision(
+            tx, 'merchant_normalization_patterns', value.id.value, value.updatedAt,
+          );
           final count = await tx.update(
             'merchant_normalization_patterns',
             {'status': 'archived', 'updated_at': at.toUtc().toIso8601String()},
@@ -252,7 +292,7 @@ final class SqliteMerchantAliasRepository
               value.merchantId.value,
               paymentSourceId!.value,
               value.pattern,
-              value.updatedAt.toIso8601String(),
+              revision,
             ],
           );
           if (count != 1) _learningConflict();
@@ -274,7 +314,23 @@ final class SqliteMerchantAliasRepository
             final previous = _alias(current.single);
             if (previous.paymentSourceId != paymentSourceId ||
                 previous.normalizedAlias != normalized ||
-                previous.provenance == MerchantAliasProvenance.manual) {
+                previous.provenance == MerchantAliasProvenance.manual ||
+                (previous.status == MerchantMatchingStatus.archived &&
+                    (previous.provenance != MerchantAliasProvenance.userConfirmed ||
+                        !previous.id.value.startsWith('statement-alias.')))) {
+              _learningConflict();
+            }
+          }
+          if (alias.id.value.startsWith('statement-alias.')) {
+            final archived = await tx.query(
+              'merchant_aliases',
+              columns: ['id'],
+              where: "merchant_id = ? AND normalized_alias = ? "
+                  "AND payment_source_id IS ? AND status = 'archived' "
+                  "AND provenance = 'userConfirmed' AND id LIKE 'statement-alias.%'",
+              whereArgs: [merchantId.value, normalized, paymentSourceId?.value],
+            );
+            if (archived.any((row) => row['id'] != alias.id.value)) {
               _learningConflict();
             }
           }
@@ -575,6 +631,29 @@ MerchantAlias _alias(Map<String, Object?> row) => MerchantAlias(
   createdAt: DateTime.parse(row['created_at']! as String),
   updatedAt: DateTime.parse(row['updated_at']! as String),
 );
+
+// Backup timestamps can use different ISO-8601 representations of the same
+// revision. Parse under the writer transaction, then use the raw stored token
+// for the actual compare-and-set.
+Future<String> _storedLearningRevision(
+  DatabaseExecutor tx,
+  String table,
+  String id,
+  DateTime expected,
+) async {
+  final rows = await tx.query(
+    table,
+    columns: ['updated_at'],
+    where: 'id = ?',
+    whereArgs: [id],
+    limit: 1,
+  );
+  final raw = rows.firstOrNull?['updated_at'] as String?;
+  if (raw == null || DateTime.tryParse(raw)?.isAtSameMomentAs(expected) != true) {
+    _learningConflict();
+  }
+  return raw;
+}
 
 Never _learningConflict() => throw const RepositoryException(
   RepositoryFailureCode.constraint,
