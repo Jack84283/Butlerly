@@ -1746,10 +1746,7 @@ final class StatementServices {
             );
           }
           aliasesToArchive.addAll(conflicts);
-          if (merchantPatterns != null &&
-              canLearnRegex &&
-              paymentSourceId != null &&
-              expression != null) {
+          if (merchantPatterns != null && canLearnRegex && expression != null) {
             final competing = allMerchants
                 .expand((merchant) => merchant.normalizationPatterns)
                 .where(

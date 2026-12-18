@@ -201,7 +201,7 @@ String? confirmedMerchantRegexCandidate(String descriptor) {
 /// Accept only the bounded, anchored grammar emitted by candidate generation.
 /// Decode the escaped literal prefix and regenerate the expression. Arbitrary
 /// imported regex syntax is never executed.
-final _confirmedRegexCache = LinkedHashMap<String, RegExp?>();
+final _confirmedRegexCache = <String, RegExp?>{};
 
 RegExp? compileConfirmedMerchantRegex(String expression) {
   if (expression.length > 512) return null;
