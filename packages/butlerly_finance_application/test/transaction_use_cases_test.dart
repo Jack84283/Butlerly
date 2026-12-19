@@ -627,6 +627,71 @@ void main() {
     },
   );
 
+  test('receipt recognition uses source scope and preserves raw OCR', () async {
+    final merchants = MemoryMerchants();
+    final sources = MemoryPaymentSources();
+    final card = PaymentSourceId('receipt-card');
+    await sources.save(
+      PaymentSource(id: card, name: 'Card', type: PaymentSourceType.card),
+    );
+    final owner = MerchantId('scoped-owner');
+    await merchants.save(
+      Merchant(
+        id: owner,
+        name: 'Warehouse',
+        normalizationPatterns: [
+          MerchantNormalizationPattern(
+            id: MerchantNormalizationPatternId('receipt-regex'),
+            merchantId: owner,
+            pattern: confirmedMerchantRegexCandidate('COSTCO WHSE #0147')!,
+            kind: MerchantPatternKind.regex,
+            paymentSourceId: card,
+            provenance: MerchantAliasProvenance.userConfirmed,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      ),
+    );
+    final useCase = CreateReceiptTransaction(
+      transactions,
+      clock,
+      classifier: ProposeTransactionClassification(
+        transactions,
+        merchants,
+        paymentSources: sources,
+      ),
+    );
+    Future<void> save(String id, String? source, {bool cleared = false}) async {
+      final result = await useCase(
+        ReceiptTransactionCommand(
+          id: id,
+          provenanceId: 'provenance-$id',
+          money: money('8.50'),
+          transactionDate: '2026-08-09',
+          originalRepresentation: 'receipt.jpg',
+          rawCounterparty: 'COSTCO WHSE #0422',
+          paymentSourceId: source,
+          merchantExplicitlyCleared: cleared,
+        ),
+      );
+      expect(result, isA<ApplicationSuccess<TransactionDto>>());
+    }
+
+    await save('same-source', card.value);
+    await save('unknown-source', null);
+    await save('other-source', 'other-card');
+    await save('user-cleared', card.value, cleared: true);
+    expect(transactions.values['same-source']!.merchantId, owner);
+    expect(
+      transactions.values['same-source']!.rawCounterparty,
+      'COSTCO WHSE #0422',
+    );
+    for (final id in ['unknown-source', 'other-source', 'user-cleared']) {
+      expect(transactions.values[id]!.merchantId, isNull);
+    }
+  });
+
   test(
     'applies user rules to receipt transactions before persistence',
     () async {

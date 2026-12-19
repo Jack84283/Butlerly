@@ -19,6 +19,7 @@ final class ReceiptTransactionCommand {
     this.description,
     this.notes,
     this.merchantId,
+    this.merchantExplicitlyCleared = false,
     this.categoryId,
     this.subcategoryId,
     this.paymentSourceId,
@@ -34,6 +35,7 @@ final class ReceiptTransactionCommand {
   final String? description;
   final String? notes;
   final String? merchantId;
+  final bool merchantExplicitlyCleared;
   final String? categoryId;
   final String? subcategoryId;
   final String? paymentSourceId;
@@ -67,13 +69,16 @@ final class CreateReceiptTransaction {
         final existing = await repository.findById(TransactionId(command.id));
         if (existing != null) return TransactionDto.fromDomain(existing);
         final now = clock.now();
-        final proposal = classifier == null
+        final proposal = classifier == null || command.merchantExplicitlyCleared
             ? null
             : await classifier!.call(
                 merchantId: command.merchantId == null
                     ? null
                     : MerchantId(command.merchantId!),
                 description: command.description ?? command.rawCounterparty,
+                paymentSourceId: command.paymentSourceId == null
+                    ? null
+                    : PaymentSourceId(command.paymentSourceId!),
                 excludeTransactionId: TransactionId(command.id),
               );
         final resolvedMerchantId =
