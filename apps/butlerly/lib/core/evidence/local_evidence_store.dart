@@ -1863,15 +1863,16 @@ final class LocalEvidenceStore {
   Future<String> _receiptOwnershipRevision(
     ReceiptMerchantLearningIntent intent,
   ) async {
-    final snapshot = await SqliteMerchantAliasRepository(
-      data.database.persistenceDatabase,
-    ).confirmedMappingRevision(
-      merchantId: MerchantId(intent.merchantId),
-      paymentSourceId: intent.paymentSourceId == null
-          ? null
-          : PaymentSourceId(intent.paymentSourceId!),
-      descriptor: intent.descriptor,
-    );
+    final snapshot =
+        await SqliteMerchantAliasRepository(
+          data.database.persistenceDatabase,
+        ).confirmedMappingRevision(
+          merchantId: MerchantId(intent.merchantId),
+          paymentSourceId: intent.paymentSourceId == null
+              ? null
+              : PaymentSourceId(intent.paymentSourceId!),
+          descriptor: intent.descriptor,
+        );
     return base64Encode((await Sha256().hash(utf8.encode(snapshot))).bytes);
   }
 

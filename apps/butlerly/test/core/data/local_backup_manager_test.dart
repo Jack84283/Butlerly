@@ -68,9 +68,9 @@ void main() {
       await SqliteMerchantRepository(
         db,
       ).save(Merchant(id: MerchantId(merchantId), name: 'Recovery Merchant'));
-      await SqliteMerchantRepository(db).save(
-        Merchant(id: MerchantId(newerMerchantId), name: 'Newer Merchant'),
-      );
+      await SqliteMerchantRepository(
+        db,
+      ).save(Merchant(id: MerchantId(newerMerchantId), name: 'Newer Merchant'));
       await SqlitePaymentSourceRepository(db).save(
         PaymentSource(
           id: PaymentSourceId(sourceId),
