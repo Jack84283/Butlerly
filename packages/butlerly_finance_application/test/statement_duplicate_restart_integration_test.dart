@@ -1470,10 +1470,7 @@ void main() {
         paymentSourceId: source,
         descriptor: descriptor,
       );
-      expect(
-        await services.addRows([row(4)]),
-        isA<ApplicationSuccess<void>>(),
-      );
+      expect(await services.addRows([row(4)]), isA<ApplicationSuccess<void>>());
       expect(
         (await statements.listRows(
           statement.id,
