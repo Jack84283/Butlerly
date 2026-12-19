@@ -193,9 +193,10 @@ void main() {
       final path = _fixturePath();
       final pending = <PendingReceiptCapture>[];
       if (recovered) {
-        final target = _receiptTransaction('learning-target')
-            .assignMerchant(selected.id, DateTime.utc(2026, 9, 15))
-            .assignPaymentSource(source.id, DateTime.utc(2026, 9, 15));
+        final originalTarget = _receiptTransaction('learning-target');
+        final target = originalTarget
+            .assignMerchant(selected.id, originalTarget.updatedAt)
+            .assignPaymentSource(source.id, originalTarget.updatedAt);
         await transactions.save(target);
         pending.add(
           PendingReceiptCapture(
@@ -226,11 +227,9 @@ void main() {
           markPendingReceiptCommitted: (_, _) async => true,
           attachPreserved: (id, _) async {
             if (scenario == 'target scope changed') {
+              final target = transactions.values[id]!;
               await transactions.save(
-                transactions.values[id]!.assignPaymentSource(
-                  changedScope,
-                  DateTime.utc(2026, 9, 15),
-                ),
+                target.assignPaymentSource(changedScope, target.updatedAt),
               );
             }
             // A backup queued from outside the receipt mutation zone must
