@@ -6114,7 +6114,7 @@ void main() {
           currency: CurrencyCode('USD'),
         ),
         direction: TransactionDirection.expense,
-        merchantId: merchant.id,
+        merchantId: merchant.id.value,
       ),
     );
     expect(created, isA<ApplicationSuccess<TransactionDto>>());
