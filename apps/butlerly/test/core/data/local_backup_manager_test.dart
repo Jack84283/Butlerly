@@ -61,9 +61,9 @@ void main() {
           ? 'receipt-existing-target'
           : captureId;
       final db = database.persistenceDatabase;
-      await SqliteMerchantRepository(db).save(
-        Merchant(id: MerchantId(merchantId), name: 'Recovery Merchant'),
-      );
+      await SqliteMerchantRepository(
+        db,
+      ).save(Merchant(id: MerchantId(merchantId), name: 'Recovery Merchant'));
       await SqlitePaymentSourceRepository(db).save(
         PaymentSource(
           id: PaymentSourceId(sourceId),

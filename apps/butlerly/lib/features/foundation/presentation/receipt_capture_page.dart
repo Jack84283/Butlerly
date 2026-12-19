@@ -1214,11 +1214,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         }
         if (!await _markPendingReceiptCommitted(captureId, transaction.id)) {
           if (!await _restoreMissingReceiptJournal(captureId, preserved) ||
-              !await _confirmReceiptSave(
-                captureId,
-                transaction.id,
-                snapshot,
-              ) ||
+              !await _confirmReceiptSave(captureId, transaction.id, snapshot) ||
               !await _markPendingReceiptCommitted(captureId, transaction.id)) {
             throw StateError('Receipt capture journal is unavailable.');
           }
@@ -1484,7 +1480,10 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
                 transactionId,
                 snapshot,
               )) {
-            if (!await _restoreMissingReceiptJournal(transactionId, preserved) ||
+            if (!await _restoreMissingReceiptJournal(
+                  transactionId,
+                  preserved,
+                ) ||
                 !await _confirmReceiptSave(
                   transactionId,
                   transactionId,

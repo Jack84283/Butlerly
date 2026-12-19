@@ -1829,7 +1829,8 @@ final class LocalEvidenceStore {
     }
     _validatePendingReceiptManifest(decoded);
     final state = decoded[_receiptCaptureStateKey];
-    if (state == _receiptCaptureCancelled || state == _receiptCaptureCompleted) {
+    if (state == _receiptCaptureCancelled ||
+        state == _receiptCaptureCompleted) {
       return false;
     }
     decoded['transactionId'] = transactionId;
@@ -1895,7 +1896,9 @@ final class LocalEvidenceStore {
     )) {
       // Leave the journal and source recoverable for explicit retry or
       // dismissal rather than silently losing a requested mapping.
-      throw StateError('Confirmed receipt merchant learning could not recover.');
+      throw StateError(
+        'Confirmed receipt merchant learning could not recover.',
+      );
     }
   }
 
