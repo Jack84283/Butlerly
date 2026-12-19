@@ -692,122 +692,125 @@ void main() {
     }
   });
 
-  test('receipt rules revalidate scope and respect explicit merchant choices', () async {
-    final merchants = MemoryMerchants();
-    final sources = MemoryPaymentSources();
-    final cardA = PaymentSourceId('card-a');
-    final cardB = PaymentSourceId('card-b');
-    final ownerA = MerchantId('owner-a');
-    final ownerB = MerchantId('owner-b');
-    const descriptor = 'LOCAL MARKET #1234';
-    for (final source in [cardA, cardB]) {
-      await sources.save(
-        PaymentSource(
-          id: source,
-          name: source.value,
-          type: PaymentSourceType.card,
+  test(
+    'receipt rules revalidate scope and respect explicit merchant choices',
+    () async {
+      final merchants = MemoryMerchants();
+      final sources = MemoryPaymentSources();
+      final cardA = PaymentSourceId('card-a');
+      final cardB = PaymentSourceId('card-b');
+      final ownerA = MerchantId('owner-a');
+      final ownerB = MerchantId('owner-b');
+      const descriptor = 'LOCAL MARKET #1234';
+      for (final source in [cardA, cardB]) {
+        await sources.save(
+          PaymentSource(
+            id: source,
+            name: source.value,
+            type: PaymentSourceType.card,
+          ),
+        );
+      }
+      for (final (owner, source) in [(ownerA, cardA), (ownerB, cardB)]) {
+        await merchants.save(
+          Merchant(
+            id: owner,
+            name: owner.value,
+            aliases: [
+              MerchantAlias(
+                id: MerchantAliasId('alias-${owner.value}'),
+                merchantId: owner,
+                alias: descriptor,
+                paymentSourceId: source,
+                provenance: MerchantAliasProvenance.userConfirmed,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            ],
+          ),
+        );
+      }
+      final rules = MemoryTransactionRules([
+        TransactionRule(
+          id: TransactionRuleId('source-rule'),
+          name: 'Use card B',
+          descriptionContains: descriptor,
+          assignPaymentSourceId: cardB,
+          priority: 1,
+          createdAt: now,
+          updatedAt: now,
         ),
-      );
-    }
-    for (final (owner, source) in [(ownerA, cardA), (ownerB, cardB)]) {
-      await merchants.save(
-        Merchant(
-          id: owner,
-          name: owner.value,
-          aliases: [
-            MerchantAlias(
-              id: MerchantAliasId('alias-${owner.value}'),
-              merchantId: owner,
-              alias: descriptor,
-              paymentSourceId: source,
-              provenance: MerchantAliasProvenance.userConfirmed,
-              createdAt: now,
-              updatedAt: now,
-            ),
-          ],
+        TransactionRule(
+          id: TransactionRuleId('category-rule'),
+          name: 'Recognized owner B',
+          merchantId: ownerB,
+          assignCategoryId: CategoryId('category-b'),
+          priority: 2,
+          createdAt: now,
+          updatedAt: now,
         ),
-      );
-    }
-    final rules = MemoryTransactionRules([
-      TransactionRule(
-        id: TransactionRuleId('source-rule'),
-        name: 'Use card B',
-        descriptionContains: descriptor,
-        assignPaymentSourceId: cardB,
-        priority: 1,
-        createdAt: now,
-        updatedAt: now,
-      ),
-      TransactionRule(
-        id: TransactionRuleId('category-rule'),
-        name: 'Recognized owner B',
-        merchantId: ownerB,
-        assignCategoryId: CategoryId('category-b'),
-        priority: 2,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    ]);
-    final useCase = CreateReceiptTransaction(
-      transactions,
-      clock,
-      classifier: ProposeTransactionClassification(
+      ]);
+      final useCase = CreateReceiptTransaction(
         transactions,
-        merchants,
-        paymentSources: sources,
-      ),
-      applyRules: ApplyTransactionRules(rules, clock),
-    );
-    Future<Transaction> save(
-      String id, {
-      bool inferred = false,
-      bool cleared = false,
-      MerchantId? merchant,
-    }) async {
-      final result = await useCase(
-        ReceiptTransactionCommand(
-          id: id,
-          provenanceId: 'provenance-$id',
-          money: money('8.50'),
-          transactionDate: '2026-08-09',
-          originalRepresentation: 'receipt.jpg',
-          description: descriptor,
-          rawCounterparty: descriptor,
-          merchantId: merchant?.value,
-          merchantInferred: inferred,
-          merchantExplicitlyCleared: cleared,
-          classificationInferred: true,
-          paymentSourceId: cardA.value,
+        clock,
+        classifier: ProposeTransactionClassification(
+          transactions,
+          merchants,
+          paymentSources: sources,
+        ),
+        applyRules: ApplyTransactionRules(rules, clock),
+      );
+      Future<Transaction> save(
+        String id, {
+        bool inferred = false,
+        bool cleared = false,
+        MerchantId? merchant,
+      }) async {
+        final result = await useCase(
+          ReceiptTransactionCommand(
+            id: id,
+            provenanceId: 'provenance-$id',
+            money: money('8.50'),
+            transactionDate: '2026-08-09',
+            originalRepresentation: 'receipt.jpg',
+            description: descriptor,
+            rawCounterparty: descriptor,
+            merchantId: merchant?.value,
+            merchantInferred: inferred,
+            merchantExplicitlyCleared: cleared,
+            classificationInferred: true,
+            paymentSourceId: cardA.value,
+          ),
+        );
+        expect(result, isA<ApplicationSuccess<TransactionDto>>());
+        return transactions.values[id]!;
+      }
+
+      final moved = await save('moved', inferred: true, merchant: ownerA);
+      expect(moved.paymentSourceId, cardB);
+      expect(moved.merchantId, ownerB);
+      expect(moved.categoryId, CategoryId('category-b'));
+
+      // A newly changed ownership must be read again, not treated as an
+      // explicit choice merely because the draft supplied an identifier.
+      rules.values.clear();
+      final stale = await save('stale', inferred: true, merchant: ownerB);
+      expect(stale.merchantId, ownerA);
+      rules.values.add(
+        TransactionRule(
+          id: TransactionRuleId('override-merchant'),
+          name: 'Assign owner B',
+          descriptionContains: descriptor,
+          assignMerchantId: ownerB,
+          createdAt: now,
+          updatedAt: now,
         ),
       );
-      expect(result, isA<ApplicationSuccess<TransactionDto>>());
-      return transactions.values[id]!;
-    }
-
-    final moved = await save('moved', inferred: true, merchant: ownerA);
-    expect(moved.paymentSourceId, cardB);
-    expect(moved.merchantId, ownerB);
-    expect(moved.categoryId, CategoryId('category-b'));
-
-    // A newly changed ownership must be read again, not treated as an
-    // explicit choice merely because the draft supplied an identifier.
-    rules.values.clear();
-    final stale = await save('stale', inferred: true, merchant: ownerB);
-    expect(stale.merchantId, ownerA);
-    rules.values.add(
-      TransactionRule(
-        id: TransactionRuleId('override-merchant'),
-        name: 'Assign owner B',
-        descriptionContains: descriptor,
-        assignMerchantId: ownerB,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
-    expect((await save('clear', cleared: true)).merchantId, isNull);
-    expect((await save('explicit', merchant: ownerA)).merchantId, ownerA);
-    expect((await save('automatic')).merchantId, ownerB);
-  });
+      expect((await save('clear', cleared: true)).merchantId, isNull);
+      expect((await save('explicit', merchant: ownerA)).merchantId, ownerA);
+      expect((await save('automatic')).merchantId, ownerB);
+    },
+  );
 
   test(
     'applies user rules to receipt transactions before persistence',
