@@ -263,8 +263,10 @@ void main() {
 
     await aliases.save(competingAlias);
     await expectTransferRejected();
-    expect((await aliases.findById(competingAlias.id))!.provenance,
-        MerchantAliasProvenance.manual);
+    expect(
+      (await aliases.findById(competingAlias.id))!.provenance,
+      MerchantAliasProvenance.manual,
+    );
     await aliases.remove(competingAlias.id);
 
     for (final scope in [source, null]) {
@@ -288,9 +290,9 @@ void main() {
     }
 
     // A conflicting canonical name also invalidates a generalized rule.
-    await SqliteMerchantRepository(database).save(
-      Merchant(id: thirdOwner, name: 'COSTCO WHSE #456'),
-    );
+    await SqliteMerchantRepository(
+      database,
+    ).save(Merchant(id: thirdOwner, name: 'COSTCO WHSE #456'));
     await expectTransferRejected();
     await SqliteMerchantRepository(
       database,
@@ -299,7 +301,11 @@ void main() {
     // A different payment source does not compete.
     final otherSource = PaymentSourceId('other-card');
     await SqlitePaymentSourceRepository(database).save(
-      PaymentSource(id: otherSource, name: 'Other card', type: PaymentSourceType.card),
+      PaymentSource(
+        id: otherSource,
+        name: 'Other card',
+        type: PaymentSourceType.card,
+      ),
     );
     final unrelatedRule = MerchantNormalizationPattern(
       id: MerchantNormalizationPatternId('learned-regex.third-owner.other'),
@@ -312,15 +318,17 @@ void main() {
       updatedAt: now,
     );
     await patterns.save(unrelatedRule);
-    await aliases.save(MerchantAlias(
-      id: MerchantAliasId('manual.third-owner.other'),
-      merchantId: thirdOwner,
-      alias: oldAlias.alias,
-      paymentSourceId: otherSource,
-      provenance: MerchantAliasProvenance.manual,
-      createdAt: now,
-      updatedAt: now,
-    ));
+    await aliases.save(
+      MerchantAlias(
+        id: MerchantAliasId('manual.third-owner.other'),
+        merchantId: thirdOwner,
+        alias: oldAlias.alias,
+        paymentSourceId: otherSource,
+        provenance: MerchantAliasProvenance.manual,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
     await transfer();
     expect(
       (await patterns.findById(unrelatedRule.id))!.status,
