@@ -1160,12 +1160,22 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
   }
 
   Future<bool> _learnConfirmedReceiptMerchant(
+    String captureId,
     String transactionId,
     _ReceiptSaveSnapshot snapshot,
-  ) => evidenceStore.learnConfirmedReceiptMerchantWithinMutation(
-    transactionId,
-    _learningIntent(snapshot),
-  );
+  ) {
+    if (widget.preparePendingReceipt != null ||
+        widget.rebindPendingReceipt != null) {
+      return evidenceStore.learnConfirmedReceiptMerchantWithinMutation(
+        transactionId,
+        _learningIntent(snapshot),
+      );
+    }
+    return evidenceStore.learnPendingReceiptMerchantWithinMutation(
+      captureId: captureId,
+      transactionId: transactionId,
+    );
+  }
 
   Future<bool> _confirmReceiptSave(
     String captureId,
@@ -1226,6 +1236,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         );
         if (evidence != null) {
           mappingFailed = !await _learnConfirmedReceiptMerchant(
+            captureId,
             transaction.id,
             snapshot,
           );
@@ -1544,6 +1555,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
           );
           if (attached != null) {
             mappingFailed = !await _learnConfirmedReceiptMerchant(
+              transactionId,
               result.value.id,
               snapshot,
             );

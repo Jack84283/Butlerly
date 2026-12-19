@@ -23,6 +23,9 @@ void main() {
     'before-marker',
     'after-attachment',
     'after-learning',
+    'corrected-before-learning',
+    'corrected-after-learning',
+    'removed-after-learning',
     'existing-target',
     'opt-out',
   ]) {
@@ -54,6 +57,7 @@ void main() {
       }
 
       const merchantId = 'merchant.receipt-recovery-test';
+      const newerMerchantId = 'merchant.receipt-newer-owner';
       const sourceId = 'source.receipt-recovery-test';
       const captureId = 'receipt-recovery-test';
       const descriptor = 'RECOVERY SHOP 8482';
@@ -64,6 +68,9 @@ void main() {
       await SqliteMerchantRepository(
         db,
       ).save(Merchant(id: MerchantId(merchantId), name: 'Recovery Merchant'));
+      await SqliteMerchantRepository(db).save(
+        Merchant(id: MerchantId(newerMerchantId), name: 'Newer Merchant'),
+      );
       await SqlitePaymentSourceRepository(db).save(
         PaymentSource(
           id: PaymentSourceId(sourceId),
@@ -132,7 +139,12 @@ void main() {
         );
       }
       if (stage != 'existing-target') await createTarget();
-      if (stage == 'after-attachment' || stage == 'after-learning') {
+      final learnedBeforeRestart = [
+        'after-learning',
+        'corrected-after-learning',
+        'removed-after-learning',
+      ].contains(stage);
+      if (stage == 'after-attachment' || learnedBeforeRestart) {
         expect(
           await store.markPendingReceiptCaptureTransactionCommitted(
             captureId: captureId,
@@ -148,17 +160,51 @@ void main() {
           ),
           isNotNull,
         );
-        if (stage == 'after-learning') {
+        if (learnedBeforeRestart) {
           expect(
             await store.runFinancialEvidenceMutation(
-              () => store.learnConfirmedReceiptMerchantWithinMutation(
-                targetId,
-                intent,
+              () => store.learnPendingReceiptMerchantWithinMutation(
+                captureId: captureId,
+                transactionId: targetId,
               ),
             ),
             isTrue,
           );
         }
+      }
+
+      if (stage.startsWith('corrected-')) {
+        final learning = finance.confirmedMerchantLearning!;
+        await store.runFinancialEvidenceMutation(() async {
+          final plan = await learning.prepare(
+            selected: MerchantId(newerMerchantId),
+            descriptor: descriptor,
+            paymentSourceId: PaymentSourceId(sourceId),
+            explicitlySelected: true,
+          );
+          await learning.commit(
+            plan: plan,
+            merchantId: MerchantId(newerMerchantId),
+            paymentSourceId: PaymentSourceId(sourceId),
+            descriptor: descriptor,
+          );
+        });
+      }
+      if (stage == 'removed-after-learning') {
+        final aliases = SqliteMerchantAliasRepository(db);
+        final patterns = SqliteMerchantNormalizationPatternRepository(db);
+        await store.runFinancialEvidenceMutation(() async {
+          for (final alias in await aliases.listForMerchant(
+            MerchantId(merchantId),
+          )) {
+            await aliases.remove(alias.id);
+          }
+          for (final pattern in await patterns.listForMerchant(
+            MerchantId(merchantId),
+          )) {
+            await patterns.remove(pattern.id);
+          }
+        });
       }
 
       await database.close();
@@ -187,9 +233,27 @@ void main() {
           descriptor,
           paymentSourceId: PaymentSourceId(sourceId),
         ))?.id.value,
-        stage == 'opt-out' ? null : merchantId,
+        stage.startsWith('corrected-')
+            ? newerMerchantId
+            : stage == 'opt-out' || stage == 'removed-after-learning'
+            ? null
+            : merchantId,
       );
       expect(await resolver.resolve(descriptor), isNull);
+      if (stage == 'removed-after-learning') {
+        expect(
+          await SqliteMerchantAliasRepository(
+            database.persistenceDatabase,
+          ).listForMerchant(MerchantId(merchantId)),
+          isEmpty,
+        );
+        expect(
+          await SqliteMerchantNormalizationPatternRepository(
+            database.persistenceDatabase,
+          ).listForMerchant(MerchantId(merchantId)),
+          isEmpty,
+        );
+      }
       if (stage == 'after-attachment') {
         final backup = File(
           path.join(fixture.root.path, 'receipt.butlerlybackup'),
