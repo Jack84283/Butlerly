@@ -762,6 +762,10 @@ class AppLocalizations {
           'Insufficient information to reconcile statement totals',
       'saveCorrections': 'Save corrections',
       'rememberMerchantMapping': 'Remember this merchant mapping',
+      'receiptMerchantMappingFailed':
+          'Merchant mapping could not be remembered. Turn off remembering to save without learning.',
+      'receiptMerchantMappingNotSaved':
+          'Receipt saved, but the merchant mapping could not be remembered.',
       'rememberMerchantMappingDescription':
           'Automatically recognize this merchant in future imports.',
       'createNewPaymentSource': 'Create new payment source',
@@ -2018,6 +2022,8 @@ class AppLocalizations {
       'statementReconciliationInsufficient': '信息不足，无法核对账单总额',
       'saveCorrections': '保存更正',
       'rememberMerchantMapping': '记住此商户映射',
+      'receiptMerchantMappingFailed': '无法记住此商户映射。关闭记住映射选项即可保存。',
+      'receiptMerchantMappingNotSaved': '收据已保存，但无法记住商户映射。',
       'rememberMerchantMappingDescription': '在未来导入中自动识别此商户。',
       'createNewPaymentSource': '创建新的付款来源',
       'dateNeedsReview': '日期需要审核',
@@ -3285,6 +3291,10 @@ class AppLocalizations {
           'Información insuficiente para conciliar los totales del estado de cuenta',
       'saveCorrections': 'Guardar correcciones',
       'rememberMerchantMapping': 'Recordar esta asignación de comercio',
+      'receiptMerchantMappingFailed':
+          'No se pudo recordar el comercio. Desactiva esta opción para guardar sin aprender.',
+      'receiptMerchantMappingNotSaved':
+          'Recibo guardado, pero no se pudo recordar el comercio.',
       'rememberMerchantMappingDescription':
           'Reconocer automáticamente este comercio en futuras importaciones.',
       'createNewPaymentSource': 'Crear nueva fuente de pago',

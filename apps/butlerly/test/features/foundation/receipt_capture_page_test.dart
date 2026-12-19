@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
@@ -7,6 +8,7 @@ import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/core/evidence/local_ocr_service.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
+import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/features/foundation/presentation/receipt_capture_page.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_master_data.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -22,12 +24,324 @@ import '../transactions/transaction_lifecycle_test.dart'
     show
         MemoryCategories,
         MemoryEvidence,
+        MemoryMerchantAliases,
         MemoryMerchants,
         MemoryPaymentSources,
         MemoryTags,
         MemoryUserPreferences;
 
 void main() {
+  testWidgets('receipt merchant inference follows source and explicit choice', (
+    tester,
+  ) async {
+    final source = PaymentSource(
+      id: PaymentSourceId('scoped-card'),
+      name: 'Card',
+      type: PaymentSourceType.card,
+    );
+    final merchant = Merchant(
+      id: MerchantId('scoped-merchant'),
+      name: 'Warehouse',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('scoped-receipt-alias'),
+          merchantId: MerchantId('scoped-merchant'),
+          alias: 'Test Merchant',
+          paymentSourceId: source.id,
+          provenance: MerchantAliasProvenance.userConfirmed,
+          createdAt: DateTime.utc(2026, 9, 1),
+          updatedAt: DateTime.utc(2026, 9, 1),
+        ),
+      ],
+    );
+    final sources = MemoryPaymentSources();
+    final merchants = MemoryMerchants();
+    final aliases = MemoryMerchantAliases();
+    await sources.save(source);
+    await merchants.save(merchant);
+    final finance = FinanceServices(
+      _ReceiptTransactionRepository(),
+      sources,
+      merchants,
+      MemoryCategories(),
+      MemoryTags(),
+      MemoryEvidence(),
+      MemoryUserPreferences(),
+      merchantAliases: aliases,
+    );
+    final path = _fixturePath();
+    _resetView(tester);
+    await tester.pumpWidget(
+      _localizedApp(
+        ReceiptCapturePage(
+          finance: finance,
+          evidenceStore: _evidenceStore(finance),
+          pickImage: (_) async => XFile(path, name: 'receipt.png'),
+          preserveEvidence: (_) async => _preservedReceipt,
+          fileForPreserved: (_) async => File(path),
+          preparePendingReceipt: (_, _) async {},
+          ocr: (_) async => _recognizedReceipt(),
+          loadInitialData: () async => ReceiptCaptureInitialData(
+            preference: null,
+            snapshot: TransactionMasterDataSnapshot(
+              presentation: const TransactionMasterData(),
+              merchants: [merchant],
+              categories: const [],
+              tags: const [],
+              paymentSources: [source],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _captureAndAcceptReceipt(tester);
+    ButlerlyMerchantSelector selector() =>
+        tester.widget(find.byType(ButlerlyMerchantSelector));
+    ButlerlyPaymentSourceSelector paymentSelector() =>
+        tester.widget(find.byType(ButlerlyPaymentSourceSelector));
+    expect(selector().value, isNull);
+    paymentSelector().onChanged(source.id.value);
+    await tester.pumpAndSettle();
+    expect(selector().value, merchant.id.value);
+    paymentSelector().onChanged(null);
+    await tester.pumpAndSettle();
+    expect(selector().value, isNull);
+    selector().onChanged(merchant.id.value);
+    await tester.pumpAndSettle();
+    expect(selector().value, merchant.id.value);
+    paymentSelector().onChanged(source.id.value);
+    await tester.pumpAndSettle();
+    expect(selector().value, merchant.id.value);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    selector().onChanged(null);
+    await tester.pumpAndSettle();
+    expect(selector().value, isNull);
+    expect(aliases.values, isEmpty);
+  });
+
+  for (final scenario in [
+    'new',
+    'recovered attachment',
+    'corrected OCR',
+    'opt-out',
+    'attachment failure',
+    'target scope changed',
+  ]) {
+    testWidgets('receipt learning save boundary: $scenario', (tester) async {
+      final gate = AnalysisConsistencyGate();
+      final outsideMutation = Zone.current;
+      final transactions = _ReceiptTransactionRepository();
+      final sources = MemoryPaymentSources();
+      final merchants = MemoryMerchants();
+      final aliases = MemoryMerchantAliases();
+      final source = PaymentSource(
+        id: PaymentSourceId('learning-card'),
+        name: 'Card',
+        type: PaymentSourceType.card,
+      );
+      final selected = Merchant(
+        id: MerchantId('confirmed-merchant'),
+        name: 'Confirmed merchant',
+      );
+      final original = MerchantAlias(
+        id: MerchantAliasId('statement-alias.original'),
+        merchantId: MerchantId('original-owner'),
+        alias: 'Test Merchant',
+        paymentSourceId: source.id,
+        provenance: MerchantAliasProvenance.userConfirmed,
+        createdAt: DateTime.utc(2026, 9, 1),
+        updatedAt: DateTime.utc(2026, 9, 1),
+      );
+      await sources.save(source);
+      final changedScope = PaymentSourceId('changed-scope');
+      await sources.save(
+        PaymentSource(
+          id: changedScope,
+          name: 'Other card',
+          type: PaymentSourceType.card,
+        ),
+      );
+      await merchants.save(selected);
+      if (scenario == 'corrected OCR') {
+        await merchants.save(
+          Merchant(
+            id: original.merchantId,
+            name: 'Original owner',
+            aliases: [original],
+          ),
+        );
+        await aliases.save(original);
+      }
+      final finance = FinanceServices(
+        transactions,
+        sources,
+        merchants,
+        MemoryCategories(),
+        MemoryTags(),
+        MemoryEvidence(),
+        MemoryUserPreferences(),
+        merchantAliases: aliases,
+        consistencyGate: gate,
+      );
+      final recovered = scenario == 'recovered attachment';
+      final failAttachment = scenario == 'attachment failure';
+      final expectedLearn = scenario == 'new' || recovered;
+      final path = _fixturePath();
+      final pending = <PendingReceiptCapture>[];
+      if (recovered) {
+        final originalTarget = _receiptTransaction('learning-target');
+        final target = originalTarget
+            .assignMerchant(selected.id, originalTarget.updatedAt)
+            .assignPaymentSource(source.id, originalTarget.updatedAt);
+        await transactions.save(target);
+        pending.add(
+          PendingReceiptCapture(
+            captureId: 'learning-recovery',
+            transactionId: target.id.value,
+            source: _preservedReceipt,
+            plannedEvidence: _receiptEvidence('learning-evidence'),
+          ),
+        );
+      }
+      int? aliasesAtCompletion;
+      int? aliasesAtQueuedBackup;
+      Future<void>? queuedBackup;
+      bool? routeResult;
+      _resetView(tester);
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      await _openReceiptRoute(
+        tester,
+        ReceiptCapturePage(
+          finance: finance,
+          evidenceStore: _evidenceStore(finance),
+          pickImage: (_) async => XFile(path, name: 'receipt.png'),
+          preserveEvidence: (_) async => _preservedReceipt,
+          fileForPreserved: (_) async => File(path),
+          preparePendingReceipt: (_, _) async {},
+          rebindPendingReceipt: (_, _) async {},
+          markPendingReceiptCommitted: (_, _) async => true,
+          attachPreserved: (id, _) async {
+            if (scenario == 'target scope changed') {
+              final target = transactions.values[id]!;
+              await transactions.save(
+                target.assignPaymentSource(changedScope, target.updatedAt),
+              );
+            }
+            // A backup queued from outside the receipt mutation zone must
+            // see the confirmed mapping, not the intermediate receipt alone.
+            queuedBackup = outsideMutation.run(
+              () => gate.runExclusive(() async {
+                aliasesAtQueuedBackup = aliases.values.length;
+              }),
+            );
+            return failAttachment
+                ? null
+                : _receiptEvidence('learning-evidence');
+          },
+          completePendingReceipt: (_) async {
+            aliasesAtCompletion = aliases.values.length;
+            return true;
+          },
+          listPendingReceiptCaptures: () async => pending,
+          ocr: (_) async => _recognizedReceipt(),
+          loadInitialData: () async => ReceiptCaptureInitialData(
+            preference: null,
+            snapshot: TransactionMasterDataSnapshot(
+              presentation: const TransactionMasterData(),
+              merchants: merchants.values.values.toList(),
+              categories: const [],
+              tags: const [],
+              paymentSources: [source],
+            ),
+          ),
+        ),
+        onResult: (value) => routeResult = value,
+      );
+      if (recovered) {
+        await tester.tap(find.widgetWithText(FilledButton, 'Resume receipt'));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        for (var index = 0; index < 10; index++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      } else {
+        await _captureAndAcceptReceipt(tester);
+      }
+      tester
+          .widget<ButlerlyPaymentSourceSelector>(
+            find.byType(ButlerlyPaymentSourceSelector),
+          )
+          .onChanged(source.id.value);
+      await tester.pumpAndSettle();
+      if (scenario == 'corrected OCR') {
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Description'),
+          'Correct merchant descriptor',
+        );
+        await tester.pumpAndSettle();
+      }
+      tester
+          .widget<ButlerlyMerchantSelector>(
+            find.byType(ButlerlyMerchantSelector),
+          )
+          .onChanged(selected.id.value);
+      await tester.pumpAndSettle();
+      final remember = find.byType(CheckboxListTile);
+      if (scenario == 'corrected OCR') {
+        expect(remember, findsNothing);
+      } else {
+        expect(tester.widget<CheckboxListTile>(remember).value, isTrue);
+        if (scenario == 'opt-out') {
+          tester.widget<CheckboxListTile>(remember).onChanged!(false);
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(aliases.values.length, scenario == 'corrected OCR' ? 1 : 0);
+      await _scrollToAndTap(
+        tester,
+        find.widgetWithText(FilledButton, 'Save receipt transaction'),
+      );
+      await tester.pumpAndSettle();
+      await queuedBackup;
+      final expectedCount = expectedLearn || scenario == 'corrected OCR'
+          ? 1
+          : 0;
+      expect(aliases.values, hasLength(expectedCount));
+      expect(aliasesAtQueuedBackup, expectedCount);
+      if (failAttachment) {
+        expect(routeResult, isNull);
+        expect(aliasesAtCompletion, isNull);
+        expect(transactions.values, isEmpty);
+      } else {
+        expect(routeResult, isTrue);
+        expect(aliasesAtCompletion, expectedCount);
+        expect(transactions.values, hasLength(1));
+        expect(transactions.values.values.single.merchantId, selected.id);
+      }
+      if (scenario == 'target scope changed') {
+        expect(transactions.values.values.single.paymentSourceId, changedScope);
+      }
+      if (expectedLearn) {
+        expect(aliases.values.values.single.merchantId, selected.id);
+        expect(aliases.values.values.single.paymentSourceId, source.id);
+      }
+      if (scenario == 'corrected OCR') {
+        expect(aliases.values.values.single.merchantId, original.merchantId);
+        expect(
+          transactions.values.values.single.rawCounterparty,
+          'Test Merchant',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (failure, message) in <(OcrFailureCode?, String)>[
     (null, 'Amount needs review'),
     (

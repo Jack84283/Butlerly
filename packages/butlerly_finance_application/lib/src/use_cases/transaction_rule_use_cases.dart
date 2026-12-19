@@ -91,13 +91,28 @@ final class ApplyTransactionRules {
   final TransactionRuleRepository repository;
   final ApplicationClock clock;
 
-  Future<Transaction> call(Transaction transaction) async {
+  Future<Transaction> call(
+    Transaction transaction, {
+    bool preserveMerchant = false,
+    Future<Transaction> Function(
+      Transaction before,
+      Transaction after,
+      TransactionRule rule,
+    )?
+    afterRule,
+  }) async {
     final rules = await repository.listAll()
       ..sort((a, b) => a.priority.compareTo(b.priority));
     var result = transaction;
     final at = clock.now();
     for (final rule in rules) {
-      if (rule.matches(result)) result = rule.apply(result, at);
+      if (!rule.matches(result)) continue;
+      final before = result;
+      result = rule.apply(result, at);
+      if (preserveMerchant && result.merchantId != before.merchantId) {
+        result = result.assignMerchant(before.merchantId, at);
+      }
+      if (afterRule != null) result = await afterRule(before, result, rule);
     }
     return result;
   }

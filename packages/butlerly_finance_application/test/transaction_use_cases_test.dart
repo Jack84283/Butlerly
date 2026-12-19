@@ -628,6 +628,247 @@ void main() {
   );
 
   test(
+    'corrected receipt OCR cannot hide unresolved merchant review',
+    () async {
+      final merchants = MemoryMerchants();
+      await merchants.save(
+        Merchant(id: MerchantId('known-ocr'), name: 'Original shop'),
+      );
+      final useCase = CreateReceiptTransaction(
+        transactions,
+        clock,
+        classifier: ProposeTransactionClassification(transactions, merchants),
+        merchants: merchants,
+      );
+      for (final (id, description, cleared, needsReview) in [
+        ('corrected', 'Different unknown shop', false, true),
+        ('clear-known', 'Original shop', true, false),
+        ('recognized', 'Original shop', false, false),
+      ]) {
+        final result = await useCase(
+          ReceiptTransactionCommand(
+            id: id,
+            provenanceId: 'receipt-$id',
+            money: money('10.00'),
+            transactionDate: '2026-08-09',
+            originalRepresentation: 'receipt.jpg',
+            rawCounterparty: 'Original shop',
+            description: description,
+            merchantExplicitlyCleared: cleared,
+          ),
+        );
+        expect(result, isA<ApplicationSuccess<TransactionDto>>());
+        final saved = transactions.values[id]!;
+        expect(saved.rawCounterparty, 'Original shop');
+        expect(
+          saved.reviewIssues.any(
+            (issue) =>
+                issue.reason == ReviewIssueReason.merchantNeedsReview &&
+                issue.status == ReviewIssueStatus.active,
+          ),
+          needsReview,
+        );
+      }
+      final synchronization = await SynchronizeMerchantReviewIssues(
+        transactions,
+        merchants,
+        clock.now,
+      )();
+      expect(synchronization, isA<ApplicationSuccess<int>>());
+      expect(
+        transactions.values['corrected']!.reviewIssues.single.status,
+        ReviewIssueStatus.active,
+      );
+      expect(transactions.values['clear-known']!.merchantId, isNull);
+    },
+  );
+
+  test('receipt recognition uses source scope and preserves raw OCR', () async {
+    final merchants = MemoryMerchants();
+    final sources = MemoryPaymentSources();
+    final card = PaymentSourceId('receipt-card');
+    await sources.save(
+      PaymentSource(id: card, name: 'Card', type: PaymentSourceType.card),
+    );
+    final owner = MerchantId('scoped-owner');
+    await merchants.save(
+      Merchant(
+        id: owner,
+        name: 'Warehouse',
+        normalizationPatterns: [
+          MerchantNormalizationPattern(
+            id: MerchantNormalizationPatternId('receipt-regex'),
+            merchantId: owner,
+            pattern: confirmedMerchantRegexCandidate('COSTCO WHSE #0147')!,
+            kind: MerchantPatternKind.regex,
+            paymentSourceId: card,
+            provenance: MerchantAliasProvenance.userConfirmed,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      ),
+    );
+    final useCase = CreateReceiptTransaction(
+      transactions,
+      clock,
+      classifier: ProposeTransactionClassification(
+        transactions,
+        merchants,
+        paymentSources: sources,
+      ),
+    );
+    Future<void> save(String id, String? source, {bool cleared = false}) async {
+      final result = await useCase(
+        ReceiptTransactionCommand(
+          id: id,
+          provenanceId: 'provenance-$id',
+          money: money('8.50'),
+          transactionDate: '2026-08-09',
+          originalRepresentation: 'receipt.jpg',
+          rawCounterparty: 'COSTCO WHSE #0422',
+          paymentSourceId: source,
+          merchantExplicitlyCleared: cleared,
+        ),
+      );
+      expect(result, isA<ApplicationSuccess<TransactionDto>>());
+    }
+
+    await save('same-source', card.value);
+    await save('unknown-source', null);
+    await save('other-source', 'other-card');
+    await save('user-cleared', card.value, cleared: true);
+    expect(transactions.values['same-source']!.merchantId, owner);
+    expect(
+      transactions.values['same-source']!.rawCounterparty,
+      'COSTCO WHSE #0422',
+    );
+    for (final id in ['unknown-source', 'other-source', 'user-cleared']) {
+      expect(transactions.values[id]!.merchantId, isNull);
+    }
+  });
+
+  test(
+    'receipt rules revalidate scope and respect explicit merchant choices',
+    () async {
+      final merchants = MemoryMerchants();
+      final sources = MemoryPaymentSources();
+      final cardA = PaymentSourceId('card-a');
+      final cardB = PaymentSourceId('card-b');
+      final ownerA = MerchantId('owner-a');
+      final ownerB = MerchantId('owner-b');
+      const descriptor = 'LOCAL MARKET #1234';
+      for (final source in [cardA, cardB]) {
+        await sources.save(
+          PaymentSource(
+            id: source,
+            name: source.value,
+            type: PaymentSourceType.card,
+          ),
+        );
+      }
+      for (final (owner, source) in [(ownerA, cardA), (ownerB, cardB)]) {
+        await merchants.save(
+          Merchant(
+            id: owner,
+            name: owner.value,
+            aliases: [
+              MerchantAlias(
+                id: MerchantAliasId('alias-${owner.value}'),
+                merchantId: owner,
+                alias: descriptor,
+                paymentSourceId: source,
+                provenance: MerchantAliasProvenance.userConfirmed,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            ],
+          ),
+        );
+      }
+      final rules = MemoryTransactionRules([
+        TransactionRule(
+          id: TransactionRuleId('source-rule'),
+          name: 'Use card B',
+          descriptionContains: descriptor,
+          assignPaymentSourceId: cardB,
+          priority: 1,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        TransactionRule(
+          id: TransactionRuleId('category-rule'),
+          name: 'Recognized owner B',
+          merchantId: ownerB,
+          assignCategoryId: CategoryId('category-b'),
+          priority: 2,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]);
+      final useCase = CreateReceiptTransaction(
+        transactions,
+        clock,
+        classifier: ProposeTransactionClassification(
+          transactions,
+          merchants,
+          paymentSources: sources,
+        ),
+        applyRules: ApplyTransactionRules(rules, clock),
+      );
+      Future<Transaction> save(
+        String id, {
+        bool inferred = false,
+        bool cleared = false,
+        MerchantId? merchant,
+      }) async {
+        final result = await useCase(
+          ReceiptTransactionCommand(
+            id: id,
+            provenanceId: 'provenance-$id',
+            money: money('8.50'),
+            transactionDate: '2026-08-09',
+            originalRepresentation: 'receipt.jpg',
+            description: descriptor,
+            rawCounterparty: descriptor,
+            merchantId: merchant?.value,
+            merchantInferred: inferred,
+            merchantExplicitlyCleared: cleared,
+            classificationInferred: true,
+            paymentSourceId: cardA.value,
+          ),
+        );
+        expect(result, isA<ApplicationSuccess<TransactionDto>>());
+        return transactions.values[id]!;
+      }
+
+      final moved = await save('moved', inferred: true, merchant: ownerA);
+      expect(moved.paymentSourceId, cardB);
+      expect(moved.merchantId, ownerB);
+      expect(moved.categoryId, CategoryId('category-b'));
+
+      // A newly changed ownership must be read again, not treated as an
+      // explicit choice merely because the draft supplied an identifier.
+      rules.values.clear();
+      final stale = await save('stale', inferred: true, merchant: ownerB);
+      expect(stale.merchantId, ownerA);
+      rules.values.add(
+        TransactionRule(
+          id: TransactionRuleId('override-merchant'),
+          name: 'Assign owner B',
+          descriptionContains: descriptor,
+          assignMerchantId: ownerB,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      expect((await save('clear', cleared: true)).merchantId, isNull);
+      expect((await save('explicit', merchant: ownerA)).merchantId, ownerA);
+      expect((await save('automatic')).merchantId, ownerB);
+    },
+  );
+
+  test(
     'applies user rules to receipt transactions before persistence',
     () async {
       final rules = MemoryTransactionRules([

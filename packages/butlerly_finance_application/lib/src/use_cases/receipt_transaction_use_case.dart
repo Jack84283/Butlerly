@@ -19,6 +19,9 @@ final class ReceiptTransactionCommand {
     this.description,
     this.notes,
     this.merchantId,
+    this.merchantExplicitlyCleared = false,
+    this.merchantInferred = false,
+    this.classificationInferred = false,
     this.categoryId,
     this.subcategoryId,
     this.paymentSourceId,
@@ -34,6 +37,9 @@ final class ReceiptTransactionCommand {
   final String? description;
   final String? notes;
   final String? merchantId;
+  final bool merchantExplicitlyCleared;
+  final bool merchantInferred;
+  final bool classificationInferred;
   final String? categoryId;
   final String? subcategoryId;
   final String? paymentSourceId;
@@ -67,20 +73,40 @@ final class CreateReceiptTransaction {
         final existing = await repository.findById(TransactionId(command.id));
         if (existing != null) return TransactionDto.fromDomain(existing);
         final now = clock.now();
-        final proposal = classifier == null
+        final explicitMerchant =
+            command.merchantExplicitlyCleared ||
+            (!command.merchantInferred && command.merchantId != null);
+        final initialMerchant =
+            !command.merchantExplicitlyCleared && explicitMerchant
+            ? MerchantId(command.merchantId!)
+            : null;
+        final inferCategory =
+            command.classificationInferred || command.categoryId == null;
+        Future<ClassificationProposal?> classify(
+          MerchantId? merchantId,
+          PaymentSourceId? source,
+        ) async {
+          if (classifier == null || command.merchantExplicitlyCleared) {
+            return null;
+          }
+          final result = await classifier!.call(
+            merchantId: merchantId,
+            description: command.description ?? command.rawCounterparty,
+            paymentSourceId: source,
+            excludeTransactionId: TransactionId(command.id),
+          );
+          return result is ApplicationSuccess<ClassificationProposal>
+              ? result.value
+              : null;
+        }
+
+        final source = command.paymentSourceId == null
             ? null
-            : await classifier!.call(
-                merchantId: command.merchantId == null
-                    ? null
-                    : MerchantId(command.merchantId!),
-                description: command.description ?? command.rawCounterparty,
-                excludeTransactionId: TransactionId(command.id),
-              );
-        final resolvedMerchantId =
-            command.merchantId == null &&
-                proposal is ApplicationSuccess<ClassificationProposal>
-            ? proposal.value.merchantId?.value
-            : command.merchantId;
+            : PaymentSourceId(command.paymentSourceId!);
+        var proposal = await classify(initialMerchant, source);
+        final resolvedMerchantId = explicitMerchant
+            ? initialMerchant
+            : proposal?.merchantId;
         final transaction = Transaction(
           id: TransactionId(command.id),
           timing: const UnknownTransactionTime(
@@ -93,23 +119,17 @@ final class CreateReceiptTransaction {
           rawCounterparty: command.rawCounterparty,
           description: command.description,
           notes: command.notes,
-          merchantId: resolvedMerchantId == null
-              ? null
-              : MerchantId(resolvedMerchantId),
-          categoryId: command.categoryId == null
-              ? proposal is ApplicationSuccess<ClassificationProposal>
-                    ? proposal.value.categoryId
-                    : null
+          merchantId: resolvedMerchantId,
+          categoryId: inferCategory
+              ? proposal?.categoryId
               : CategoryId(command.categoryId!),
-          subcategoryId: command.subcategoryId == null
-              ? command.categoryId == null &&
-                        proposal is ApplicationSuccess<ClassificationProposal>
-                    ? proposal.value.subcategoryId
-                    : null
-              : CategoryId(command.subcategoryId!),
-          paymentSourceId: command.paymentSourceId == null
-              ? null
-              : PaymentSourceId(command.paymentSourceId!),
+          subcategoryId:
+              !command.classificationInferred && command.subcategoryId != null
+              ? CategoryId(command.subcategoryId!)
+              : inferCategory
+              ? proposal?.subcategoryId
+              : null,
+          paymentSourceId: source,
           tagIds: command.tagIds.map(TagId.new).toList(growable: false),
           provenance: [
             Provenance(
@@ -122,9 +142,47 @@ final class CreateReceiptTransaction {
           createdAt: now,
           updatedAt: now,
         );
+        // Keep explicit receipt decisions above automatic rules. For inferred
+        // choices a source-changing rule must re-resolve the merchant before
+        // subsequent rules inspect it. Rule-assigned merchants and categories
+        // are intentional assignments, not stale inference.
+        var ruleMerchantAssigned = false;
+        var ruleCategoryAssigned = false;
         final classified = applyRules == null
             ? transaction
-            : await applyRules!(transaction);
+            : await applyRules!(
+                transaction,
+                preserveMerchant: explicitMerchant,
+                afterRule: (before, after, rule) async {
+                  if (!explicitMerchant && rule.assignMerchantId != null) {
+                    ruleMerchantAssigned = true;
+                  }
+                  if (rule.assignCategoryId != null ||
+                      rule.assignSubcategoryId != null) {
+                    ruleCategoryAssigned = true;
+                  }
+                  if (before.paymentSourceId == after.paymentSourceId &&
+                      before.merchantId == after.merchantId) {
+                    return after;
+                  }
+                  final fixedMerchant =
+                      explicitMerchant || ruleMerchantAssigned;
+                  proposal = await classify(
+                    fixedMerchant ? after.merchantId : null,
+                    after.paymentSourceId,
+                  );
+                  var updated = after;
+                  if (!fixedMerchant) {
+                    updated = updated.assignMerchant(proposal?.merchantId, now);
+                  }
+                  if (inferCategory && !ruleCategoryAssigned) {
+                    updated = updated
+                        .assignCategory(proposal?.categoryId, now)
+                        .assignSubcategory(proposal?.subcategoryId, now);
+                  }
+                  return updated;
+                },
+              );
         final resolved = await synchronizeMerchantReviewIssueBestEffort(
           classified,
           now,
@@ -157,10 +215,7 @@ final class CreateReceiptTransaction {
           tagIds: dto.tagIds,
           provenance: dto.provenance,
           normalizedMoney: dto.normalizedMoney,
-          classificationProposal:
-              proposal is ApplicationSuccess<ClassificationProposal>
-              ? proposal.value
-              : null,
+          classificationProposal: proposal,
         );
       }),
     );

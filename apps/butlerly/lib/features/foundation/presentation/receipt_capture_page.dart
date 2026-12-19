@@ -42,6 +42,11 @@ final class _ReceiptSaveSnapshot {
     required this.amount,
     required this.currency,
     required this.merchantRaw,
+    required this.rawOcrMerchant,
+    required this.merchantExplicitlyCleared,
+    required this.merchantInferred,
+    required this.classificationInferred,
+    required this.rememberMerchant,
     required this.date,
     required this.paymentSourceId,
     required this.merchantId,
@@ -54,6 +59,11 @@ final class _ReceiptSaveSnapshot {
   final String amount;
   final String currency;
   final String merchantRaw;
+  final String? rawOcrMerchant;
+  final bool merchantExplicitlyCleared;
+  final bool merchantInferred;
+  final bool classificationInferred;
+  final bool rememberMerchant;
   final DateTime date;
   final String? paymentSourceId;
   final String? merchantId;
@@ -152,6 +162,10 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
   String? _paymentSourceId;
   final Set<String> _tagIds = {};
   bool _classificationOverridden = false;
+  bool _merchantExplicit = false;
+  bool _rememberMerchant = false;
+  bool _classificationPending = false;
+  String _lastClassificationDescription = '';
   int _classificationRequest = 0;
   List<Merchant> _merchants = const [];
   List<Category> _categories = const [];
@@ -193,38 +207,64 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     super.dispose();
   }
 
+  // A corrected OCR string is not a confirmed alias for the hidden original.
+  // Keep the OCR evidence, but never learn it from a materially edited field.
+  bool get _canRememberMerchant {
+    final raw = _ocrResult?.merchant?.trim();
+    return raw != null &&
+        normalizeMerchantName(raw).isNotEmpty &&
+        raw == _merchantRaw.text.trim() &&
+        finance.confirmedMerchantLearning != null;
+  }
+
   void _handleDescriptionChanged() {
-    if (_classificationOverridden) return;
+    final description = _merchantRaw.text.trim();
+    if (description == _lastClassificationDescription) return;
+    _lastClassificationDescription = description;
+    _rememberMerchant = false;
     unawaited(_refreshClassification());
   }
 
   Future<void> _refreshClassification() async {
     final request = ++_classificationRequest;
+    setState(() {
+      _classificationPending = true;
+      if (!_merchantExplicit) _merchantId = null;
+    });
     final result = await finance.proposeTransactionClassification(
-      merchantId: _merchantId == null ? null : MerchantId(_merchantId!),
-      description: _merchantRaw.text.trim(),
+      merchantId: _merchantExplicit && _merchantId != null
+          ? MerchantId(_merchantId!)
+          : null,
+      description: _merchantExplicit && _merchantId == null
+          ? null
+          : _merchantRaw.text.trim(),
+      paymentSourceId: _paymentSourceId == null
+          ? null
+          : PaymentSourceId(_paymentSourceId!),
     );
-    if (!mounted ||
-        request != _classificationRequest ||
-        _classificationOverridden) {
-      return;
-    }
-    if (result case ApplicationSuccess<ClassificationProposal>(
-      value: final proposal,
-    )) {
-      setState(() {
-        if (_merchantId == null && proposal.merchantId != null) {
-          _merchantId = proposal.merchantId!.value;
+    if (!mounted || request != _classificationRequest) return;
+    setState(() {
+      _classificationPending = false;
+      if (result case ApplicationSuccess<ClassificationProposal>(
+        value: final proposal,
+      )) {
+        if (!_merchantExplicit) _merchantId = proposal.merchantId?.value;
+        if (!_classificationOverridden) {
+          _categoryId = proposal.categoryId?.value;
+          _subcategoryId = proposal.subcategoryId?.value;
         }
-        _categoryId = proposal.categoryId?.value;
-        _subcategoryId = proposal.subcategoryId?.value;
-      });
-    }
+      }
+    });
   }
 
   Future<void> _selectMerchant(String? value) async {
-    setState(() => _merchantId = value);
-    if (!_classificationOverridden) await _refreshClassification();
+    if (_saving) return;
+    setState(() {
+      _merchantId = value;
+      _merchantExplicit = true;
+      _rememberMerchant = value != null && _canRememberMerchant;
+    });
+    await _refreshClassification();
   }
 
   Future<void> _load() async {
@@ -504,6 +544,11 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
       _source = stableSource;
       _ocrResult = null;
       _ocrNotice = null;
+      _merchantExplicit = false;
+      _rememberMerchant = false;
+      _classificationOverridden = false;
+      _categoryId = null;
+      _subcategoryId = null;
       _merchantRaw.clear();
       _amount.clear();
       _currency.text = _baseCurrency;
@@ -535,7 +580,6 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
                   result.date == null
             ? 'receiptExtractionIncomplete'
             : null;
-        _merchantId = _match(result.merchant);
         _paymentSourceId = paymentSourceId;
         _processing = false;
       });
@@ -1036,6 +1080,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     required String extractionToken,
     required _ReceiptSaveSnapshot snapshot,
     bool attachedToExisting = false,
+    bool mappingFailed = false,
   }) {
     notifyTransactionChanged();
     try {
@@ -1056,14 +1101,21 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     setState(() => _saving = false);
     _ownedErrorToast = null;
     // The root ScaffoldMessenger keeps this toast visible across route pop.
-    ButlerlyToast.success(
-      context,
-      context.l10n.text(
-        attachedToExisting
-            ? 'receiptAttachedSuccess'
-            : 'receiptTransactionSavedSuccess',
-      ),
-    );
+    if (mappingFailed) {
+      ButlerlyToast.info(
+        context,
+        context.l10n.text('receiptMerchantMappingNotSaved'),
+      );
+    } else {
+      ButlerlyToast.success(
+        context,
+        context.l10n.text(
+          attachedToExisting
+              ? 'receiptAttachedSuccess'
+              : 'receiptTransactionSavedSuccess',
+        ),
+      );
+    }
     if (_soundEnabled) {
       unawaited(
         attachedToExisting
@@ -1089,6 +1141,61 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     }
   }
 
+  ReceiptMerchantLearningIntent? _learningIntent(
+    _ReceiptSaveSnapshot snapshot,
+  ) {
+    final descriptor = snapshot.rawOcrMerchant?.trim();
+    if (!snapshot.rememberMerchant ||
+        descriptor == null ||
+        descriptor != snapshot.merchantRaw ||
+        normalizeMerchantName(descriptor).isEmpty ||
+        snapshot.merchantId == null) {
+      return null;
+    }
+    return ReceiptMerchantLearningIntent(
+      descriptor: descriptor,
+      merchantId: snapshot.merchantId!,
+      paymentSourceId: snapshot.paymentSourceId,
+    );
+  }
+
+  Future<bool> _learnConfirmedReceiptMerchant(
+    String captureId,
+    String transactionId,
+    _ReceiptSaveSnapshot snapshot,
+  ) {
+    if (widget.preparePendingReceipt != null ||
+        widget.rebindPendingReceipt != null) {
+      return evidenceStore.learnConfirmedReceiptMerchantWithinMutation(
+        transactionId,
+        _learningIntent(snapshot),
+      );
+    }
+    return evidenceStore.learnPendingReceiptMerchantWithinMutation(
+      captureId: captureId,
+      transactionId: transactionId,
+    );
+  }
+
+  Future<bool> _confirmReceiptSave(
+    String captureId,
+    String transactionId,
+    _ReceiptSaveSnapshot snapshot,
+  ) {
+    // Embedded test/capture providers own their private journal lifecycle.
+    if (widget.preparePendingReceipt != null ||
+        widget.rebindPendingReceipt != null) {
+      return captureId == transactionId && widget.rebindPendingReceipt == null
+          ? Future.value(true)
+          : _rebindPendingReceipt(captureId, transactionId);
+    }
+    return evidenceStore.confirmPendingReceiptSaveWithinMutation(
+      captureId: captureId,
+      transactionId: transactionId,
+      learningIntent: _learningIntent(snapshot),
+    );
+  }
+
   Future<void> _attachReceiptToExisting(
     TransactionDto transaction, {
     required _ReceiptSaveSnapshot snapshot,
@@ -1106,17 +1213,18 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     }
     setState(() => _saving = true);
     EvidenceItem? evidence;
+    var mappingFailed = false;
     try {
       await evidenceStore.runFinancialEvidenceMutation(() async {
-        if (!await _rebindPendingReceipt(captureId, transaction.id)) {
+        if (!await _confirmReceiptSave(captureId, transaction.id, snapshot)) {
           if (!await _restoreMissingReceiptJournal(captureId, preserved) ||
-              !await _rebindPendingReceipt(captureId, transaction.id)) {
+              !await _confirmReceiptSave(captureId, transaction.id, snapshot)) {
             throw StateError('Receipt capture journal is unavailable.');
           }
         }
         if (!await _markPendingReceiptCommitted(captureId, transaction.id)) {
           if (!await _restoreMissingReceiptJournal(captureId, preserved) ||
-              !await _rebindPendingReceipt(captureId, transaction.id) ||
+              !await _confirmReceiptSave(captureId, transaction.id, snapshot) ||
               !await _markPendingReceiptCommitted(captureId, transaction.id)) {
             throw StateError('Receipt capture journal is unavailable.');
           }
@@ -1126,6 +1234,18 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
           preserved,
           planned: _plannedPendingEvidence,
         );
+        if (evidence != null) {
+          mappingFailed = !await _learnConfirmedReceiptMerchant(
+            captureId,
+            transaction.id,
+            snapshot,
+          );
+          if (await _completePendingReceipt(captureId)) {
+            _pendingReceiptCaptureId = null;
+            _pendingReceiptTargetTransactionId = null;
+            _plannedPendingEvidence = null;
+          }
+        }
       });
     } catch (_) {
       evidence = null;
@@ -1138,31 +1258,14 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
       }
       return;
     }
-    if (await _completePendingReceipt(captureId)) {
-      _pendingReceiptCaptureId = null;
-      _pendingReceiptTargetTransactionId = null;
-      _plannedPendingEvidence = null;
-    }
     _finishCommittedSave(
+      mappingFailed: mappingFailed,
       evidence: committedEvidence,
       ocr: ocr,
       extractionToken: committedEvidence.id.value,
       snapshot: snapshot,
       attachedToExisting: true,
     );
-  }
-
-  String? _match(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return null;
-    final normalized = raw.trim().toLowerCase();
-    for (final merchant in _merchants) {
-      if (merchant.status != MerchantStatus.active) continue;
-      if (merchant.name.toLowerCase() == normalized ||
-          merchant.rawName?.toLowerCase() == normalized) {
-        return merchant.id.value;
-      }
-    }
-    return null;
   }
 
   String _iso(DateTime value) =>
@@ -1190,7 +1293,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
   }
 
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving || _classificationPending) return;
     final source = _source;
     final preserved = _preserved;
     if (source == null || preserved == null) {
@@ -1211,6 +1314,12 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
       amount: _amount.text.trim(),
       currency: _currency.text.trim().toUpperCase(),
       merchantRaw: _merchantRaw.text.trim(),
+      rawOcrMerchant: _ocrResult?.merchant,
+      merchantExplicitlyCleared: _merchantExplicit && _merchantId == null,
+      merchantInferred: !_merchantExplicit,
+      classificationInferred: !_classificationOverridden,
+      rememberMerchant:
+          _merchantExplicit && _rememberMerchant && _canRememberMerchant,
       date: _date!,
       paymentSourceId: _paymentSourceId,
       merchantId: _merchantId,
@@ -1250,9 +1359,9 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         description: snapshot.merchantRaw.isEmpty
             ? 'Receipt purchase'
             : snapshot.merchantRaw,
-        rawCounterparty: snapshot.merchantRaw.isEmpty
-            ? null
-            : snapshot.merchantRaw,
+        rawCounterparty:
+            snapshot.rawOcrMerchant ??
+            (snapshot.merchantRaw.isEmpty ? null : snapshot.merchantRaw),
         paymentSourceId: snapshot.paymentSourceId,
         merchantId: snapshot.merchantId,
         categoryId: snapshot.categoryId,
@@ -1334,6 +1443,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
 
       final token = DateTime.now().microsecondsSinceEpoch;
       final transactionId = _pendingReceiptCaptureId ?? 'transaction-$token';
+      var mappingFailed = false;
       final outcome = await evidenceStore.runFinancialEvidenceMutation(
         () async {
           final latestDuplicate = await finance.duplicateTransactionChecker
@@ -1375,6 +1485,24 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
               duplicateUnavailable: false,
             );
           }
+          if (widget.preparePendingReceipt == null &&
+              !await _confirmReceiptSave(
+                transactionId,
+                transactionId,
+                snapshot,
+              )) {
+            if (!await _restoreMissingReceiptJournal(
+                  transactionId,
+                  preserved,
+                ) ||
+                !await _confirmReceiptSave(
+                  transactionId,
+                  transactionId,
+                  snapshot,
+                )) {
+              throw StateError('Receipt capture journal is unavailable.');
+            }
+          }
           // Remember the immutable capture ID before the write. The
           // transaction may already be committed when any later step throws.
           attemptedTransactionId = transactionId;
@@ -1388,14 +1516,17 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
               ),
               transactionDate: _iso(snapshot.date),
               originalRepresentation: source.name,
-              rawCounterparty: snapshot.merchantRaw.isEmpty
-                  ? null
-                  : snapshot.merchantRaw,
+              rawCounterparty:
+                  snapshot.rawOcrMerchant ??
+                  (snapshot.merchantRaw.isEmpty ? null : snapshot.merchantRaw),
               description: snapshot.merchantRaw.isEmpty
                   ? 'Receipt purchase'
                   : snapshot.merchantRaw,
               notes: snapshot.notes.isEmpty ? null : snapshot.notes,
               merchantId: snapshot.merchantId,
+              merchantExplicitlyCleared: snapshot.merchantExplicitlyCleared,
+              merchantInferred: snapshot.merchantInferred,
+              classificationInferred: snapshot.classificationInferred,
               categoryId: snapshot.categoryId,
               subcategoryId: snapshot.subcategoryId,
               paymentSourceId: snapshot.paymentSourceId,
@@ -1423,6 +1554,11 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             planned: _plannedPendingEvidence,
           );
           if (attached != null) {
+            mappingFailed = !await _learnConfirmedReceiptMerchant(
+              transactionId,
+              result.value.id,
+              snapshot,
+            );
             if (await _completePendingReceipt(transactionId)) {
               _pendingReceiptCaptureId = null;
               _plannedPendingEvidence = null;
@@ -1485,6 +1621,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         return;
       }
       _finishCommittedSave(
+        mappingFailed: mappingFailed,
         evidence: outcome.evidence!,
         ocr: _ocrResult,
         extractionToken: token.toString(),
@@ -1543,6 +1680,19 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             clearLabel: context.l10n.text('clear'),
             onChanged: (value) => _selectMerchant(value),
           ),
+          if (_merchantExplicit && _merchantId != null && _canRememberMerchant)
+            CheckboxListTile(
+              value: _rememberMerchant,
+              contentPadding: EdgeInsets.zero,
+              onChanged: _saving
+                  ? null
+                  : (value) =>
+                        setState(() => _rememberMerchant = value ?? false),
+              title: Text(context.l10n.text('rememberMerchantMapping')),
+              subtitle: Text(
+                context.l10n.text('rememberMerchantMappingDescription'),
+              ),
+            ),
           SizedBox(height: fieldGap),
           ButlerlyAmountField(
             controller: _amount,
@@ -1630,7 +1780,12 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             sources: _sources,
             value: _paymentSourceId,
             onChanged: (value) {
-              if (!_saving) setState(() => _paymentSourceId = value);
+              if (_saving) return;
+              setState(() {
+                _paymentSourceId = value;
+                _rememberMerchant = false;
+              });
+              unawaited(_refreshClassification());
             },
           ),
           SizedBox(height: fieldGap),
@@ -1696,7 +1851,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             ),
           const SizedBox(height: ButlerlySpacing.section),
           FilledButton(
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || _classificationPending ? null : _save,
             child: Text(
               _saving
                   ? context.l10n.text('saving')

@@ -21,6 +21,7 @@ export 'src/use_cases/home_period_use_case.dart';
 export 'src/use_cases/home_overview_use_case.dart';
 export 'src/use_cases/statement_use_cases.dart';
 export 'src/use_cases/classification_use_cases.dart';
+export 'src/use_cases/confirmed_merchant_learning.dart';
 export 'src/use_cases/duplicate_transaction_use_cases.dart';
 export 'src/use_cases/duplicate_review_use_cases.dart';
 export 'src/repositories/duplicate_reviewing_transaction_repository.dart';

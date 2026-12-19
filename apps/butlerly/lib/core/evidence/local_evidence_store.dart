@@ -9,6 +9,7 @@ import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
 import 'package:butlerly_database/butlerly_database.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
+import 'package:cryptography/cryptography.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:path/path.dart' as path;
 
@@ -40,6 +41,56 @@ final class PendingReceiptCapture {
   final String transactionId;
   final PreservedEvidenceSource source;
   final EvidenceItem plannedEvidence;
+}
+
+/// Explicit receipt learning confirmation, bound to the capture journal and
+/// its target. A missing intent means no learning was authorized.
+final class ReceiptMerchantLearningIntent {
+  const ReceiptMerchantLearningIntent({
+    required this.descriptor,
+    required this.merchantId,
+    required this.paymentSourceId,
+    this.ownershipRevision,
+  });
+
+  final String descriptor;
+  final String merchantId;
+  final String? paymentSourceId;
+  final String? ownershipRevision;
+
+  Map<String, dynamic> toJson() => {
+    'descriptor': descriptor,
+    'merchantId': merchantId,
+    'paymentSourceId': paymentSourceId,
+    'ownershipRevision': ownershipRevision,
+  };
+
+  static ReceiptMerchantLearningIntent? fromJson(Object? value) {
+    if (value == null) return null;
+    if (value is! Map<String, dynamic> ||
+        value['descriptor'] is! String ||
+        value['merchantId'] is! String ||
+        (value['paymentSourceId'] != null &&
+            value['paymentSourceId'] is! String) ||
+        (value['ownershipRevision'] != null &&
+            value['ownershipRevision'] is! String)) {
+      throw const FormatException('Invalid receipt merchant learning intent.');
+    }
+    final descriptor = value['descriptor'] as String;
+    final merchantId = value['merchantId'] as String;
+    final source = value['paymentSourceId'] as String?;
+    if (normalizeMerchantName(descriptor).isEmpty ||
+        merchantId.trim().isEmpty ||
+        (source != null && source.trim().isEmpty)) {
+      throw const FormatException('Invalid receipt merchant learning intent.');
+    }
+    return ReceiptMerchantLearningIntent(
+      descriptor: descriptor,
+      merchantId: merchantId,
+      paymentSourceId: source,
+      ownershipRevision: value['ownershipRevision'] as String?,
+    );
+  }
 }
 
 final class PendingGenericCapture {
@@ -1765,8 +1816,163 @@ final class LocalEvidenceStore {
     _validatePendingReceiptManifest(decoded);
     decoded['transactionId'] = transactionId;
     decoded[_receiptCaptureStateKey] = _receiptCaptureTransactionCommitted;
-    await manifest.writeAsString(jsonEncode(decoded), flush: true);
+    await _writePendingCaptureManifestAtomically(manifest, decoded);
     return true;
+  }
+
+  /// Bind the approved save target and mapping intent in one journal write,
+  /// before creating a transaction or attaching to an existing one. Repeated
+  /// saves replace the intent, including an explicit opt-out.
+  Future<bool> confirmPendingReceiptSaveWithinMutation({
+    required String captureId,
+    required String transactionId,
+    required ReceiptMerchantLearningIntent? learningIntent,
+  }) async {
+    final manifest = await _pendingReceiptManifestFor(captureId);
+    if (!await manifest.exists()) return false;
+    final decoded = jsonDecode(await manifest.readAsString());
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Invalid pending receipt manifest.');
+    }
+    _validatePendingReceiptManifest(decoded);
+    final state = decoded[_receiptCaptureStateKey];
+    if (state == _receiptCaptureCancelled ||
+        state == _receiptCaptureCompleted) {
+      return false;
+    }
+    decoded['transactionId'] = transactionId;
+    if (learningIntent == null) {
+      decoded.remove('merchantLearningIntent');
+    } else {
+      final intentJson = learningIntent.toJson();
+      try {
+        intentJson['ownershipRevision'] = await _receiptOwnershipRevision(
+          learningIntent,
+        );
+      } catch (_) {
+        // Receipt evidence can still be saved; an unguarded mapping must not
+        // be applied by either the live save or a subsequent recovery.
+        intentJson['ownershipRevision'] = null;
+      }
+      decoded['merchantLearningIntent'] = intentJson;
+    }
+    await _writePendingCaptureManifestAtomically(manifest, decoded);
+    return true;
+  }
+
+  Future<String> _receiptOwnershipRevision(
+    ReceiptMerchantLearningIntent intent,
+  ) async {
+    final snapshot =
+        await SqliteMerchantAliasRepository(
+          data.database.persistenceDatabase,
+        ).confirmedMappingRevision(
+          merchantId: MerchantId(intent.merchantId),
+          paymentSourceId: intent.paymentSourceId == null
+              ? null
+              : PaymentSourceId(intent.paymentSourceId!),
+          descriptor: intent.descriptor,
+        );
+    return base64Encode((await Sha256().hash(utf8.encode(snapshot))).bytes);
+  }
+
+  /// The production save uses the same durable intent and ownership guard
+  /// as recovery, rather than rebuilding an authorization from current state.
+  Future<bool> learnPendingReceiptMerchantWithinMutation({
+    required String captureId,
+    required String transactionId,
+  }) async {
+    try {
+      final manifest = await _pendingReceiptManifestFor(captureId);
+      final decoded = jsonDecode(await manifest.readAsString());
+      if (decoded is! Map<String, dynamic>) return false;
+      _validatePendingReceiptManifest(decoded);
+      if (decoded['transactionId'] != transactionId) return false;
+      final intent = ReceiptMerchantLearningIntent.fromJson(
+        decoded['merchantLearningIntent'],
+      );
+      if (intent != null &&
+          (intent.ownershipRevision == null ||
+              intent.ownershipRevision !=
+                  await _receiptOwnershipRevision(intent))) {
+        return false;
+      }
+      return await learnConfirmedReceiptMerchantWithinMutation(
+        transactionId,
+        intent,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Apply only a live, explicitly confirmed mapping against the durable target.
+  /// The shared learning service checks ownership and uses stable identities,
+  /// so replay after a process stop cannot create duplicate mappings.
+  Future<bool> learnConfirmedReceiptMerchantWithinMutation(
+    String transactionId,
+    ReceiptMerchantLearningIntent? intent,
+  ) async {
+    if (intent == null) return true;
+    final learning = finance.confirmedMerchantLearning;
+    if (learning == null) return false;
+    try {
+      final target = await finance.getTransaction.call(transactionId);
+      if (target is! ApplicationSuccess<TransactionDto> ||
+          target.value.status != TransactionStatus.active.name ||
+          target.value.merchantId != intent.merchantId ||
+          target.value.paymentSourceId != intent.paymentSourceId) {
+        return false;
+      }
+      final selected = MerchantId(intent.merchantId);
+      final scope = intent.paymentSourceId == null
+          ? null
+          : PaymentSourceId(intent.paymentSourceId!);
+      final plan = await learning.prepare(
+        selected: selected,
+        descriptor: intent.descriptor,
+        paymentSourceId: scope,
+        explicitlySelected: true,
+      );
+      await learning.commit(
+        plan: plan,
+        merchantId: selected,
+        paymentSourceId: scope,
+        descriptor: intent.descriptor,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _recoverReceiptMerchantLearning(
+    Map<String, dynamic> decoded,
+    String transactionId,
+  ) async {
+    final intent = ReceiptMerchantLearningIntent.fromJson(
+      decoded['merchantLearningIntent'],
+    );
+    if (intent != null) {
+      if (intent.ownershipRevision == null) {
+        throw StateError('Receipt merchant learning ownership is unverified.');
+      }
+      if (intent.ownershipRevision != await _receiptOwnershipRevision(intent)) {
+        // Either this intent already committed, or a newer catalog change
+        // superseded it. In both cases never re-authorize the old mapping.
+        return;
+      }
+    }
+    if (!await learnConfirmedReceiptMerchantWithinMutation(
+      transactionId,
+      intent,
+    )) {
+      // Leave the journal and source recoverable for explicit retry or
+      // dismissal rather than silently losing a requested mapping.
+      throw StateError(
+        'Confirmed receipt merchant learning could not recover.',
+      );
+    }
   }
 
   Future<bool> completePendingReceiptCapture(String transactionId) =>
@@ -2010,6 +2216,7 @@ final class LocalEvidenceStore {
             )) {
               throw StateError('Committed receipt source is unavailable.');
             }
+            await _recoverReceiptMerchantLearning(decoded, transactionId);
             await _discardPendingReceiptJournal(entity, localFileName);
             recovered++;
             continue;
@@ -2056,6 +2263,7 @@ final class LocalEvidenceStore {
           if (attached is! ApplicationSuccess<EvidenceItem>) {
             throw StateError('Receipt evidence attachment failed.');
           }
+          await _recoverReceiptMerchantLearning(decoded, transactionId);
           await _discardPendingReceiptJournal(entity, localFileName);
           recovered++;
         } on Object catch (error) {
@@ -2602,6 +2810,7 @@ final class LocalEvidenceStore {
   }
 
   void _validatePendingReceiptManifest(Map<String, dynamic> decoded) {
+    ReceiptMerchantLearningIntent.fromJson(decoded['merchantLearningIntent']);
     final transactionId = decoded['transactionId'];
     final evidenceId = decoded['evidenceId'];
     final localFileName = decoded['localFileName'];
