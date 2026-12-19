@@ -6058,10 +6058,7 @@ void main() {
       (stored as ApplicationSuccess<List<Merchant>>).value.single.name,
       'Corner Market',
     );
-    expect(
-      stored.value.single.rawName,
-      'CORNER STORE #12',
-    );
+    expect(stored.value.single.rawName, 'CORNER STORE #12');
   });
 
   testWidgets('merchant editor cannot expand a source-scoped alias globally', (
@@ -6097,7 +6094,33 @@ void main() {
         MerchantNormalizationPattern(
           id: MerchantNormalizationPatternId('pattern.editor.${status.name}'),
           merchantId: merchant.id,
-          pattern: r'^STORE #[0-9]+
+          pattern: r'^STORE #[0-9]+$',
+          kind: MerchantPatternKind.regex,
+          paymentSourceId: PaymentSourceId('source.editor'),
+          provenance: MerchantAliasProvenance.userConfirmed,
+          status: status,
+          createdAt: now,
+          updatedAt: now,
+        ),
+    ];
+    for (final pattern in patterns) {
+      await merchantPatterns.save(pattern);
+    }
+    final created = await finance.createTransaction(
+      CreateTransactionCommand(
+        id: 'merchant-editor-history',
+        provenanceId: 'merchant-editor-history-provenance',
+        timing: KnownTransactionTime(now),
+        money: Money(
+          amount: DecimalValue.parse('10'),
+          currency: CurrencyCode('USD'),
+        ),
+        direction: TransactionDirection.expense,
+        merchantId: merchant.id,
+      ),
+    );
+    expect(created, isA<ApplicationSuccess<TransactionDto>>());
+
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: MasterDataPage())),
     );
@@ -6129,7 +6152,9 @@ void main() {
     final savedPatterns = await merchantPatterns.listForMerchant(merchant.id);
     expect(savedPatterns, hasLength(patterns.length));
     for (final original in patterns) {
-      final saved = savedPatterns.singleWhere((value) => value.id == original.id);
+      final saved = savedPatterns.singleWhere(
+        (value) => value.id == original.id,
+      );
       expect(saved.pattern, original.pattern);
       expect(saved.normalizedPattern, original.normalizedPattern);
       expect(saved.kind, original.kind);
