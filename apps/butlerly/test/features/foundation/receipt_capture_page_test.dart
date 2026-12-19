@@ -7,6 +7,7 @@ import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/core/evidence/local_ocr_service.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
+import 'package:butlerly/design_system/components/butlerly_transaction_controls.dart';
 import 'package:butlerly/features/foundation/presentation/receipt_capture_page.dart';
 import 'package:butlerly/features/foundation/presentation/transaction_master_data.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -22,12 +23,107 @@ import '../transactions/transaction_lifecycle_test.dart'
     show
         MemoryCategories,
         MemoryEvidence,
+        MemoryMerchantAliases,
         MemoryMerchants,
         MemoryPaymentSources,
         MemoryTags,
         MemoryUserPreferences;
 
 void main() {
+  testWidgets('receipt merchant inference follows source and explicit choice', (
+    tester,
+  ) async {
+    final source = PaymentSource(
+      id: PaymentSourceId('scoped-card'),
+      name: 'Card',
+      type: PaymentSourceType.card,
+    );
+    final merchant = Merchant(
+      id: MerchantId('scoped-merchant'),
+      name: 'Warehouse',
+      aliases: [
+        MerchantAlias(
+          id: MerchantAliasId('scoped-receipt-alias'),
+          merchantId: MerchantId('scoped-merchant'),
+          alias: 'Test Merchant',
+          paymentSourceId: source.id,
+          provenance: MerchantAliasProvenance.userConfirmed,
+          createdAt: DateTime.utc(2026, 9, 1),
+          updatedAt: DateTime.utc(2026, 9, 1),
+        ),
+      ],
+    );
+    final sources = MemoryPaymentSources();
+    final merchants = MemoryMerchants();
+    final aliases = MemoryMerchantAliases();
+    await sources.save(source);
+    await merchants.save(merchant);
+    final finance = FinanceServices(
+      _ReceiptTransactionRepository(),
+      sources,
+      merchants,
+      MemoryCategories(),
+      MemoryTags(),
+      MemoryEvidence(),
+      MemoryUserPreferences(),
+      merchantAliases: aliases,
+    );
+    final path = _fixturePath();
+    _resetView(tester);
+    await tester.pumpWidget(
+      _localizedApp(
+        ReceiptCapturePage(
+          finance: finance,
+          evidenceStore: _evidenceStore(finance),
+          pickImage: (_) async => XFile(path, name: 'receipt.png'),
+          preserveEvidence: (_) async => _preservedReceipt,
+          fileForPreserved: (_) async => File(path),
+          preparePendingReceipt: (_, _) async {},
+          ocr: (_) async => _recognizedReceipt(),
+          loadInitialData: () async => ReceiptCaptureInitialData(
+            preference: null,
+            snapshot: TransactionMasterDataSnapshot(
+              presentation: const TransactionMasterData(),
+              merchants: [merchant],
+              categories: const [],
+              tags: const [],
+              paymentSources: [source],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _captureAndAcceptReceipt(tester);
+    ButlerlyMerchantSelector selector() => tester.widget(
+      find.byType(ButlerlyMerchantSelector),
+    );
+    ButlerlyPaymentSourceSelector paymentSelector() => tester.widget(
+      find.byType(ButlerlyPaymentSourceSelector),
+    );
+    expect(selector().value, isNull);
+    paymentSelector().onChanged(source.id.value);
+    await tester.pumpAndSettle();
+    expect(selector().value, merchant.id.value);
+    paymentSelector().onChanged(null);
+    await tester.pumpAndSettle();
+    expect(selector().value, isNull);
+    selector().onChanged(merchant.id.value);
+    await tester.pumpAndSettle();
+    expect(selector().value, merchant.id.value);
+    paymentSelector().onChanged(source.id.value);
+    await tester.pumpAndSettle();
+    expect(selector().value, merchant.id.value);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    selector().onChanged(null);
+    await tester.pumpAndSettle();
+    expect(selector().value, isNull);
+    expect(aliases.values, isEmpty);
+  });
+
   for (final (failure, message) in <(OcrFailureCode?, String)>[
     (null, 'Amount needs review'),
     (
