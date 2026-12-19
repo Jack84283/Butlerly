@@ -123,8 +123,8 @@ final class CreateReceiptTransaction {
           categoryId: inferCategory
               ? proposal?.categoryId
               : CategoryId(command.categoryId!),
-          subcategoryId: !command.classificationInferred &&
-                  command.subcategoryId != null
+          subcategoryId:
+              !command.classificationInferred && command.subcategoryId != null
               ? CategoryId(command.subcategoryId!)
               : inferCategory
               ? proposal?.subcategoryId
@@ -165,7 +165,8 @@ final class CreateReceiptTransaction {
                       before.merchantId == after.merchantId) {
                     return after;
                   }
-                  final fixedMerchant = explicitMerchant || ruleMerchantAssigned;
+                  final fixedMerchant =
+                      explicitMerchant || ruleMerchantAssigned;
                   proposal = await classify(
                     fixedMerchant ? after.merchantId : null,
                     after.paymentSourceId,
