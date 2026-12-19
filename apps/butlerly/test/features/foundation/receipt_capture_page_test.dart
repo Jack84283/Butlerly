@@ -95,12 +95,10 @@ void main() {
     );
     await tester.pump();
     await _captureAndAcceptReceipt(tester);
-    ButlerlyMerchantSelector selector() => tester.widget(
-      find.byType(ButlerlyMerchantSelector),
-    );
-    ButlerlyPaymentSourceSelector paymentSelector() => tester.widget(
-      find.byType(ButlerlyPaymentSourceSelector),
-    );
+    ButlerlyMerchantSelector selector() =>
+        tester.widget(find.byType(ButlerlyMerchantSelector));
+    ButlerlyPaymentSourceSelector paymentSelector() =>
+        tester.widget(find.byType(ButlerlyPaymentSourceSelector));
     expect(selector().value, isNull);
     paymentSelector().onChanged(source.id.value);
     await tester.pumpAndSettle();
