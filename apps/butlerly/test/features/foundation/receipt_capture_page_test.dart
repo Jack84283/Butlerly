@@ -288,7 +288,9 @@ void main() {
         await tester.pumpAndSettle();
       }
       tester
-          .widget<ButlerlyMerchantSelector>(find.byType(ButlerlyMerchantSelector))
+          .widget<ButlerlyMerchantSelector>(
+            find.byType(ButlerlyMerchantSelector),
+          )
           .onChanged(selected.id.value);
       await tester.pumpAndSettle();
       final remember = find.byType(CheckboxListTile);
