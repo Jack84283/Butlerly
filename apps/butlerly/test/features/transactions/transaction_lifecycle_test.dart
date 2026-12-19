@@ -6053,9 +6053,8 @@ void main() {
 
     expect(await merchantAliases.listForMerchant(merchant.id), isEmpty);
     expect(await merchantPatterns.listForMerchant(merchant.id), isEmpty);
-    final stored = (await finance.listMerchants()
-            as ApplicationSuccess<List<Merchant>>)
-        .value;
+    final result = await finance.listMerchants();
+    final stored = (result as ApplicationSuccess<List<Merchant>>).value;
     expect(stored.single.name, 'Corner Market');
     expect(stored.single.rawName, 'CORNER STORE #12');
   });
@@ -6139,7 +6138,9 @@ void main() {
     final savedAliases = await merchantAliases.listForMerchant(merchant.id);
     expect(savedAliases, hasLength(2));
     for (final original in [globalAlias, scopedAlias]) {
-      final saved = savedAliases.singleWhere((value) => value.id == original.id);
+      final saved = savedAliases.singleWhere(
+        (value) => value.id == original.id,
+      );
       expect(saved.alias, original.alias);
       expect(saved.normalizedAlias, original.normalizedAlias);
       expect(saved.paymentSourceId, original.paymentSourceId);

@@ -106,6 +106,96 @@ void main() {
     expect(await upgraded.passesIntegrityCheck(), isTrue);
   });
 
+  test('merchant rename preserves persisted mappings and history', () async {
+    final directory = await Directory.systemTemp.createTemp('butlerly-rename-');
+    final database = ButlerlyDatabase(
+      factory: databaseFactoryFfi,
+      path: '${directory.path}/rename.db',
+      schemaSql: await File('database/schema/v1.sql').readAsString(),
+    );
+    addTearDown(() async {
+      await database.close();
+      await directory.delete(recursive: true);
+    });
+    await database.open();
+    final merchants = SqliteMerchantRepository(database);
+    final id = MerchantId('merchant');
+    final source = PaymentSourceId('card');
+    final now = DateTime.utc(2026, 12, 17);
+    await merchants.save(Merchant(id: id, name: 'Original'));
+    await SqlitePaymentSourceRepository(database).save(
+      PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card),
+    );
+    final aliases = SqliteMerchantAliasRepository(database);
+    for (final scope in [null, source]) {
+      await aliases.save(
+        MerchantAlias(
+          id: MerchantAliasId('alias.${scope?.value ?? 'global'}'),
+          merchantId: id,
+          alias: 'COSTCO WHSE #123',
+          paymentSourceId: scope,
+          provenance: MerchantAliasProvenance.userConfirmed,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+    final patterns = SqliteMerchantNormalizationPatternRepository(database);
+    for (final status in MerchantMatchingStatus.values) {
+      await patterns.save(
+        MerchantNormalizationPattern(
+          id: MerchantNormalizationPatternId('regex.${status.name}'),
+          merchantId: id,
+          pattern: confirmedMerchantRegexCandidate(
+            status == MerchantMatchingStatus.active
+                ? 'COSTCO WHSE #123'
+                : 'COSTCO GAS #123',
+          )!,
+          kind: MerchantPatternKind.regex,
+          paymentSourceId: source,
+          provenance: MerchantAliasProvenance.userConfirmed,
+          status: status,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+    await database.connection.insert('transactions', {
+      'id': 'history',
+      'occurred_at': now.toIso8601String(),
+      'amount_coefficient': '100',
+      'amount_scale': 2,
+      'currency': 'USD',
+      'direction': 'expense',
+      'source_type': 'userEntry',
+      'status': 'active',
+      'merchant_id': id.value,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+    const tables = [
+      'merchant_aliases',
+      'merchant_normalization_patterns',
+      'transactions',
+    ];
+    final before = {
+      for (final table in tables)
+        table: await database.connection.query(table, orderBy: 'id'),
+    };
+    await merchants.save(Merchant(id: id, name: 'Renamed'));
+    await database.close();
+    await database.open();
+    expect((await merchants.findById(id))!.name, 'Renamed');
+    for (final table in tables) {
+      expect(
+        await database.connection.query(table, orderBy: 'id'),
+        before[table],
+        reason: table,
+      );
+    }
+    expect(await database.passesIntegrityCheck(), isTrue);
+  });
+
   test('learned ownership transfer rolls back on a failed regex write', () async {
     final directory = await Directory.systemTemp.createTemp('butlerly-learn-');
     final database = ButlerlyDatabase(
