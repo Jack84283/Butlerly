@@ -252,26 +252,26 @@ final class SqliteMerchantAliasRepository
               whereArgs: whereArgs,
             );
           } else {
-            // Older builds could create a second learned identity for a mapping
-            // that already had an archived record. Keep the original archive
-            // and retire only the duplicate generated alias under the same CAS.
+            // A second archived identity would violate the alias constraint.
+            // Retire only the active app-generated alias under the same CAS;
+            // preserve manual and other protected predecessors byte-for-byte.
             final predecessor = _alias(archived.single);
-            if (predecessor.provenance !=
-                    MerchantAliasProvenance.userConfirmed ||
-                !predecessor.id.value.startsWith('statement-alias.')) {
-              _learningConflict();
-            }
             count = await tx.delete(
               'merchant_aliases',
               where: where,
               whereArgs: whereArgs,
             );
-            await tx.update(
-              'merchant_aliases',
-              {'updated_at': at.toUtc().toIso8601String()},
-              where: 'id = ?',
-              whereArgs: [predecessor.id.value],
-            );
+            if (count == 1 &&
+                predecessor.provenance ==
+                    MerchantAliasProvenance.userConfirmed &&
+                predecessor.id.value.startsWith('statement-alias.')) {
+              await tx.update(
+                'merchant_aliases',
+                {'updated_at': at.toUtc().toIso8601String()},
+                where: 'id = ?',
+                whereArgs: [predecessor.id.value],
+              );
+            }
           }
           if (count != 1) _learningConflict();
         }
