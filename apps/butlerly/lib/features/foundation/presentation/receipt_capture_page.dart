@@ -1141,53 +1141,49 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     }
   }
 
-  /// Called only inside the financial evidence mutation, after durable
-  /// attachment and before retiring the capture journal. The live transaction
-  /// must agree with the explicit merchant and payment source in the draft.
+  ReceiptMerchantLearningIntent? _learningIntent(
+    _ReceiptSaveSnapshot snapshot,
+  ) {
+    final descriptor = snapshot.rawOcrMerchant?.trim();
+    if (!snapshot.rememberMerchant ||
+        descriptor == null ||
+        descriptor != snapshot.merchantRaw ||
+        normalizeMerchantName(descriptor).isEmpty ||
+        snapshot.merchantId == null) {
+      return null;
+    }
+    return ReceiptMerchantLearningIntent(
+      descriptor: descriptor,
+      merchantId: snapshot.merchantId!,
+      paymentSourceId: snapshot.paymentSourceId,
+    );
+  }
+
   Future<bool> _learnConfirmedReceiptMerchant(
     String transactionId,
     _ReceiptSaveSnapshot snapshot,
-  ) async {
-    if (!snapshot.rememberMerchant) return true;
-    final learning = finance.confirmedMerchantLearning;
-    final descriptor = snapshot.rawOcrMerchant?.trim();
-    if (learning == null ||
-        descriptor == null ||
-        normalizeMerchantName(descriptor).isEmpty ||
-        descriptor != snapshot.merchantRaw ||
-        snapshot.merchantId == null) {
-      return false;
+  ) => evidenceStore.learnConfirmedReceiptMerchantWithinMutation(
+    transactionId,
+    _learningIntent(snapshot),
+  );
+
+  Future<bool> _confirmReceiptSave(
+    String captureId,
+    String transactionId,
+    _ReceiptSaveSnapshot snapshot,
+  ) {
+    // Embedded test/capture providers own their private journal lifecycle.
+    if (widget.preparePendingReceipt != null ||
+        widget.rebindPendingReceipt != null) {
+      return captureId == transactionId && widget.rebindPendingReceipt == null
+          ? Future.value(true)
+          : _rebindPendingReceipt(captureId, transactionId);
     }
-    try {
-      final target = await finance.getTransaction.call(transactionId);
-      if (target is! ApplicationSuccess<TransactionDto> ||
-          target.value.status != TransactionStatus.active.name ||
-          target.value.merchantId != snapshot.merchantId ||
-          target.value.paymentSourceId != snapshot.paymentSourceId) {
-        return false;
-      }
-      final selected = MerchantId(snapshot.merchantId!);
-      final scope = snapshot.paymentSourceId == null
-          ? null
-          : PaymentSourceId(snapshot.paymentSourceId!);
-      final plan = await learning.prepare(
-        selected: selected,
-        descriptor: descriptor,
-        paymentSourceId: scope,
-        explicitlySelected: true,
-      );
-      await learning.commit(
-        plan: plan,
-        merchantId: selected,
-        paymentSourceId: scope,
-        descriptor: descriptor,
-      );
-      return true;
-    } catch (_) {
-      // The receipt is durably attached. A mapping failure must not roll it
-      // back or cause a duplicate payment on retry.
-      return false;
-    }
+    return evidenceStore.confirmPendingReceiptSaveWithinMutation(
+      captureId: captureId,
+      transactionId: transactionId,
+      learningIntent: _learningIntent(snapshot),
+    );
   }
 
   Future<void> _attachReceiptToExisting(
@@ -1210,15 +1206,19 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     var mappingFailed = false;
     try {
       await evidenceStore.runFinancialEvidenceMutation(() async {
-        if (!await _rebindPendingReceipt(captureId, transaction.id)) {
+        if (!await _confirmReceiptSave(captureId, transaction.id, snapshot)) {
           if (!await _restoreMissingReceiptJournal(captureId, preserved) ||
-              !await _rebindPendingReceipt(captureId, transaction.id)) {
+              !await _confirmReceiptSave(captureId, transaction.id, snapshot)) {
             throw StateError('Receipt capture journal is unavailable.');
           }
         }
         if (!await _markPendingReceiptCommitted(captureId, transaction.id)) {
           if (!await _restoreMissingReceiptJournal(captureId, preserved) ||
-              !await _rebindPendingReceipt(captureId, transaction.id) ||
+              !await _confirmReceiptSave(
+                captureId,
+                transaction.id,
+                snapshot,
+              ) ||
               !await _markPendingReceiptCommitted(captureId, transaction.id)) {
             throw StateError('Receipt capture journal is unavailable.');
           }
@@ -1477,6 +1477,21 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
               duplicateConflict: true,
               duplicateUnavailable: false,
             );
+          }
+          if (widget.preparePendingReceipt == null &&
+              !await _confirmReceiptSave(
+                transactionId,
+                transactionId,
+                snapshot,
+              )) {
+            if (!await _restoreMissingReceiptJournal(transactionId, preserved) ||
+                !await _confirmReceiptSave(
+                  transactionId,
+                  transactionId,
+                  snapshot,
+                )) {
+              throw StateError('Receipt capture journal is unavailable.');
+            }
           }
           // Remember the immutable capture ID before the write. The
           // transaction may already be committed when any later step throws.

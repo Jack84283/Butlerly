@@ -4,8 +4,13 @@ import 'dart:io';
 import 'package:butlerly/core/data/local_backup_manager.dart';
 import 'package:butlerly/core/data/local_data_manager.dart';
 import 'package:butlerly/core/database/local_database.dart';
+import 'package:butlerly/core/di/finance_services.dart';
+import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly_database/butlerly_database.dart';
+import 'package:butlerly_finance_application/butlerly_finance_application.dart';
+import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -13,6 +18,213 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(sqfliteFfiInit);
+
+  for (final stage in [
+    'before-marker',
+    'after-attachment',
+    'after-learning',
+    'existing-target',
+    'opt-out',
+  ]) {
+    test('receipt merchant learning recovery: $stage', () async {
+      final fixture = await _Fixture.create();
+      addTearDown(fixture.dispose);
+      final database = fixture.database;
+      final data = LocalDataManager(
+        database,
+        documentsDirectory: Directory(
+          path.join(fixture.root.path, 'documents'),
+        ),
+        localEvidenceDirectory: fixture.evidence,
+      );
+      FinanceServices buildFinance() {
+        final db = database.persistenceDatabase;
+        return FinanceServices(
+          SqliteTransactionRepository(db),
+          SqlitePaymentSourceRepository(db),
+          SqliteMerchantRepository(db),
+          SqliteCategoryRepository(db),
+          SqliteTagRepository(db),
+          SqliteEvidenceRepository(db),
+          SqliteUserPreferenceRepository(db),
+          merchantAliases: SqliteMerchantAliasRepository(db),
+          merchantNormalizationPatterns:
+              SqliteMerchantNormalizationPatternRepository(db),
+        );
+      }
+
+      const merchantId = 'merchant.receipt-recovery-test';
+      const sourceId = 'source.receipt-recovery-test';
+      const captureId = 'receipt-recovery-test';
+      const descriptor = 'RECOVERY SHOP 8482';
+      final targetId = stage == 'existing-target'
+          ? 'receipt-existing-target'
+          : captureId;
+      final db = database.persistenceDatabase;
+      await SqliteMerchantRepository(db).save(
+        Merchant(id: MerchantId(merchantId), name: 'Recovery Merchant'),
+      );
+      await SqlitePaymentSourceRepository(db).save(
+        PaymentSource(
+          id: PaymentSourceId(sourceId),
+          name: 'Recovery Card',
+          type: PaymentSourceType.card,
+        ),
+      );
+      final finance = buildFinance();
+      final store = LocalEvidenceStore(data, finance);
+      Future<void> createTarget() async {
+        final result = await finance.createReceiptTransaction(
+          ReceiptTransactionCommand(
+            id: targetId,
+            provenanceId: 'receipt-recovery-provenance',
+            money: Money(
+              amount: DecimalValue.parse('12.34'),
+              currency: CurrencyCode('USD'),
+            ),
+            transactionDate: '2026-12-18',
+            originalRepresentation: 'receipt.png',
+            merchantId: merchantId,
+            paymentSourceId: sourceId,
+            description: descriptor,
+            rawCounterparty: descriptor,
+          ),
+        );
+        expect(result, isA<ApplicationSuccess<TransactionDto>>());
+      }
+
+      if (stage == 'existing-target') await createTarget();
+      final image = File(path.join(fixture.root.path, 'receipt.png'));
+      await image.writeAsBytes([1, 2, 3, 4]);
+      final source = await store.preserve(
+        XFile(image.path),
+        captureKind: 'receipt',
+      );
+      final planned = await store.preparePendingReceiptCapture(
+        transactionId: captureId,
+        source: source,
+      );
+      const intent = ReceiptMerchantLearningIntent(
+        descriptor: descriptor,
+        merchantId: merchantId,
+        paymentSourceId: sourceId,
+      );
+      expect(
+        await store.runFinancialEvidenceMutation(
+          () => store.confirmPendingReceiptSaveWithinMutation(
+            captureId: captureId,
+            transactionId: targetId,
+            learningIntent: intent,
+          ),
+        ),
+        isTrue,
+      );
+      if (stage == 'opt-out') {
+        expect(
+          await store.runFinancialEvidenceMutation(
+            () => store.confirmPendingReceiptSaveWithinMutation(
+              captureId: captureId,
+              transactionId: targetId,
+              learningIntent: null,
+            ),
+          ),
+          isTrue,
+        );
+      }
+      if (stage != 'existing-target') await createTarget();
+      if (stage == 'after-attachment' || stage == 'after-learning') {
+        expect(
+          await store.markPendingReceiptCaptureTransactionCommitted(
+            captureId: captureId,
+            transactionId: targetId,
+          ),
+          isTrue,
+        );
+        expect(
+          await store.attachPreservedAndReturn(
+            transactionId: targetId,
+            source: source,
+            planned: planned,
+          ),
+          isNotNull,
+        );
+        if (stage == 'after-learning') {
+          expect(
+            await store.runFinancialEvidenceMutation(
+              () => store.learnConfirmedReceiptMerchantWithinMutation(
+                targetId,
+                intent,
+              ),
+            ),
+            isTrue,
+          );
+        }
+      }
+
+      await database.close();
+      await database.initialize();
+      final restarted = buildFinance();
+      final restartedStore = LocalEvidenceStore(data, restarted);
+      expect(await restartedStore.recoverPendingReceiptCaptures(), 1);
+      expect(await restartedStore.recoverPendingReceiptCaptures(), 0);
+      expect(await restartedStore.listPendingReceiptCaptures(), isEmpty);
+      final evidence = await restarted.listEvidenceForTransaction.call(
+        targetId,
+      );
+      expect(evidence, isA<ApplicationSuccess<List<EvidenceItem>>>());
+      expect(
+        (evidence as ApplicationSuccess<List<EvidenceItem>>).value.single.id,
+        planned.id,
+      );
+      final resolver = MerchantResolutionService(
+        SqliteMerchantRepository(database.persistenceDatabase),
+        paymentSources: SqlitePaymentSourceRepository(
+          database.persistenceDatabase,
+        ),
+      );
+      expect(
+        (await resolver.resolve(
+          descriptor,
+          paymentSourceId: PaymentSourceId(sourceId),
+        ))?.id.value,
+        stage == 'opt-out' ? null : merchantId,
+      );
+      expect(await resolver.resolve(descriptor), isNull);
+      if (stage == 'after-attachment') {
+        final backup = File(
+          path.join(fixture.root.path, 'receipt.butlerlybackup'),
+        );
+        await fixture.backups.createBackup(backup);
+        final destination = await _Fixture.create();
+        addTearDown(destination.dispose);
+        await destination.backups.restore(
+          backup,
+          mode: LocalRestoreMode.replace,
+        );
+        final restoredDb = destination.database.persistenceDatabase;
+        final restored = MerchantResolutionService(
+          SqliteMerchantRepository(restoredDb),
+          paymentSources: SqlitePaymentSourceRepository(restoredDb),
+        );
+        expect(
+          (await restored.resolve(
+            descriptor,
+            paymentSourceId: PaymentSourceId(sourceId),
+          ))?.id.value,
+          merchantId,
+        );
+        expect(await restored.resolve(descriptor), isNull);
+        expect(
+          await destination.database.database.query(
+            'attachment_links',
+            where: 'transaction_id = ?',
+            whereArgs: [targetId],
+          ),
+          hasLength(1),
+        );
+      }
+    });
+  }
 
   for (final mode in [LocalRestoreMode.merge, LocalRestoreMode.replace]) {
     test(

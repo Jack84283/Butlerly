@@ -42,6 +42,50 @@ final class PendingReceiptCapture {
   final EvidenceItem plannedEvidence;
 }
 
+/// Explicit receipt learning confirmation, bound to the capture journal and
+/// its target. A missing intent means no learning was authorized.
+final class ReceiptMerchantLearningIntent {
+  const ReceiptMerchantLearningIntent({
+    required this.descriptor,
+    required this.merchantId,
+    required this.paymentSourceId,
+  });
+
+  final String descriptor;
+  final String merchantId;
+  final String? paymentSourceId;
+
+  Map<String, dynamic> toJson() => {
+    'descriptor': descriptor,
+    'merchantId': merchantId,
+    'paymentSourceId': paymentSourceId,
+  };
+
+  static ReceiptMerchantLearningIntent? fromJson(Object? value) {
+    if (value == null) return null;
+    if (value is! Map<String, dynamic> ||
+        value['descriptor'] is! String ||
+        value['merchantId'] is! String ||
+        (value['paymentSourceId'] != null &&
+            value['paymentSourceId'] is! String)) {
+      throw const FormatException('Invalid receipt merchant learning intent.');
+    }
+    final descriptor = value['descriptor'] as String;
+    final merchantId = value['merchantId'] as String;
+    final source = value['paymentSourceId'] as String?;
+    if (normalizeMerchantName(descriptor).isEmpty ||
+        merchantId.trim().isEmpty ||
+        (source != null && source.trim().isEmpty)) {
+      throw const FormatException('Invalid receipt merchant learning intent.');
+    }
+    return ReceiptMerchantLearningIntent(
+      descriptor: descriptor,
+      merchantId: merchantId,
+      paymentSourceId: source,
+    );
+  }
+}
+
 final class PendingGenericCapture {
   const PendingGenericCapture({
     required this.source,
@@ -1765,8 +1809,94 @@ final class LocalEvidenceStore {
     _validatePendingReceiptManifest(decoded);
     decoded['transactionId'] = transactionId;
     decoded[_receiptCaptureStateKey] = _receiptCaptureTransactionCommitted;
-    await manifest.writeAsString(jsonEncode(decoded), flush: true);
+    await _writePendingCaptureManifestAtomically(manifest, decoded);
     return true;
+  }
+
+  /// Bind the approved save target and mapping intent in one journal write,
+  /// before creating a transaction or attaching to an existing one. Repeated
+  /// saves replace the intent, including an explicit opt-out.
+  Future<bool> confirmPendingReceiptSaveWithinMutation({
+    required String captureId,
+    required String transactionId,
+    required ReceiptMerchantLearningIntent? learningIntent,
+  }) async {
+    final manifest = await _pendingReceiptManifestFor(captureId);
+    if (!await manifest.exists()) return false;
+    final decoded = jsonDecode(await manifest.readAsString());
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Invalid pending receipt manifest.');
+    }
+    _validatePendingReceiptManifest(decoded);
+    final state = decoded[_receiptCaptureStateKey];
+    if (state == _receiptCaptureCancelled || state == _receiptCaptureCompleted) {
+      return false;
+    }
+    decoded['transactionId'] = transactionId;
+    if (learningIntent == null) {
+      decoded.remove('merchantLearningIntent');
+    } else {
+      decoded['merchantLearningIntent'] = learningIntent.toJson();
+    }
+    await _writePendingCaptureManifestAtomically(manifest, decoded);
+    return true;
+  }
+
+  /// Apply only a live, explicitly confirmed mapping against the durable target.
+  /// The shared learning service checks ownership and uses stable identities,
+  /// so replay after a process stop cannot create duplicate mappings.
+  Future<bool> learnConfirmedReceiptMerchantWithinMutation(
+    String transactionId,
+    ReceiptMerchantLearningIntent? intent,
+  ) async {
+    if (intent == null) return true;
+    final learning = finance.confirmedMerchantLearning;
+    if (learning == null) return false;
+    try {
+      final target = await finance.getTransaction.call(transactionId);
+      if (target is! ApplicationSuccess<TransactionDto> ||
+          target.value.status != TransactionStatus.active.name ||
+          target.value.merchantId != intent.merchantId ||
+          target.value.paymentSourceId != intent.paymentSourceId) {
+        return false;
+      }
+      final selected = MerchantId(intent.merchantId);
+      final scope = intent.paymentSourceId == null
+          ? null
+          : PaymentSourceId(intent.paymentSourceId!);
+      final plan = await learning.prepare(
+        selected: selected,
+        descriptor: intent.descriptor,
+        paymentSourceId: scope,
+        explicitlySelected: true,
+      );
+      await learning.commit(
+        plan: plan,
+        merchantId: selected,
+        paymentSourceId: scope,
+        descriptor: intent.descriptor,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _recoverReceiptMerchantLearning(
+    Map<String, dynamic> decoded,
+    String transactionId,
+  ) async {
+    final intent = ReceiptMerchantLearningIntent.fromJson(
+      decoded['merchantLearningIntent'],
+    );
+    if (!await learnConfirmedReceiptMerchantWithinMutation(
+      transactionId,
+      intent,
+    )) {
+      // Leave the journal and source recoverable for explicit retry or
+      // dismissal rather than silently losing a requested mapping.
+      throw StateError('Confirmed receipt merchant learning could not recover.');
+    }
   }
 
   Future<bool> completePendingReceiptCapture(String transactionId) =>
@@ -2010,6 +2140,7 @@ final class LocalEvidenceStore {
             )) {
               throw StateError('Committed receipt source is unavailable.');
             }
+            await _recoverReceiptMerchantLearning(decoded, transactionId);
             await _discardPendingReceiptJournal(entity, localFileName);
             recovered++;
             continue;
@@ -2056,6 +2187,7 @@ final class LocalEvidenceStore {
           if (attached is! ApplicationSuccess<EvidenceItem>) {
             throw StateError('Receipt evidence attachment failed.');
           }
+          await _recoverReceiptMerchantLearning(decoded, transactionId);
           await _discardPendingReceiptJournal(entity, localFileName);
           recovered++;
         } on Object catch (error) {
@@ -2602,6 +2734,7 @@ final class LocalEvidenceStore {
   }
 
   void _validatePendingReceiptManifest(Map<String, dynamic> decoded) {
+    ReceiptMerchantLearningIntent.fromJson(decoded['merchantLearningIntent']);
     final transactionId = decoded['transactionId'];
     final evidenceId = decoded['evidenceId'];
     final localFileName = decoded['localFileName'];

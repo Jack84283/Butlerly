@@ -627,6 +627,59 @@ void main() {
     },
   );
 
+  test('corrected receipt OCR cannot hide unresolved merchant review', () async {
+    final merchants = MemoryMerchants();
+    await merchants.save(
+      Merchant(id: MerchantId('known-ocr'), name: 'Original shop'),
+    );
+    final useCase = CreateReceiptTransaction(
+      transactions,
+      clock,
+      classifier: ProposeTransactionClassification(transactions, merchants),
+      merchants: merchants,
+    );
+    for (final (id, description, cleared, needsReview) in [
+      ('corrected', 'Different unknown shop', false, true),
+      ('clear-known', 'Original shop', true, false),
+      ('recognized', 'Original shop', false, false),
+    ]) {
+      final result = await useCase(
+        ReceiptTransactionCommand(
+          id: id,
+          provenanceId: 'receipt-$id',
+          money: money('10.00'),
+          transactionDate: '2026-08-09',
+          originalRepresentation: 'receipt.jpg',
+          rawCounterparty: 'Original shop',
+          description: description,
+          merchantExplicitlyCleared: cleared,
+        ),
+      );
+      expect(result, isA<ApplicationSuccess<TransactionDto>>());
+      final saved = transactions.values[id]!;
+      expect(saved.rawCounterparty, 'Original shop');
+      expect(
+        saved.reviewIssues.any(
+          (issue) =>
+              issue.reason == ReviewIssueReason.merchantNeedsReview &&
+              issue.status == ReviewIssueStatus.active,
+        ),
+        needsReview,
+      );
+    }
+    final synchronization = await SynchronizeMerchantReviewIssues(
+      transactions,
+      merchants,
+      clock.now,
+    )();
+    expect(synchronization, isA<ApplicationSuccess<int>>());
+    expect(
+      transactions.values['corrected']!.reviewIssues.single.status,
+      ReviewIssueStatus.active,
+    );
+    expect(transactions.values['clear-known']!.merchantId, isNull);
+  });
+
   test('receipt recognition uses source scope and preserves raw OCR', () async {
     final merchants = MemoryMerchants();
     final sources = MemoryPaymentSources();
