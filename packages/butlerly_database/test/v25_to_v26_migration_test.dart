@@ -242,6 +242,8 @@ void main() {
       id: MerchantAliasId('manual.third-owner'),
       merchantId: thirdOwner,
       alias: 'COSTCO WHSE #456',
+      // A historical normalized key can differ from today's canonical key.
+      normalizedAlias: 'legacy costco whse 456',
       paymentSourceId: source,
       provenance: MerchantAliasProvenance.manual,
       createdAt: now,
@@ -384,10 +386,21 @@ void main() {
       MerchantMatchingStatus.active,
     );
     // Exact-only confirmation remains permitted over a competing regex.
+    final exactCompetitor = MerchantNormalizationPattern(
+      id: MerchantNormalizationPatternId('learned-regex.exact-competitor'),
+      merchantId: oldOwner,
+      pattern: confirmedMerchantRegexCandidate('SHOPPING PLAZA #123')!,
+      kind: MerchantPatternKind.regex,
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.userConfirmed,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await patterns.save(exactCompetitor);
     final override = MerchantAlias(
       id: MerchantAliasId('statement-alias.exact-only'),
       merchantId: newOwner,
-      alias: 'COSTCO WHSE #789',
+      alias: 'SHOPPING PLAZA #789',
       paymentSourceId: source,
       provenance: MerchantAliasProvenance.userConfirmed,
       createdAt: now,
@@ -407,7 +420,7 @@ void main() {
     await confirmExact(override);
     await confirmExact(null);
     expect(
-      (await patterns.findById(oldPattern.id))!.status,
+      (await patterns.findById(exactCompetitor.id))!.status,
       MerchantMatchingStatus.active,
     );
     // The alias was removed/reassigned after the caller's lookup; a no-op
