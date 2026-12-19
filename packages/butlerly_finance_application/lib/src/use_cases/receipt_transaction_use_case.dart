@@ -47,6 +47,7 @@ final class CreateReceiptTransaction {
     this.classifier,
     this.applyRules,
     this.merchants,
+    this.paymentSources,
     this.consistencyGate,
   });
 
@@ -55,6 +56,7 @@ final class CreateReceiptTransaction {
   final ProposeTransactionClassification? classifier;
   final ApplyTransactionRules? applyRules;
   final MerchantRepository? merchants;
+  final PaymentSourceRepository? paymentSources;
   final AnalysisConsistencyGate? consistencyGate;
 
   Future<ApplicationResult<TransactionDto>> call(
@@ -127,6 +129,7 @@ final class CreateReceiptTransaction {
           classified,
           now,
           merchantRepository: merchants,
+          paymentSources: paymentSources,
         );
         await repository.save(resolved);
         final dto = TransactionDto.fromDomain(resolved);

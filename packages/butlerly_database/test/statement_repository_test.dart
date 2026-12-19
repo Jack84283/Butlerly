@@ -97,6 +97,12 @@ void main() {
         ],
       );
 
+      await database.connection.update(
+        'statement_rows',
+        {'updated_at': '2026-08-26T00:00:00Z'},
+        where: 'id = ?',
+        whereArgs: ['merchant-cas-row'],
+      );
       final updated = await statements.compareAndSetInferredMerchant(
         statementId: 'merchant-cas-statement',
         rowId: 'merchant-cas-row',
@@ -125,6 +131,78 @@ void main() {
       expect(updated?.status, StatementRowStatus.unresolved);
       expect(updated?.dispositionReason, 'needsReview');
       expect(updated?.sourceReferenceId, 'reference');
+    },
+  );
+
+  test(
+    'statement correction compares the revision and editable status',
+    () async {
+      final now = DateTime.utc(2026, 8, 26);
+      final later = now.add(const Duration(minutes: 1));
+      StatementRow row(StatementRowStatus status, DateTime revision) =>
+          StatementRow(
+            id: 'correction-row',
+            statementId: 'correction-statement',
+            position: 0,
+            originalText: 'Merchant',
+            status: status,
+            createdAt: now,
+            updatedAt: revision,
+          );
+      await statements.saveStatementWithRows(
+        FinancialStatement(
+          id: 'correction-statement',
+          evidenceId: 'evidence',
+          paymentSourceId: 'source',
+          status: StatementStatus.ready,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        [row(StatementRowStatus.pending, now)],
+      );
+      // A valid historical backup may preserve this noncanonical timestamp.
+      await database.connection.update(
+        'statement_rows',
+        {'updated_at': '2026-08-26T00:00:00Z'},
+        where: 'id = ?',
+        whereArgs: ['correction-row'],
+      );
+      expect(
+        await statements.compareAndSetCorrection(
+          row: row(StatementRowStatus.unresolved, later),
+          expectedUpdatedAt: now,
+        ),
+        isTrue,
+      );
+      expect(
+        await statements.compareAndSetCorrection(
+          row: row(StatementRowStatus.pending, later),
+          expectedUpdatedAt: now,
+        ),
+        isFalse,
+      );
+      await statements.updateRow(row(StatementRowStatus.skipped, later));
+      // Exercise the persisted-status guard independently of the revision guard.
+      await database.connection.update(
+        'statement_rows',
+        {
+          'status': StatementRowStatus.saved.name,
+          'transaction_id': 'existing-transaction',
+        },
+        where: 'id = ?',
+        whereArgs: ['correction-row'],
+      );
+      expect(
+        await statements.compareAndSetCorrection(
+          row: row(StatementRowStatus.pending, later),
+          expectedUpdatedAt: later,
+        ),
+        isFalse,
+      );
+      expect(
+        (await statements.listRows('correction-statement')).single.status,
+        StatementRowStatus.saved,
+      );
     },
   );
 

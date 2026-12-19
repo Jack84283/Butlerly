@@ -28,11 +28,13 @@ final class ProposeTransactionClassification {
     this.transactions,
     this.merchants, {
     this.historical,
+    this.paymentSources,
   });
 
   final TransactionRepository transactions;
   final MerchantRepository merchants;
   final HistoricalClassificationRepository? historical;
+  final PaymentSourceRepository? paymentSources;
 
   Future<ApplicationResult<ClassificationProposal>> call({
     MerchantId? merchantId,
@@ -43,11 +45,15 @@ final class ProposeTransactionClassification {
     final merchant = merchantId == null
         ? await MerchantResolutionService(
             merchants,
+            paymentSources: paymentSources,
           ).resolve(description, paymentSourceId: paymentSourceId)
         : await merchants.findById(merchantId);
     if (merchantId == null &&
         merchant == null &&
-        await MerchantResolutionService(merchants).hasAmbiguousOwnership(
+        await MerchantResolutionService(
+          merchants,
+          paymentSources: paymentSources,
+        ).hasAmbiguousOwnership(
           description,
           paymentSourceId: paymentSourceId,
         )) {
@@ -127,12 +133,25 @@ final class ProposeTransactionClassification {
   });
 }
 
+/// Shared payment-source eligibility for deterministic regex consumers.
+Future<bool> allowScopedMerchantRegex(
+  PaymentSourceRepository? sources,
+  PaymentSourceId? id,
+) async =>
+    id == null ||
+    sources == null ||
+    (await sources.findById(id))?.status == PaymentSourceStatus.active;
+
 /// Read-only recognition shared by classification and statement intake.
 /// Fuzzy matching remains opt-in to preserve channel-specific behavior.
 final class MerchantResolutionService {
-  const MerchantResolutionService(this.repository);
+  const MerchantResolutionService(this.repository, {this.paymentSources});
 
   final MerchantRepository repository;
+  final PaymentSourceRepository? paymentSources;
+
+  Future<bool> _allowScopedRegex(PaymentSourceId? id) =>
+      allowScopedMerchantRegex(paymentSources, id);
 
   Future<Merchant?> resolve(
     String? text, {
@@ -153,6 +172,7 @@ final class MerchantResolutionService {
       values,
       text,
       paymentSourceId: paymentSourceId,
+      allowScopedRegex: await _allowScopedRegex(paymentSourceId),
       fallback: allowFuzzy
           ? () => _fuzzyMerchantMatch(values, normalized)
           : null,
@@ -173,6 +193,7 @@ final class MerchantResolutionService {
       await repository.listAll(),
       text,
       paymentSourceId: paymentSourceId,
+      allowScopedRegex: await _allowScopedRegex(paymentSourceId),
     );
   }
 
@@ -283,6 +304,7 @@ bool hasAmbiguousMerchantOwnership(
   Iterable<Merchant> values,
   String? text, {
   PaymentSourceId? paymentSourceId,
+  bool allowScopedRegex = true,
 }) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return false;
@@ -320,13 +342,45 @@ bool hasAmbiguousMerchantOwnership(
           ))
         merchant.id,
   };
-  return exactOwners.length > 1 ||
-      (exactOwners.length == 1 &&
-          !values.any(
-            (merchant) =>
-                merchant.id == exactOwners.single &&
-                merchant.status == MerchantStatus.active,
-          ));
+  if (exactOwners.isNotEmpty) {
+    return exactOwners.length > 1 ||
+        !values.any(
+          (merchant) =>
+              merchant.id == exactOwners.single &&
+              merchant.status == MerchantStatus.active,
+        );
+  }
+  final owners = _regexOwners(
+    values,
+    text ?? '',
+    allowScopedRegex ? paymentSourceId : null,
+  );
+  return owners.length > 1 ||
+      (owners.length == 1 && owners.single.status != MerchantStatus.active);
+}
+
+List<Merchant> _regexOwners(
+  Iterable<Merchant> values,
+  String text,
+  PaymentSourceId? paymentSourceId,
+) {
+  List<Merchant> inScope(PaymentSourceId? scope) => values
+      .where(
+        (merchant) => merchant.normalizationPatterns.any(
+          (pattern) =>
+              pattern.kind == MerchantPatternKind.regex &&
+              pattern.status == MerchantMatchingStatus.active &&
+              pattern.provenance == MerchantAliasProvenance.userConfirmed &&
+              pattern.paymentSourceId == scope &&
+              matchesConfirmedMerchantRegex(pattern.pattern, text),
+        ),
+      )
+      .toList(growable: false);
+  if (paymentSourceId != null) {
+    final scoped = inScope(paymentSourceId);
+    if (scoped.isNotEmpty) return scoped;
+  }
+  return inScope(null);
 }
 
 /// Resolves a merchant only through Butlerly's deterministic canonical,
@@ -336,6 +390,7 @@ Merchant? resolveMerchantFromEvidence(
   String? text, {
   PaymentSourceId? paymentSourceId,
   Merchant? Function()? fallback,
+  bool allowScopedRegex = true,
 }) {
   final normalized = normalizeMerchantName(text ?? '');
   if (normalized.isEmpty) return null;
@@ -358,7 +413,36 @@ Merchant? resolveMerchantFromEvidence(
         ? scopedMatches.single
         : null;
   }
-  if (hasAmbiguousMerchantOwnership(values, text)) return null;
+  final exact = values
+      .where(
+        (merchant) =>
+            (merchant.status == MerchantStatus.active &&
+                merchant.normalizedName == normalized) ||
+            merchant.aliases.any(
+              (alias) =>
+                  alias.status == MerchantMatchingStatus.active &&
+                  alias.provenance != MerchantAliasProvenance.inferred &&
+                  alias.paymentSourceId == null &&
+                  alias.normalizedAlias == normalized,
+            ),
+      )
+      .toList(growable: false);
+  if (exact.isNotEmpty) {
+    return exact.length == 1 && exact.single.status == MerchantStatus.active
+        ? exact.single
+        : null;
+  }
+  final regexOwners = _regexOwners(
+    values,
+    text ?? '',
+    allowScopedRegex ? paymentSourceId : null,
+  );
+  if (regexOwners.isNotEmpty) {
+    return regexOwners.length == 1 &&
+            regexOwners.single.status == MerchantStatus.active
+        ? regexOwners.single
+        : null;
+  }
   final matches = <_MerchantMatch>[];
   for (final merchant in values.where(
     (value) => value.status == MerchantStatus.active,
@@ -406,7 +490,10 @@ Merchant? resolveMerchantFromEvidence(
       }
     }
     for (final pattern in merchant.normalizationPatterns.where(
-      (value) => value.status == MerchantMatchingStatus.active,
+      (value) =>
+          value.kind == MerchantPatternKind.substring &&
+          value.paymentSourceId == null &&
+          value.status == MerchantMatchingStatus.active,
     )) {
       if (normalized.contains(pattern.normalizedPattern)) {
         evidence.add(

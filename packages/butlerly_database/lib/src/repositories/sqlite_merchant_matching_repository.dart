@@ -49,15 +49,20 @@ final class SqliteMerchantMatchingConfigurationRepository
         }
         await transaction.delete(
           'merchant_normalization_patterns',
-          where: 'merchant_id = ?',
+          where: "merchant_id = ? AND pattern_kind = 'substring'",
           whereArgs: [merchant.id.value],
         );
-        for (final pattern in patterns) {
+        for (final pattern in patterns.where(
+          (value) => value.kind == MerchantPatternKind.substring,
+        )) {
           await transaction.insert('merchant_normalization_patterns', {
             'id': pattern.id.value,
             'merchant_id': pattern.merchantId.value,
             'pattern': pattern.pattern,
-            'normalized_pattern': pattern.normalizedPattern,
+            'normalized_pattern': _patternStorageKey(pattern),
+            'pattern_kind': pattern.kind.name,
+            'payment_source_id': pattern.paymentSourceId?.value,
+            'provenance': pattern.provenance.name,
             'status': pattern.status.name,
             'created_at': pattern.createdAt.toIso8601String(),
             'updated_at': pattern.updatedAt.toIso8601String(),
@@ -107,7 +112,8 @@ Future<void> _saveMerchant(DatabaseExecutor executor, Merchant value) async {
   }
 }
 
-final class SqliteMerchantAliasRepository implements MerchantAliasRepository {
+final class SqliteMerchantAliasRepository
+    implements MerchantAliasRepository, AtomicMerchantLearningRepository {
   const SqliteMerchantAliasRepository(this.database);
   final ButlerlyDatabase database;
 
@@ -119,6 +125,364 @@ final class SqliteMerchantAliasRepository implements MerchantAliasRepository {
       });
     } on DatabaseException catch (error) {
       throw mapDatabaseException(error, 'save merchant alias');
+    }
+  }
+
+  @override
+  Future<void> commitConfirmedMapping({
+    required MerchantId merchantId,
+    required PaymentSourceId? paymentSourceId,
+    required String descriptor,
+    required List<MerchantAlias> retiredAliases,
+    required List<MerchantNormalizationPattern> retiredPatterns,
+    required MerchantAlias? alias,
+    required MerchantNormalizationPattern? pattern,
+    required DateTime at,
+  }) async {
+    try {
+      await database.transaction((tx) async {
+        final normalized = normalizeMerchantName(descriptor);
+        final expression = confirmedMerchantRegexCandidate(descriptor);
+        final retiredOwners = {
+          for (final value in retiredAliases) value.merchantId,
+          for (final value in retiredPatterns) value.merchantId,
+        };
+        if (normalized.isEmpty || retiredOwners.length > 1) {
+          _learningConflict();
+        }
+        final owner = await tx.query(
+          'merchants',
+          columns: ['id'],
+          where: "id = ? AND status = 'active'",
+          whereArgs: [merchantId.value],
+        );
+        if (owner.isEmpty) _learningConflict();
+        if (paymentSourceId != null) {
+          final source = await tx.query(
+            'payment_sources',
+            columns: ['id'],
+            where: "id = ? AND status = 'active'",
+            whereArgs: [paymentSourceId.value],
+          );
+          if (source.isEmpty) _learningConflict();
+        }
+        for (final retiredOwner in retiredOwners) {
+          final active = await tx.query(
+            'merchants',
+            columns: ['id'],
+            where: "id = ? AND status = 'active'",
+            whereArgs: [retiredOwner.value],
+          );
+          if (active.isEmpty) _learningConflict();
+        }
+        final archivedAliases = await tx.rawQuery(
+          """SELECT a.id FROM merchant_aliases a
+             JOIN merchants m ON m.id = a.merchant_id
+             WHERE m.status <> 'active' AND a.status = 'active'
+               AND a.provenance <> 'inferred' AND a.normalized_alias = ?
+               AND a.payment_source_id IS ?""",
+          [normalized, paymentSourceId?.value],
+        );
+        if (archivedAliases.isNotEmpty) _learningConflict();
+        if (paymentSourceId != null) {
+          final archivedRules = await tx.rawQuery(
+            """SELECT p.pattern FROM merchant_normalization_patterns p
+               JOIN merchants m ON m.id = p.merchant_id
+               WHERE m.status <> 'active' AND p.status = 'active'
+                 AND p.pattern_kind = 'regex' AND p.provenance = 'userConfirmed'
+                 AND p.payment_source_id = ?""",
+            [paymentSourceId.value],
+          );
+          if (archivedRules.any(
+            (rule) => matchesConfirmedMerchantRegex(
+              rule['pattern']! as String,
+              descriptor,
+            ),
+          )) {
+            _learningConflict();
+          }
+        }
+        for (final value in retiredAliases) {
+          if (value.paymentSourceId == null ||
+              value.paymentSourceId != paymentSourceId ||
+              value.merchantId == merchantId ||
+              value.normalizedAlias != normalized ||
+              !value.id.value.startsWith('statement-alias.') ||
+              value.provenance != MerchantAliasProvenance.userConfirmed ||
+              value.status != MerchantMatchingStatus.active) {
+            _learningConflict();
+          }
+          final revision = await _storedLearningRevision(
+            tx,
+            'merchant_aliases',
+            value.id.value,
+            value.updatedAt,
+          );
+          final archived = await tx.query(
+            'merchant_aliases',
+            where:
+                "merchant_id = ? AND normalized_alias = ? "
+                "AND payment_source_id IS ? AND status = 'archived'",
+            whereArgs: [
+              value.merchantId.value,
+              normalized,
+              paymentSourceId!.value,
+            ],
+          );
+          const where =
+              "id = ? AND merchant_id = ? AND payment_source_id = ? "
+              "AND status = 'active' AND provenance = 'userConfirmed' "
+              'AND normalized_alias = ? AND updated_at = ?';
+          final whereArgs = [
+            value.id.value,
+            value.merchantId.value,
+            paymentSourceId.value,
+            value.normalizedAlias,
+            revision,
+          ];
+          final int count;
+          if (archived.isEmpty) {
+            count = await tx.update(
+              'merchant_aliases',
+              {
+                'status': 'archived',
+                'updated_at': at.toUtc().toIso8601String(),
+              },
+              where: where,
+              whereArgs: whereArgs,
+            );
+          } else {
+            // A second archived identity would violate the alias constraint.
+            // Retire only the active app-generated alias under the same CAS;
+            // preserve manual and other protected predecessors byte-for-byte.
+            final predecessor = _alias(archived.single);
+            count = await tx.delete(
+              'merchant_aliases',
+              where: where,
+              whereArgs: whereArgs,
+            );
+            if (count == 1 &&
+                predecessor.provenance ==
+                    MerchantAliasProvenance.userConfirmed &&
+                predecessor.id.value.startsWith('statement-alias.')) {
+              await tx.update(
+                'merchant_aliases',
+                {'updated_at': at.toUtc().toIso8601String()},
+                where: 'id = ?',
+                whereArgs: [predecessor.id.value],
+              );
+            }
+          }
+          if (count != 1) _learningConflict();
+        }
+        for (final value in retiredPatterns) {
+          if (value.paymentSourceId == null ||
+              value.paymentSourceId != paymentSourceId ||
+              value.merchantId == merchantId ||
+              !value.id.value.startsWith('learned-regex.') ||
+              value.pattern.toLowerCase() != expression?.toLowerCase() ||
+              value.kind != MerchantPatternKind.regex ||
+              value.provenance != MerchantAliasProvenance.userConfirmed ||
+              value.status != MerchantMatchingStatus.active) {
+            _learningConflict();
+          }
+          final revision = await _storedLearningRevision(
+            tx,
+            'merchant_normalization_patterns',
+            value.id.value,
+            value.updatedAt,
+          );
+          final count = await tx.update(
+            'merchant_normalization_patterns',
+            {'status': 'archived', 'updated_at': at.toUtc().toIso8601String()},
+            where:
+                "id = ? AND merchant_id = ? AND payment_source_id = ? "
+                "AND status = 'active' AND provenance = 'userConfirmed' "
+                "AND pattern_kind = 'regex' AND pattern = ? AND updated_at = ?",
+            whereArgs: [
+              value.id.value,
+              value.merchantId.value,
+              paymentSourceId!.value,
+              value.pattern,
+              revision,
+            ],
+          );
+          if (count != 1) _learningConflict();
+        }
+        // The catalog was read before this writer transaction. Validate the
+        // remaining owners after the guarded retirements, even when the
+        // caller expects an existing exact alias and has nothing to write.
+        final exactOwners = await tx.query(
+          'merchant_aliases',
+          columns: ['merchant_id', 'provenance'],
+          where:
+              "normalized_alias = ? AND payment_source_id IS ? "
+              "AND status = 'active' AND provenance <> 'inferred'",
+          whereArgs: [normalized, paymentSourceId?.value],
+        );
+        if (exactOwners.any((row) => row['merchant_id'] != merchantId.value) ||
+            (alias == null &&
+                !exactOwners.any(
+                  (row) =>
+                      row['merchant_id'] == merchantId.value &&
+                      (row['provenance'] == 'userConfirmed' ||
+                          row['provenance'] == 'manual'),
+                ))) {
+          _learningConflict();
+        }
+        if (paymentSourceId == null) {
+          final canonical = await tx.query(
+            'merchants',
+            columns: ['id'],
+            where: "normalized_name = ? AND id <> ? AND status = 'active'",
+            whereArgs: [normalized, merchantId.value],
+            limit: 1,
+          );
+          if (canonical.isNotEmpty) _learningConflict();
+        }
+        // An exact-only correction may coexist with a different regex
+        // owner: exact matches take precedence. A new generalized rule, or
+        // an attempted transfer of an existing rule, must not introduce
+        // competing ownership that was absent from the original plan.
+        if (pattern != null || retiredPatterns.isNotEmpty) {
+          final rules = await tx.query(
+            'merchant_normalization_patterns',
+            columns: ['pattern'],
+            where:
+                "merchant_id <> ? AND status = 'active' "
+                "AND pattern_kind = 'regex' AND provenance = 'userConfirmed' "
+                "AND (payment_source_id = ? OR "
+                "(payment_source_id IS NULL AND ? = 1))",
+            whereArgs: [
+              merchantId.value,
+              paymentSourceId?.value,
+              pattern == null ? 0 : 1,
+            ],
+          );
+          if (rules.any(
+            (row) => matchesConfirmedMerchantRegex(
+              row['pattern']! as String,
+              descriptor,
+            ),
+          )) {
+            _learningConflict();
+          }
+        }
+        if (alias != null) {
+          if (alias.merchantId != merchantId ||
+              alias.paymentSourceId != paymentSourceId ||
+              alias.normalizedAlias != normalized ||
+              alias.provenance != MerchantAliasProvenance.userConfirmed ||
+              alias.status != MerchantMatchingStatus.active) {
+            _learningConflict();
+          }
+          final current = await tx.query(
+            'merchant_aliases',
+            where: 'id = ?',
+            whereArgs: [alias.id.value],
+          );
+          if (current.isNotEmpty) {
+            final previous = _alias(current.single);
+            if (previous.paymentSourceId != paymentSourceId ||
+                previous.normalizedAlias != normalized ||
+                previous.provenance == MerchantAliasProvenance.manual ||
+                (previous.status == MerchantMatchingStatus.archived &&
+                    (previous.provenance !=
+                            MerchantAliasProvenance.userConfirmed ||
+                        !previous.id.value.startsWith('statement-alias.')))) {
+              _learningConflict();
+            }
+          }
+          if (alias.id.value.startsWith('statement-alias.')) {
+            final archived = await tx.query(
+              'merchant_aliases',
+              columns: ['id'],
+              where:
+                  "merchant_id = ? AND normalized_alias = ? "
+                  "AND payment_source_id IS ? AND status = 'archived' "
+                  "AND provenance = 'userConfirmed' AND id LIKE 'statement-alias.%'",
+              whereArgs: [merchantId.value, normalized, paymentSourceId?.value],
+            );
+            if (archived.any((row) => row['id'] != alias.id.value)) {
+              _learningConflict();
+            }
+          }
+          await _saveAlias(tx, alias);
+        }
+        if (pattern != null) {
+          if (pattern.merchantId != merchantId ||
+              pattern.paymentSourceId == null ||
+              pattern.paymentSourceId != paymentSourceId ||
+              pattern.provenance != MerchantAliasProvenance.userConfirmed ||
+              pattern.kind != MerchantPatternKind.regex ||
+              pattern.status != MerchantMatchingStatus.active ||
+              !pattern.id.value.startsWith('learned-regex.') ||
+              pattern.pattern != expression ||
+              compileConfirmedMerchantRegex(pattern.pattern) == null) {
+            _learningConflict();
+          }
+          // Match the application's conservative learning gate against live
+          // canonical names and exact aliases, including different store
+          // numbers that the proposed expression would generalize.
+          final names = await tx.query(
+            'merchants',
+            columns: ['name'],
+            where: 'id <> ?',
+            whereArgs: [merchantId.value],
+          );
+          final overlappingAliases = await tx.query(
+            'merchant_aliases',
+            columns: ['alias'],
+            where:
+                "merchant_id <> ? AND status = 'active' "
+                "AND provenance <> 'inferred' "
+                "AND (payment_source_id IS NULL OR payment_source_id = ?)",
+            whereArgs: [merchantId.value, paymentSourceId?.value],
+          );
+          if (names.any(
+                (row) => matchesConfirmedMerchantRegex(
+                  pattern.pattern,
+                  row['name']! as String,
+                ),
+              ) ||
+              overlappingAliases.any(
+                (row) => matchesConfirmedMerchantRegex(
+                  pattern.pattern,
+                  row['alias']! as String,
+                ),
+              )) {
+            _learningConflict();
+          }
+          final current = await tx.query(
+            'merchant_normalization_patterns',
+            where: 'id = ?',
+            whereArgs: [pattern.id.value],
+          );
+          final data = _patternValues(pattern);
+          if (current.isEmpty) {
+            await tx.insert('merchant_normalization_patterns', data);
+          } else {
+            final previous = _pattern(current.single);
+            if (previous.merchantId != merchantId ||
+                previous.paymentSourceId != paymentSourceId ||
+                previous.kind != MerchantPatternKind.regex ||
+                previous.provenance != MerchantAliasProvenance.userConfirmed ||
+                previous.pattern.toLowerCase() !=
+                    pattern.pattern.toLowerCase()) {
+              _learningConflict();
+            }
+            data['created_at'] = current.single['created_at'];
+            await tx.update(
+              'merchant_normalization_patterns',
+              data,
+              where: 'id = ?',
+              whereArgs: [pattern.id.value],
+            );
+          }
+        }
+      });
+    } on DatabaseException catch (error) {
+      throw mapDatabaseException(error, 'commit confirmed merchant mapping');
     }
   }
 
@@ -267,16 +631,11 @@ final class SqliteMerchantNormalizationPatternRepository
   final ButlerlyDatabase database;
 
   @override
-  Future<void> save(MerchantNormalizationPattern value) =>
-      _save(database.connection, 'merchant_normalization_patterns', {
-        'id': value.id.value,
-        'merchant_id': value.merchantId.value,
-        'pattern': value.pattern,
-        'normalized_pattern': value.normalizedPattern,
-        'status': value.status.name,
-        'created_at': value.createdAt.toIso8601String(),
-        'updated_at': value.updatedAt.toIso8601String(),
-      });
+  Future<void> save(MerchantNormalizationPattern value) => _save(
+    database.connection,
+    'merchant_normalization_patterns',
+    _patternValues(value),
+  );
 
   @override
   Future<MerchantNormalizationPattern?> findById(
@@ -378,12 +737,70 @@ MerchantAlias _alias(Map<String, Object?> row) => MerchantAlias(
   updatedAt: DateTime.parse(row['updated_at']! as String),
 );
 
+// Backup timestamps can use different ISO-8601 representations of the same
+// revision. Parse under the writer transaction, then use the raw stored token
+// for the actual compare-and-set.
+Future<String> _storedLearningRevision(
+  DatabaseExecutor tx,
+  String table,
+  String id,
+  DateTime expected,
+) async {
+  final rows = await tx.query(
+    table,
+    columns: ['updated_at'],
+    where: 'id = ?',
+    whereArgs: [id],
+    limit: 1,
+  );
+  final raw = rows.firstOrNull?['updated_at'] as String?;
+  if (raw == null ||
+      DateTime.tryParse(raw)?.isAtSameMomentAs(expected) != true) {
+    _learningConflict();
+  }
+  return raw;
+}
+
+Never _learningConflict() => throw const RepositoryException(
+  RepositoryFailureCode.constraint,
+  'merchant learning ownership changed or is protected',
+);
+
+Map<String, Object?> _patternValues(MerchantNormalizationPattern value) => {
+  'id': value.id.value,
+  'merchant_id': value.merchantId.value,
+  'pattern': value.pattern,
+  'normalized_pattern': _patternStorageKey(value),
+  'pattern_kind': value.kind.name,
+  'payment_source_id': value.paymentSourceId?.value,
+  'provenance': value.provenance.name,
+  'status': value.status.name,
+  'created_at': value.createdAt.toIso8601String(),
+  'updated_at': value.updatedAt.toIso8601String(),
+};
+
+// Namespace the unique legacy key without changing the expression itself.
+String _patternStorageKey(MerchantNormalizationPattern value) =>
+    value.kind == MerchantPatternKind.substring
+    ? value.normalizedPattern
+    : 'regex:${value.paymentSourceId?.value.length ?? 0}:'
+          '${value.paymentSourceId?.value ?? ''}:${value.pattern}';
+
 MerchantNormalizationPattern _pattern(Map<String, Object?> row) =>
     MerchantNormalizationPattern(
       id: MerchantNormalizationPatternId(row['id']! as String),
       merchantId: MerchantId(row['merchant_id']! as String),
       pattern: row['pattern']! as String,
       normalizedPattern: row['normalized_pattern']! as String,
+      kind: MerchantPatternKind.values.byName(
+        row['pattern_kind'] as String? ?? 'substring',
+      ),
+      paymentSourceId: row['payment_source_id'] == null
+          ? null
+          : PaymentSourceId(row['payment_source_id']! as String),
+      provenance: MerchantAliasProvenance.values.byName(
+        row['provenance'] as String? ?? 'unknown',
+      ),
       status: MerchantMatchingStatus.values.byName(row['status']! as String),
       createdAt: DateTime.parse(row['created_at']! as String),
       updatedAt: DateTime.parse(row['updated_at']! as String),

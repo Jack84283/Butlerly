@@ -31,6 +31,20 @@ void main() {
     },
   );
 
+  test('substring patterns cannot carry a payment source scope', () {
+    expect(
+      () => MerchantNormalizationPattern(
+        id: MerchantNormalizationPatternId('pattern.invalid'),
+        merchantId: MerchantId('merchant.costco'),
+        pattern: 'COSTCO',
+        paymentSourceId: PaymentSourceId('card'),
+        createdAt: now,
+        updatedAt: now,
+      ),
+      throwsA(isA<DomainValidationException>()),
+    );
+  });
+
   test('Chinese and English merchants stay distinct', () {
     final chinese = Merchant(
       id: MerchantId('merchant.zh_haidilao'),

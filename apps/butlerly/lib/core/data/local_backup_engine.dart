@@ -349,6 +349,8 @@ final class LocalBackupManager {
     },
     'merchant_normalization_patterns': {
       'status': _enumNames(MerchantMatchingStatus.values),
+      'pattern_kind': _enumNames(MerchantPatternKind.values),
+      'provenance': _enumNames(MerchantAliasProvenance.values),
     },
     'tags': {'status': _enumNames(TagStatus.values)},
     'provenances': {
@@ -453,6 +455,18 @@ final class LocalBackupManager {
     ).toUtc();
     final tablePayload = <String, Object?>{...package.tables};
     _migratePaymentSettlementBackupPayload(tablePayload, sourceSchema);
+    if (sourceSchema < 18) {
+      final patterns = _mutableBackupRows(
+        tablePayload,
+        'merchant_normalization_patterns',
+      );
+      for (final pattern in patterns) {
+        pattern['pattern_kind'] = 'substring';
+        pattern['payment_source_id'] = null;
+        pattern['provenance'] = 'unknown';
+      }
+      tablePayload['merchant_normalization_patterns'] = patterns;
+    }
     await _migrateMerchantNormalizationBackupPayload(
       tablePayload,
       sourceSchema,
@@ -1849,7 +1863,7 @@ final class LocalBackupManager {
             'must be an object.',
           );
         }
-        if (sourceSchema >= schemaVersion &&
+        if (sourceSchema >= 17 &&
             raw.keys.any((key) => !schemaColumns.contains(key))) {
           throw FormatException(
             'Backup schema $sourceSchema table "$table" row $index '
@@ -1863,6 +1877,30 @@ final class LocalBackupManager {
               'is missing required key "$key".',
             );
           }
+        }
+        if (sourceSchema < 18 &&
+            table == 'merchant_normalization_patterns' &&
+            (raw['pattern_kind'] == 'regex' ||
+                raw['payment_source_id'] != null)) {
+          throw FormatException(
+            'Backup schema $sourceSchema table "$table" row $index '
+            'contains matching metadata introduced in schema 18.',
+          );
+        }
+        if (sourceSchema >= 18 &&
+            table == 'merchant_normalization_patterns' &&
+            !raw.containsKey('payment_source_id')) {
+          throw FormatException(
+            'Backup schema $sourceSchema table "$table" row $index '
+            'is missing its payment source scope.',
+          );
+        }
+        if (table == 'merchant_normalization_patterns' &&
+            raw['pattern_kind'] == 'substring' &&
+            raw['payment_source_id'] != null) {
+          throw FormatException(
+            'Backup table "$table" row $index contains a scoped substring.',
+          );
         }
         for (final key in identityKeys) {
           if (!raw.containsKey(key)) {
@@ -1907,7 +1945,7 @@ final class LocalBackupManager {
     // Historical backups are intentionally validated against their historical
     // contract. Older rows may legitimately omit columns introduced later; the
     // current schema contract is enforced only for current-schema payloads.
-    if (sourceSchema < schemaVersion) return const <String>{};
+    if (sourceSchema < 17) return const <String>{};
     final rows = await database.database.rawQuery(
       'PRAGMA table_info("$table")',
     );
@@ -1922,6 +1960,9 @@ final class LocalBackupManager {
       'merchants': {'is_built_in'},
     };
     required.addAll(protectedHistoricalFields[table] ?? const <String>{});
+    if (sourceSchema >= 18 && table == 'merchant_normalization_patterns') {
+      required.addAll({'pattern_kind', 'provenance'});
+    }
     return required.intersection(schemaColumns);
   }
 
@@ -2264,7 +2305,10 @@ final class LocalBackupManager {
         'merchant_id': 'merchants',
         'payment_source_id': 'payment_sources',
       },
-      'merchant_normalization_patterns': {'merchant_id': 'merchants'},
+      'merchant_normalization_patterns': {
+        'merchant_id': 'merchants',
+        'payment_source_id': 'payment_sources',
+      },
       'merchants': {
         'default_category_id': 'categories',
         'default_subcategory_id': 'categories',

@@ -34,7 +34,102 @@ void main() {
     expect((manifest['backupId']! as String), isNotEmpty);
     expect(manifest['appVersion'], '1.0.0');
     expect(manifest['appBuild'], '1');
-    expect(manifest['schemaVersion'], 17);
+    expect(manifest['schemaVersion'], 18);
+  });
+
+  test('scoped regex rules survive encrypted merge and replace', () async {
+    final source = await _Fixture.create();
+    addTearDown(source.dispose);
+    const timestamp = '2026-12-17T12:00:00.000Z';
+    final db = source.database.database;
+    await db.insert('merchants', {
+      'id': 'merchant.regex',
+      'name': 'Regex merchant',
+      'normalized_name': 'regex merchant',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    await db.insert('payment_sources', {
+      'id': 'source.regex',
+      'name': 'Regex card',
+      'type': 'card',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    final expression = confirmedMerchantRegexCandidate('COSTCO WHSE #123')!;
+    await db.insert('merchant_normalization_patterns', {
+      'id': 'rule.regex',
+      'merchant_id': 'merchant.regex',
+      'pattern': expression,
+      'normalized_pattern': 'regex:12:source.regex:$expression',
+      'pattern_kind': 'regex',
+      'payment_source_id': 'source.regex',
+      'provenance': 'userConfirmed',
+      'status': 'active',
+      'created_at': timestamp,
+      'updated_at': timestamp,
+    });
+    const password = 'correct horse battery staple';
+    final exportDirectory = await Directory.systemTemp.createTemp(
+      'butlerly-regex-export-',
+    );
+    addTearDown(() => exportDirectory.delete(recursive: true));
+    final encrypted = File(
+      path.join(exportDirectory.path, 'regex.butlerlybackup'),
+    );
+    await source.manager.createPortableBackup(encrypted, password: password);
+    for (final mode in [LocalRestoreMode.merge, LocalRestoreMode.replace]) {
+      final destination = await _Fixture.create();
+      addTearDown(destination.dispose);
+      await destination.manager.restore(
+        encrypted,
+        mode: mode,
+        password: password,
+      );
+      final rule = (await destination.database.database.query(
+        'merchant_normalization_patterns',
+        where: 'id = ?',
+        whereArgs: ['rule.regex'],
+      )).single;
+      expect(rule['payment_source_id'], 'source.regex');
+      expect(rule['pattern'], expression);
+      expect(rule['pattern_kind'], 'regex');
+      expect(rule['provenance'], 'userConfirmed');
+    }
+
+    final malformed = File(path.join(source.root.path, 'missing-scope.backup'));
+    await source.manager.createBackup(malformed);
+    await _rewriteBackupMetadata(malformed, (metadata) {
+      final tables = (metadata['tables']! as Map).cast<String, Object?>();
+      final patterns = (tables['merchant_normalization_patterns']! as List)
+          .cast<Map>();
+      patterns
+          .singleWhere((row) => row['id'] == 'rule.regex')
+          .remove('payment_source_id');
+    });
+    await expectLater(
+      source.manager.restore(malformed, mode: LocalRestoreMode.replace),
+      throwsA(isA<FormatException>()),
+    );
+    final scopedSubstring = File(
+      path.join(source.root.path, 'scoped-substring.backup'),
+    );
+    await source.manager.createBackup(scopedSubstring);
+    await _rewriteBackupMetadata(scopedSubstring, (metadata) {
+      final tables = (metadata['tables']! as Map).cast<String, Object?>();
+      final patterns = (tables['merchant_normalization_patterns']! as List)
+          .cast<Map>();
+      patterns.singleWhere((row) => row['id'] == 'rule.regex')['pattern_kind'] =
+          'substring';
+    });
+    for (final mode in [LocalRestoreMode.merge, LocalRestoreMode.replace]) {
+      await expectLater(
+        source.manager.restore(scopedSubstring, mode: mode),
+        throwsA(isA<FormatException>()),
+      );
+    }
   });
 
   test('schema 16 merchant aliases restore as global aliases', () async {

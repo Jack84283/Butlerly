@@ -184,7 +184,9 @@ class _MasterDataPageState extends State<MasterDataPage> {
         ) &&
         _sameStringValues(
           draft.patterns,
-          merchant.normalizationPatterns.map((value) => value.pattern),
+          merchant.normalizationPatterns
+              .where((value) => value.kind == MerchantPatternKind.substring)
+              .map((value) => value.pattern),
         )) {
       return;
     }
@@ -860,6 +862,7 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
     );
     _patterns = TextEditingController(
       text: widget.merchant.normalizationPatterns
+          .where((value) => value.kind == MerchantPatternKind.substring)
           .map((value) => value.pattern)
           .join('\n'),
     );

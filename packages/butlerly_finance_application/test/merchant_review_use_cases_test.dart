@@ -76,6 +76,56 @@ void main() {
     expect(merchantEvidenceFor(transaction), 'Trader Joes');
   });
 
+  test('scoped competing regex owners cannot bypass merchant review', () {
+    final scope = PaymentSourceId('card');
+    final expression = confirmedMerchantRegexCandidate('COSTCO WHSE #123')!;
+    Merchant owner(String name, PaymentSourceId? source) => Merchant(
+      id: MerchantId(name),
+      name: name,
+      normalizationPatterns: [
+        MerchantNormalizationPattern(
+          id: MerchantNormalizationPatternId('rule.$name'),
+          merchantId: MerchantId(name),
+          pattern: expression,
+          kind: MerchantPatternKind.regex,
+          paymentSourceId: source,
+          provenance: MerchantAliasProvenance.userConfirmed,
+          createdAt: at,
+          updatedAt: at,
+        ),
+      ],
+    );
+    final alpha = owner('alpha', scope);
+    final beta = owner('beta', scope);
+    final global = owner('global', null);
+    final row = _transaction(
+      description: 'COSTCO WHSE #456',
+      rawCounterparty: 'global',
+      paymentSourceId: scope,
+    );
+    expect(
+      synchronizeMerchantReviewIssue(
+        row,
+        at,
+        merchants: [alpha, beta, global],
+      ).reviewIssues.single.status,
+      ReviewIssueStatus.active,
+    );
+    expect(
+      synchronizeMerchantReviewIssue(row, at, merchants: [alpha]).reviewIssues,
+      isEmpty,
+    );
+    expect(
+      synchronizeMerchantReviewIssue(
+        row,
+        at,
+        merchants: [alpha],
+        allowScopedRegex: false,
+      ).reviewIssues.single.status,
+      ReviewIssueStatus.active,
+    );
+  });
+
   test('deterministic normalization provides candidate grouping semantics', () {
     expect(
       normalizeMerchantName('SAFEWAY #123'),
@@ -133,26 +183,27 @@ void main() {
   );
 }
 
-Transaction _transaction({String? rawCounterparty, String? description}) =>
-    Transaction(
-      id: TransactionId('transaction-1'),
-      timing: KnownTransactionTime(DateTime.utc(2026, 9, 1, 12)),
-      money: Money(
-        amount: DecimalValue.parse('12'),
-        currency: CurrencyCode('USD'),
-      ),
-      direction: TransactionDirection.expense,
-      sourceType: TransactionSourceType.manual,
-      transactionDate: '2026-09-01',
-      description: description,
-      rawCounterparty: rawCounterparty,
-      provenance: [
-        Provenance(
-          id: ProvenanceId('provenance-1'),
-          sourceType: ProvenanceSourceType.userEntry,
-          capturedAt: DateTime.utc(2026, 9, 1),
-        ),
-      ],
-      createdAt: DateTime.utc(2026, 9, 1),
-      updatedAt: DateTime.utc(2026, 9, 1),
-    );
+Transaction _transaction({
+  String? rawCounterparty,
+  String? description,
+  PaymentSourceId? paymentSourceId,
+}) => Transaction(
+  id: TransactionId('transaction-1'),
+  timing: KnownTransactionTime(DateTime.utc(2026, 9, 1, 12)),
+  money: Money(amount: DecimalValue.parse('12'), currency: CurrencyCode('USD')),
+  direction: TransactionDirection.expense,
+  sourceType: TransactionSourceType.manual,
+  transactionDate: '2026-09-01',
+  description: description,
+  rawCounterparty: rawCounterparty,
+  paymentSourceId: paymentSourceId,
+  provenance: [
+    Provenance(
+      id: ProvenanceId('provenance-1'),
+      sourceType: ProvenanceSourceType.userEntry,
+      capturedAt: DateTime.utc(2026, 9, 1),
+    ),
+  ],
+  createdAt: DateTime.utc(2026, 9, 1),
+  updatedAt: DateTime.utc(2026, 9, 1),
+);

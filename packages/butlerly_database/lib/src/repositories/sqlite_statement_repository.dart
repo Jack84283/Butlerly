@@ -10,6 +10,7 @@ import 'sqlite_transaction_repository.dart';
 final class SqliteStatementRepository
     implements
         StatementRepository,
+        StatementCorrectionRepository,
         StatementMerchantRecognitionRepository,
         StatementWorkflowRepository {
   const SqliteStatementRepository(this.database);
@@ -221,6 +222,47 @@ final class SqliteStatementRepository
   }
 
   @override
+  Future<bool> compareAndSetCorrection({
+    required StatementRow row,
+    required DateTime expectedUpdatedAt,
+  }) => _mapped('correct statement row revision', () async {
+    return database.transaction((tx) async {
+      final current = await tx.query(
+        'statement_rows',
+        columns: ['updated_at'],
+        where: 'id = ? AND statement_id = ?',
+        whereArgs: [row.id, row.statementId],
+        limit: 1,
+      );
+      final rawRevision = current.firstOrNull?['updated_at'] as String?;
+      if (rawRevision == null ||
+          DateTime.tryParse(rawRevision)?.isAtSameMomentAs(expectedUpdatedAt) !=
+              true) {
+        return false;
+      }
+      final count = await tx.update(
+        'statement_rows',
+        _row(row),
+        where:
+            'id = ? AND statement_id = ? AND updated_at = ? '
+            'AND status IN (?, ?, ?, ?)',
+        whereArgs: [
+          row.id,
+          row.statementId,
+          rawRevision,
+          StatementRowStatus.pending.name,
+          StatementRowStatus.unresolved.name,
+          StatementRowStatus.deferred.name,
+          StatementRowStatus.skipped.name,
+        ],
+      );
+      if (count != 1) return false;
+      await refreshStatementStatus(tx, row.statementId, row.updatedAt);
+      return true;
+    });
+  });
+
+  @override
   Future<StatementRow?> compareAndSetInferredMerchant({
     required String statementId,
     required String rowId,
@@ -229,42 +271,56 @@ final class SqliteStatementRepository
     required String? sourceContext,
     required DateTime updatedAt,
   }) => _mapped('recognize statement row merchant', () async {
-    await database.connection.update(
-      'statement_rows',
-      {
-        'merchant_id': merchantId,
-        'source_context': sourceContext,
-        'updated_at': updatedAt.toUtc().toIso8601String(),
-      },
-      where: '''id = ? AND statement_id = ? AND updated_at = ?
-        AND status IN (?, ?)
-        AND (source_context IS NULL
-          OR source_context NOT LIKE '%merchantExplicitlySelected%')
-        AND COALESCE(source_context, '') NOT LIKE '%merchantMappingPending%'
-        AND NOT (
-          COALESCE(disposition_reason, '') = 'userCorrected'
-          AND merchant_id IS NOT NULL
-          AND COALESCE(source_context, '') NOT LIKE '%merchantInferred%'
-        )
-        AND NOT (
-          merchant_id IS NULL
-          AND COALESCE(source_context, '') LIKE '%merchantExplicitlyCleared%'
-        )''',
-      whereArgs: [
-        rowId,
-        statementId,
-        expectedUpdatedAt.toUtc().toIso8601String(),
-        StatementRowStatus.pending.name,
-        StatementRowStatus.unresolved.name,
-      ],
-    );
-    final rows = await database.connection.query(
-      'statement_rows',
-      where: 'id = ? AND statement_id = ?',
-      whereArgs: [rowId, statementId],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : _statementRowFromDb(rows.single);
+    return database.transaction((tx) async {
+      final current = await tx.query(
+        'statement_rows',
+        where: 'id = ? AND statement_id = ?',
+        whereArgs: [rowId, statementId],
+        limit: 1,
+      );
+      if (current.isEmpty) return null;
+      final rawRevision = current.single['updated_at']! as String;
+      if (DateTime.tryParse(rawRevision)?.isAtSameMomentAs(expectedUpdatedAt) !=
+          true) {
+        return _statementRowFromDb(current.single);
+      }
+      await tx.update(
+        'statement_rows',
+        {
+          'merchant_id': merchantId,
+          'source_context': sourceContext,
+          'updated_at': updatedAt.toUtc().toIso8601String(),
+        },
+        where: '''id = ? AND statement_id = ? AND updated_at = ?
+          AND status IN (?, ?)
+          AND (source_context IS NULL
+            OR source_context NOT LIKE '%merchantExplicitlySelected%')
+          AND COALESCE(source_context, '') NOT LIKE '%merchantMappingPending%'
+          AND NOT (
+            COALESCE(disposition_reason, '') = 'userCorrected'
+            AND merchant_id IS NOT NULL
+            AND COALESCE(source_context, '') NOT LIKE '%merchantInferred%'
+          )
+          AND NOT (
+            merchant_id IS NULL
+            AND COALESCE(source_context, '') LIKE '%merchantExplicitlyCleared%'
+          )''',
+        whereArgs: [
+          rowId,
+          statementId,
+          rawRevision,
+          StatementRowStatus.pending.name,
+          StatementRowStatus.unresolved.name,
+        ],
+      );
+      final rows = await tx.query(
+        'statement_rows',
+        where: 'id = ? AND statement_id = ?',
+        whereArgs: [rowId, statementId],
+        limit: 1,
+      );
+      return rows.isEmpty ? null : _statementRowFromDb(rows.single);
+    });
   });
 
   static Future<void> _validateSettlementLink(

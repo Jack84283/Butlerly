@@ -7,7 +7,7 @@ abstract final class BackupContainerFormat {
   static const version = 2;
   // Incremented when payment-source scope became part of merchant aliases.
   // Readers still accept historical schemas and treat missing scope as global.
-  static const schemaVersion = 17;
+  static const schemaVersion = 18;
   static List<int> get magic => utf8.encode('BUTLERLYBACKUP2');
   static const appVersion = String.fromEnvironment(
     'BUTLERLY_APP_VERSION',

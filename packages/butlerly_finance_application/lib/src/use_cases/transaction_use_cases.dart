@@ -30,6 +30,7 @@ final class CreateTransaction {
     this.classifier,
     this.applyRules,
     this.merchants,
+    this.paymentSources,
     this.consistencyGate,
   });
 
@@ -38,6 +39,7 @@ final class CreateTransaction {
   final ProposeTransactionClassification? classifier;
   final ApplyTransactionRules? applyRules;
   final MerchantRepository? merchants;
+  final PaymentSourceRepository? paymentSources;
   final AnalysisConsistencyGate? consistencyGate;
 
   Future<ApplicationResult<TransactionDto>> call(
@@ -109,6 +111,7 @@ final class CreateTransaction {
         classified,
         now,
         merchantRepository: merchants,
+        paymentSources: paymentSources,
       );
       await repository.save(resolved);
       return TransactionDto.fromDomain(resolved);
@@ -122,6 +125,7 @@ final class UpdateTransaction {
     this.clock, {
     this.preferences,
     this.merchants,
+    this.paymentSources,
     this.consistencyGate,
   });
 
@@ -129,6 +133,7 @@ final class UpdateTransaction {
   final ApplicationClock clock;
   final UserPreferenceRepository? preferences;
   final MerchantRepository? merchants;
+  final PaymentSourceRepository? paymentSources;
   final AnalysisConsistencyGate? consistencyGate;
 
   Future<ApplicationResult<TransactionDto>> call(
@@ -185,6 +190,7 @@ final class UpdateTransaction {
         ),
         updatedAt,
         merchantRepository: merchants,
+        paymentSources: paymentSources,
       );
       await repository.save(updated);
       return TransactionDto.fromDomain(
@@ -202,6 +208,7 @@ final class ImportTransaction {
     this.classifier,
     this.applyRules,
     this.merchants,
+    this.paymentSources,
     this.consistencyGate,
   });
 
@@ -210,6 +217,7 @@ final class ImportTransaction {
   final ProposeTransactionClassification? classifier;
   final ApplyTransactionRules? applyRules;
   final MerchantRepository? merchants;
+  final PaymentSourceRepository? paymentSources;
   final AnalysisConsistencyGate? consistencyGate;
 
   Future<ApplicationResult<TransactionDto>> call(
@@ -289,6 +297,7 @@ final class ImportTransaction {
         classified,
         now,
         merchantRepository: merchants,
+        paymentSources: paymentSources,
       );
       await repository.save(resolved);
       return TransactionDto.fromDomain(resolved);
@@ -572,11 +581,13 @@ final class AssignMerchant {
     this.merchants,
     this.clock, {
     this.preferences,
+    this.paymentSources,
     this.consistencyGate,
   });
 
   final TransactionRepository repository;
   final MerchantRepository merchants;
+  final PaymentSourceRepository? paymentSources;
   final ApplicationClock clock;
   final UserPreferenceRepository? preferences;
   final AnalysisConsistencyGate? consistencyGate;
@@ -615,6 +626,7 @@ final class AssignMerchant {
           ),
           now,
           merchantRepository: merchants,
+          paymentSources: paymentSources,
         );
         await repository.save(updated);
         return TransactionDto.fromDomain(

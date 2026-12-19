@@ -49,23 +49,37 @@ final class UpdateMerchantMatchingConfiguration {
           updatedAt: now,
         ),
     ];
-    final existingPatterns = {
-      for (final value in merchant.normalizationPatterns) value.pattern: value,
-    };
-    final savedPatterns = [
-      for (var index = 0; index < patterns.length; index++)
-        MerchantNormalizationPattern(
-          id:
-              existingPatterns[patterns[index]]?.id ??
-              MerchantNormalizationPatternId(
-                'user.merchant-pattern.${now.microsecondsSinceEpoch}.$index',
-              ),
-          merchantId: merchant.id,
-          pattern: patterns[index],
-          createdAt: existingPatterns[patterns[index]]?.createdAt ?? now,
-          updatedAt: now,
-        ),
-    ];
+    final existingPatterns = <String, List<MerchantNormalizationPattern>>{};
+    for (final value in merchant.normalizationPatterns) {
+      if (value.kind == MerchantPatternKind.substring) {
+        existingPatterns.putIfAbsent(value.pattern, () => []).add(value);
+      }
+    }
+    final regexExpressions = merchant.normalizationPatterns
+        .where((value) => value.kind == MerchantPatternKind.regex)
+        .map((value) => value.pattern)
+        .toSet();
+    final savedPatterns = <MerchantNormalizationPattern>[];
+    for (var index = 0; index < patterns.length; index++) {
+      final text = patterns[index];
+      final existing = existingPatterns[text];
+      if (existing != null && existing.isNotEmpty) {
+        // A legacy editor cannot change typed rule metadata.
+        savedPatterns.add(existing.removeAt(0));
+      } else if (!regexExpressions.contains(text)) {
+        savedPatterns.add(
+          MerchantNormalizationPattern(
+            id: MerchantNormalizationPatternId(
+              'user.merchant-pattern.${now.microsecondsSinceEpoch}.$index',
+            ),
+            merchantId: merchant.id,
+            pattern: text,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      }
+    }
     final updated = Merchant(
       id: merchant.id,
       name: merchant.name,
@@ -76,7 +90,12 @@ final class UpdateMerchantMatchingConfiguration {
       defaultSubcategoryId: merchant.defaultSubcategoryId,
       isBuiltIn: merchant.isBuiltIn,
       aliases: [...scopedAliases, ...savedAliases],
-      normalizationPatterns: savedPatterns,
+      normalizationPatterns: [
+        ...merchant.normalizationPatterns.where(
+          (value) => value.kind == MerchantPatternKind.regex,
+        ),
+        ...savedPatterns,
+      ],
     );
     await repository.saveConfiguration(
       merchant: updated,
@@ -174,11 +193,39 @@ final class SaveMerchantNormalizationPattern {
     final existing = await repository.findById(
       MerchantNormalizationPatternId(id),
     );
+    final owner = MerchantId(merchantId);
+    if (existing != null && existing.merchantId != owner) {
+      throw const DomainValidationException(
+        code: DomainErrorCode.invalidState,
+        field: 'merchantId',
+        message: 'A merchant pattern identity cannot change ownership.',
+      );
+    }
+    if (existing != null && existing.kind == MerchantPatternKind.regex) {
+      // The legacy save API cannot edit typed regex rules. An unchanged
+      // request is a no-op, including for archived rules.
+      if (existing.pattern == pattern.trim() &&
+          (normalizedPattern == null ||
+              normalizedPattern == existing.normalizedPattern)) {
+        return existing;
+      }
+      throw const DomainValidationException(
+        code: DomainErrorCode.invalidState,
+        field: 'pattern',
+        message: 'Typed regex rules cannot be edited through the legacy save.',
+      );
+    }
     final value = MerchantNormalizationPattern(
       id: MerchantNormalizationPatternId(id),
-      merchantId: MerchantId(merchantId),
+      merchantId: owner,
       pattern: pattern,
-      normalizedPattern: normalizedPattern,
+      normalizedPattern:
+          normalizedPattern ??
+          (existing?.pattern == pattern.trim()
+              ? existing?.normalizedPattern
+              : null),
+      provenance: existing?.provenance ?? MerchantAliasProvenance.unknown,
+      status: existing?.status ?? MerchantMatchingStatus.active,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     );

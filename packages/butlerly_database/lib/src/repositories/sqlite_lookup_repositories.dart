@@ -290,6 +290,15 @@ MerchantNormalizationPattern _patternFromRow(Map<String, Object?> row) =>
       merchantId: MerchantId(row['merchant_id']! as String),
       pattern: row['pattern']! as String,
       normalizedPattern: row['normalized_pattern']! as String,
+      kind: MerchantPatternKind.values.byName(
+        row['pattern_kind'] as String? ?? 'substring',
+      ),
+      paymentSourceId: row['payment_source_id'] == null
+          ? null
+          : PaymentSourceId(row['payment_source_id']! as String),
+      provenance: MerchantAliasProvenance.values.byName(
+        row['provenance'] as String? ?? 'unknown',
+      ),
       status: MerchantMatchingStatus.values.byName(row['status']! as String),
       createdAt: DateTime.parse(row['created_at']! as String),
       updatedAt: DateTime.parse(row['updated_at']! as String),

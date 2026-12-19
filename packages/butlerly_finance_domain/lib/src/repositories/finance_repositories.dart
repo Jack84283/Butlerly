@@ -219,6 +219,22 @@ abstract interface class MerchantNormalizationPatternRepository {
   Future<void> remove(MerchantNormalizationPatternId id);
 }
 
+/// Commits an explicit merchant learning operation without exposing partial
+/// ownership changes. Retirement inputs are the expected active snapshots;
+/// implementations must reject stale or protected ownership.
+abstract interface class AtomicMerchantLearningRepository {
+  Future<void> commitConfirmedMapping({
+    required MerchantId merchantId,
+    required PaymentSourceId? paymentSourceId,
+    required String descriptor,
+    required List<MerchantAlias> retiredAliases,
+    required List<MerchantNormalizationPattern> retiredPatterns,
+    required MerchantAlias? alias,
+    required MerchantNormalizationPattern? pattern,
+    required DateTime at,
+  });
+}
+
 /// Persists a merchant and its complete matching configuration as one unit.
 ///
 /// Implementations should use one database transaction when the underlying
@@ -340,6 +356,14 @@ abstract interface class StatementRepository {
   Future<void> updateRow(StatementRow row);
   Future<bool> canDeleteStatement(String id);
   Future<void> removeStatement(String id);
+}
+
+/// Revision-guarded persistence for corrections to editable statement rows.
+abstract interface class StatementCorrectionRepository {
+  Future<bool> compareAndSetCorrection({
+    required StatementRow row,
+    required DateTime expectedUpdatedAt,
+  });
 }
 
 /// Atomic persistence used by automatic statement merchant recognition.
