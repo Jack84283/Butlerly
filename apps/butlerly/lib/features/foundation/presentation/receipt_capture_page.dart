@@ -44,6 +44,8 @@ final class _ReceiptSaveSnapshot {
     required this.merchantRaw,
     required this.rawOcrMerchant,
     required this.merchantExplicitlyCleared,
+    required this.merchantInferred,
+    required this.classificationInferred,
     required this.rememberMerchant,
     required this.date,
     required this.paymentSourceId,
@@ -59,6 +61,8 @@ final class _ReceiptSaveSnapshot {
   final String merchantRaw;
   final String? rawOcrMerchant;
   final bool merchantExplicitlyCleared;
+  final bool merchantInferred;
+  final bool classificationInferred;
   final bool rememberMerchant;
   final DateTime date;
   final String? paymentSourceId;
@@ -161,6 +165,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
   bool _merchantExplicit = false;
   bool _rememberMerchant = false;
   bool _classificationPending = false;
+  String _lastClassificationDescription = '';
   int _classificationRequest = 0;
   List<Merchant> _merchants = const [];
   List<Category> _categories = const [];
@@ -202,7 +207,20 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     super.dispose();
   }
 
+  // A corrected OCR string is not a confirmed alias for the hidden original.
+  // Keep the OCR evidence, but never learn it from a materially edited field.
+  bool get _canRememberMerchant {
+    final raw = _ocrResult?.merchant?.trim();
+    return raw != null &&
+        normalizeMerchantName(raw).isNotEmpty &&
+        raw == _merchantRaw.text.trim() &&
+        finance.confirmedMerchantLearning != null;
+  }
+
   void _handleDescriptionChanged() {
+    final description = _merchantRaw.text.trim();
+    if (description == _lastClassificationDescription) return;
+    _lastClassificationDescription = description;
     _rememberMerchant = false;
     unawaited(_refreshClassification());
   }
@@ -244,7 +262,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     setState(() {
       _merchantId = value;
       _merchantExplicit = true;
-      _rememberMerchant = value != null;
+      _rememberMerchant = value != null && _canRememberMerchant;
     });
     await _refreshClassification();
   }
@@ -1123,6 +1141,55 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     }
   }
 
+  /// Called only inside the financial evidence mutation, after durable
+  /// attachment and before retiring the capture journal. The live transaction
+  /// must agree with the explicit merchant and payment source in the draft.
+  Future<bool> _learnConfirmedReceiptMerchant(
+    String transactionId,
+    _ReceiptSaveSnapshot snapshot,
+  ) async {
+    if (!snapshot.rememberMerchant) return true;
+    final learning = finance.confirmedMerchantLearning;
+    final descriptor = snapshot.rawOcrMerchant?.trim();
+    if (learning == null ||
+        descriptor == null ||
+        normalizeMerchantName(descriptor).isEmpty ||
+        descriptor != snapshot.merchantRaw ||
+        snapshot.merchantId == null) {
+      return false;
+    }
+    try {
+      final target = await finance.getTransaction.call(transactionId);
+      if (target is! ApplicationSuccess<TransactionDto> ||
+          target.value.status != TransactionStatus.active.name ||
+          target.value.merchantId != snapshot.merchantId ||
+          target.value.paymentSourceId != snapshot.paymentSourceId) {
+        return false;
+      }
+      final selected = MerchantId(snapshot.merchantId!);
+      final scope = snapshot.paymentSourceId == null
+          ? null
+          : PaymentSourceId(snapshot.paymentSourceId!);
+      final plan = await learning.prepare(
+        selected: selected,
+        descriptor: descriptor,
+        paymentSourceId: scope,
+        explicitlySelected: true,
+      );
+      await learning.commit(
+        plan: plan,
+        merchantId: selected,
+        paymentSourceId: scope,
+        descriptor: descriptor,
+      );
+      return true;
+    } catch (_) {
+      // The receipt is durably attached. A mapping failure must not roll it
+      // back or cause a duplicate payment on retry.
+      return false;
+    }
+  }
+
   Future<void> _attachReceiptToExisting(
     TransactionDto transaction, {
     required _ReceiptSaveSnapshot snapshot,
@@ -1140,6 +1207,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
     }
     setState(() => _saving = true);
     EvidenceItem? evidence;
+    var mappingFailed = false;
     try {
       await evidenceStore.runFinancialEvidenceMutation(() async {
         if (!await _rebindPendingReceipt(captureId, transaction.id)) {
@@ -1160,6 +1228,17 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
           preserved,
           planned: _plannedPendingEvidence,
         );
+        if (evidence != null) {
+          mappingFailed = !await _learnConfirmedReceiptMerchant(
+            transaction.id,
+            snapshot,
+          );
+          if (await _completePendingReceipt(captureId)) {
+            _pendingReceiptCaptureId = null;
+            _pendingReceiptTargetTransactionId = null;
+            _plannedPendingEvidence = null;
+          }
+        }
       });
     } catch (_) {
       evidence = null;
@@ -1171,47 +1250,6 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         _showSaveMessage('evidenceAttachFailed');
       }
       return;
-    }
-    if (await _completePendingReceipt(captureId)) {
-      _pendingReceiptCaptureId = null;
-      _pendingReceiptTargetTransactionId = null;
-      _plannedPendingEvidence = null;
-    }
-    // Attaching evidence does not change the historical transaction. Learn
-    // only when the explicit receipt choice agrees with that transaction.
-    var mappingFailed = false;
-    if (snapshot.rememberMerchant) {
-      final learning = finance.confirmedMerchantLearning;
-      final descriptor = snapshot.rawOcrMerchant?.trim();
-      if (learning == null ||
-          descriptor == null ||
-          normalizeMerchantName(descriptor).isEmpty ||
-          snapshot.merchantId == null ||
-          snapshot.merchantId != transaction.merchantId ||
-          snapshot.paymentSourceId != transaction.paymentSourceId) {
-        mappingFailed = true;
-      } else {
-        try {
-          final selected = MerchantId(snapshot.merchantId!);
-          final scope = snapshot.paymentSourceId == null
-              ? null
-              : PaymentSourceId(snapshot.paymentSourceId!);
-          final plan = await learning.prepare(
-            selected: selected,
-            descriptor: descriptor,
-            paymentSourceId: scope,
-            explicitlySelected: true,
-          );
-          await learning.commit(
-            plan: plan,
-            merchantId: selected,
-            paymentSourceId: scope,
-            descriptor: descriptor,
-          );
-        } catch (_) {
-          mappingFailed = true;
-        }
-      }
     }
     _finishCommittedSave(
       mappingFailed: mappingFailed,
@@ -1271,7 +1309,10 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
       merchantRaw: _merchantRaw.text.trim(),
       rawOcrMerchant: _ocrResult?.merchant,
       merchantExplicitlyCleared: _merchantExplicit && _merchantId == null,
-      rememberMerchant: _merchantExplicit && _rememberMerchant,
+      merchantInferred: !_merchantExplicit,
+      classificationInferred: !_classificationOverridden,
+      rememberMerchant:
+          _merchantExplicit && _rememberMerchant && _canRememberMerchant,
       date: _date!,
       paymentSourceId: _paymentSourceId,
       merchantId: _merchantId,
@@ -1395,35 +1436,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
 
       final token = DateTime.now().microsecondsSinceEpoch;
       final transactionId = _pendingReceiptCaptureId ?? 'transaction-$token';
-      final learning = finance.confirmedMerchantLearning;
-      final descriptor = snapshot.rawOcrMerchant?.trim();
-      final selected = snapshot.merchantId == null
-          ? null
-          : MerchantId(snapshot.merchantId!);
-      final scope = snapshot.paymentSourceId == null
-          ? null
-          : PaymentSourceId(snapshot.paymentSourceId!);
-      MerchantMappingPlan? plan;
-      if (snapshot.rememberMerchant &&
-          learning != null &&
-          selected != null &&
-          descriptor != null &&
-          normalizeMerchantName(descriptor).isNotEmpty) {
-        try {
-          plan = await learning.prepare(
-            selected: selected,
-            descriptor: descriptor,
-            paymentSourceId: scope,
-            explicitlySelected: true,
-          );
-        } catch (_) {
-          if (mounted) {
-            setState(() => _saving = false);
-            _showSaveMessage('receiptMerchantMappingFailed');
-          }
-          return;
-        }
-      }
+      var mappingFailed = false;
       final outcome = await evidenceStore.runFinancialEvidenceMutation(
         () async {
           final latestDuplicate = await finance.duplicateTransactionChecker
@@ -1487,6 +1500,8 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
               notes: snapshot.notes.isEmpty ? null : snapshot.notes,
               merchantId: snapshot.merchantId,
               merchantExplicitlyCleared: snapshot.merchantExplicitlyCleared,
+              merchantInferred: snapshot.merchantInferred,
+              classificationInferred: snapshot.classificationInferred,
               categoryId: snapshot.categoryId,
               subcategoryId: snapshot.subcategoryId,
               paymentSourceId: snapshot.paymentSourceId,
@@ -1514,6 +1529,10 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             planned: _plannedPendingEvidence,
           );
           if (attached != null) {
+            mappingFailed = !await _learnConfirmedReceiptMerchant(
+              result.value.id,
+              snapshot,
+            );
             if (await _completePendingReceipt(transactionId)) {
               _pendingReceiptCaptureId = null;
               _plannedPendingEvidence = null;
@@ -1575,20 +1594,6 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         }
         return;
       }
-      var mappingFailed =
-          plan != null && result.value.merchantId != selected?.value;
-      if (plan != null && !mappingFailed) {
-        try {
-          await learning!.commit(
-            plan: plan,
-            merchantId: selected!,
-            paymentSourceId: scope,
-            descriptor: descriptor!,
-          );
-        } catch (_) {
-          mappingFailed = true;
-        }
-      }
       _finishCommittedSave(
         mappingFailed: mappingFailed,
         evidence: outcome.evidence!,
@@ -1649,10 +1654,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
             clearLabel: context.l10n.text('clear'),
             onChanged: (value) => _selectMerchant(value),
           ),
-          if (_merchantExplicit &&
-              _merchantId != null &&
-              (_ocrResult?.merchant?.trim().isNotEmpty ?? false) &&
-              finance.confirmedMerchantLearning != null)
+          if (_merchantExplicit && _merchantId != null && _canRememberMerchant)
             CheckboxListTile(
               value: _rememberMerchant,
               contentPadding: EdgeInsets.zero,
