@@ -232,7 +232,100 @@ void main() {
       where: 'id = ?',
       whereArgs: [oldPattern.id.value],
     );
+    // Simulate a catalog lookup that planned the transfer before another
+    // writer introduced ownership for a different store number.
+    final thirdOwner = MerchantId('third-owner');
+    await SqliteMerchantRepository(
+      database,
+    ).save(Merchant(id: thirdOwner, name: thirdOwner.value));
+    final competingAlias = MerchantAlias(
+      id: MerchantAliasId('manual.third-owner'),
+      merchantId: thirdOwner,
+      alias: 'COSTCO WHSE #456',
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.manual,
+      createdAt: now,
+      updatedAt: now,
+    );
+    Future<void> expectTransferRejected() async {
+      await expectLater(transfer(), throwsA(isA<RepositoryException>()));
+      expect(
+        (await aliases.findById(oldAlias.id))!.status,
+        MerchantMatchingStatus.active,
+      );
+      expect(
+        (await patterns.findById(oldPattern.id))!.status,
+        MerchantMatchingStatus.active,
+      );
+      expect(await aliases.findById(newAlias.id), isNull);
+      expect(await patterns.findById(newPattern.id), isNull);
+    }
+
+    await aliases.save(competingAlias);
+    await expectTransferRejected();
+    expect((await aliases.findById(competingAlias.id))!.provenance,
+        MerchantAliasProvenance.manual);
+    await aliases.remove(competingAlias.id);
+
+    for (final scope in [source, null]) {
+      final competingRule = MerchantNormalizationPattern(
+        id: MerchantNormalizationPatternId('learned-regex.third-owner'),
+        merchantId: thirdOwner,
+        pattern: expression,
+        kind: MerchantPatternKind.regex,
+        paymentSourceId: scope,
+        provenance: MerchantAliasProvenance.userConfirmed,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await patterns.save(competingRule);
+      await expectTransferRejected();
+      expect(
+        (await patterns.findById(competingRule.id))!.status,
+        MerchantMatchingStatus.active,
+      );
+      await patterns.remove(competingRule.id);
+    }
+
+    // A conflicting canonical name also invalidates a generalized rule.
+    await SqliteMerchantRepository(database).save(
+      Merchant(id: thirdOwner, name: 'COSTCO WHSE #456'),
+    );
+    await expectTransferRejected();
+    await SqliteMerchantRepository(
+      database,
+    ).save(Merchant(id: thirdOwner, name: thirdOwner.value));
+
+    // A different payment source does not compete.
+    final otherSource = PaymentSourceId('other-card');
+    await SqlitePaymentSourceRepository(database).save(
+      PaymentSource(id: otherSource, name: 'Other card', type: PaymentSourceType.card),
+    );
+    final unrelatedRule = MerchantNormalizationPattern(
+      id: MerchantNormalizationPatternId('learned-regex.third-owner.other'),
+      merchantId: thirdOwner,
+      pattern: expression,
+      kind: MerchantPatternKind.regex,
+      paymentSourceId: otherSource,
+      provenance: MerchantAliasProvenance.userConfirmed,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await patterns.save(unrelatedRule);
+    await aliases.save(MerchantAlias(
+      id: MerchantAliasId('manual.third-owner.other'),
+      merchantId: thirdOwner,
+      alias: oldAlias.alias,
+      paymentSourceId: otherSource,
+      provenance: MerchantAliasProvenance.manual,
+      createdAt: now,
+      updatedAt: now,
+    ));
     await transfer();
+    expect(
+      (await patterns.findById(unrelatedRule.id))!.status,
+      MerchantMatchingStatus.active,
+    );
     expect(
       (await aliases.findById(oldAlias.id))!.status,
       MerchantMatchingStatus.archived,
@@ -282,6 +375,48 @@ void main() {
       (await aliases.findById(oldAlias.id))!.status,
       MerchantMatchingStatus.active,
     );
+    // Exact-only confirmation remains permitted over a competing regex.
+    final override = MerchantAlias(
+      id: MerchantAliasId('statement-alias.exact-only'),
+      merchantId: newOwner,
+      alias: 'COSTCO WHSE #789',
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.userConfirmed,
+      createdAt: now,
+      updatedAt: now,
+    );
+    Future<void> confirmExact(MerchantAlias? alias) =>
+        aliases.commitConfirmedMapping(
+          merchantId: newOwner,
+          paymentSourceId: source,
+          descriptor: override.alias,
+          retiredAliases: const [],
+          retiredPatterns: const [],
+          alias: alias,
+          pattern: null,
+          at: now,
+        );
+    await confirmExact(override);
+    await confirmExact(null);
+    expect(
+      (await patterns.findById(oldPattern.id))!.status,
+      MerchantMatchingStatus.active,
+    );
+    // The alias was removed/reassigned after the caller's lookup; a no-op
+    // confirmation must not report success using the stale ownership.
+    await aliases.remove(override.id);
+    final replacement = MerchantAlias(
+      id: MerchantAliasId('manual.replacement'),
+      merchantId: thirdOwner,
+      alias: override.alias,
+      paymentSourceId: source,
+      provenance: MerchantAliasProvenance.manual,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await aliases.save(replacement);
+    await expectLater(confirmExact(null), throwsA(isA<RepositoryException>()));
+    expect((await aliases.findById(replacement.id))!.merchantId, thirdOwner);
     expect(await database.passesIntegrityCheck(), isTrue);
   });
 

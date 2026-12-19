@@ -309,6 +309,65 @@ final class SqliteMerchantAliasRepository
           );
           if (count != 1) _learningConflict();
         }
+        // The catalog was read before this writer transaction. Validate the
+        // remaining owners after the guarded retirements, even when the
+        // caller expects an existing exact alias and has nothing to write.
+        final exactOwners = await tx.query(
+          'merchant_aliases',
+          columns: ['merchant_id', 'provenance'],
+          where:
+              "normalized_alias = ? AND payment_source_id IS ? "
+              "AND status = 'active' AND provenance <> 'inferred'",
+          whereArgs: [normalized, paymentSourceId?.value],
+        );
+        if (exactOwners.any((row) => row['merchant_id'] != merchantId.value) ||
+            (alias == null &&
+                !exactOwners.any(
+                  (row) =>
+                      row['merchant_id'] == merchantId.value &&
+                      (row['provenance'] == 'userConfirmed' ||
+                          row['provenance'] == 'manual'),
+                ))) {
+          _learningConflict();
+        }
+        if (paymentSourceId == null) {
+          final canonical = await tx.query(
+            'merchants',
+            columns: ['id'],
+            where: "normalized_name = ? AND id <> ? AND status = 'active'",
+            whereArgs: [normalized, merchantId.value],
+            limit: 1,
+          );
+          if (canonical.isNotEmpty) _learningConflict();
+        }
+        // An exact-only correction may coexist with a different regex
+        // owner: exact matches take precedence. A new generalized rule, or
+        // an attempted transfer of an existing rule, must not introduce
+        // competing ownership that was absent from the original plan.
+        if (pattern != null || retiredPatterns.isNotEmpty) {
+          final rules = await tx.query(
+            'merchant_normalization_patterns',
+            columns: ['pattern'],
+            where:
+                "merchant_id <> ? AND status = 'active' "
+                "AND pattern_kind = 'regex' AND provenance = 'userConfirmed' "
+                "AND (payment_source_id = ? OR "
+                "(payment_source_id IS NULL AND ? = 1))",
+            whereArgs: [
+              merchantId.value,
+              paymentSourceId?.value,
+              pattern == null ? 0 : 1,
+            ],
+          );
+          if (rules.any(
+            (row) => matchesConfirmedMerchantRegex(
+              row['pattern']! as String,
+              descriptor,
+            ),
+          )) {
+            _learningConflict();
+          }
+        }
         if (alias != null) {
           if (alias.merchantId != merchantId ||
               alias.paymentSourceId != paymentSourceId ||
@@ -360,6 +419,38 @@ final class SqliteMerchantAliasRepository
               !pattern.id.value.startsWith('learned-regex.') ||
               pattern.pattern != expression ||
               compileConfirmedMerchantRegex(pattern.pattern) == null) {
+            _learningConflict();
+          }
+          // Match the application's conservative learning gate against live
+          // canonical names and exact aliases, including different store
+          // numbers that the proposed expression would generalize.
+          final names = await tx.query(
+            'merchants',
+            columns: ['name'],
+            where: 'id <> ?',
+            whereArgs: [merchantId.value],
+          );
+          final overlappingAliases = await tx.query(
+            'merchant_aliases',
+            columns: ['alias'],
+            where:
+                "merchant_id <> ? AND status = 'active' "
+                "AND provenance <> 'inferred' "
+                "AND (payment_source_id IS NULL OR payment_source_id = ?)",
+            whereArgs: [merchantId.value, paymentSourceId?.value],
+          );
+          if (names.any(
+                (row) => matchesConfirmedMerchantRegex(
+                  pattern.pattern,
+                  row['name']! as String,
+                ),
+              ) ||
+              overlappingAliases.any(
+                (row) => matchesConfirmedMerchantRegex(
+                  pattern.pattern,
+                  row['alias']! as String,
+                ),
+              )) {
             _learningConflict();
           }
           final current = await tx.query(
