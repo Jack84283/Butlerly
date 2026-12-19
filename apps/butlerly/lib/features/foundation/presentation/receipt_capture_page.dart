@@ -1274,7 +1274,8 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         description: snapshot.merchantRaw.isEmpty
             ? 'Receipt purchase'
             : snapshot.merchantRaw,
-        rawCounterparty: snapshot.rawOcrMerchant ??
+        rawCounterparty:
+            snapshot.rawOcrMerchant ??
             (snapshot.merchantRaw.isEmpty ? null : snapshot.merchantRaw),
         paymentSourceId: snapshot.paymentSourceId,
         merchantId: snapshot.merchantId,
@@ -1440,7 +1441,8 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
               ),
               transactionDate: _iso(snapshot.date),
               originalRepresentation: source.name,
-              rawCounterparty: snapshot.rawOcrMerchant ??
+              rawCounterparty:
+                  snapshot.rawOcrMerchant ??
                   (snapshot.merchantRaw.isEmpty ? null : snapshot.merchantRaw),
               description: snapshot.merchantRaw.isEmpty
                   ? 'Receipt purchase'
