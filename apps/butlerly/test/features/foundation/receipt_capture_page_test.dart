@@ -129,6 +129,7 @@ void main() {
     'corrected OCR',
     'opt-out',
     'attachment failure',
+    'target scope changed',
   ]) {
     testWidgets('receipt learning save boundary: $scenario', (tester) async {
       final gate = AnalysisConsistencyGate();
@@ -156,6 +157,14 @@ void main() {
         updatedAt: DateTime.utc(2026, 9, 1),
       );
       await sources.save(source);
+      final changedScope = PaymentSourceId('changed-scope');
+      await sources.save(
+        PaymentSource(
+          id: changedScope,
+          name: 'Other card',
+          type: PaymentSourceType.card,
+        ),
+      );
       await merchants.save(selected);
       if (scenario == 'corrected OCR') {
         await merchants.save(
@@ -215,7 +224,15 @@ void main() {
           preparePendingReceipt: (_, _) async {},
           rebindPendingReceipt: (_, _) async {},
           markPendingReceiptCommitted: (_, _) async => true,
-          attachPreserved: (_, _) async {
+          attachPreserved: (id, _) async {
+            if (scenario == 'target scope changed') {
+              await transactions.save(
+                transactions.values[id]!.assignPaymentSource(
+                  changedScope,
+                  DateTime.utc(2026, 9, 15),
+                ),
+              );
+            }
             // A backup queued from outside the receipt mutation zone must
             // see the confirmed mapping, not the intermediate receipt alone.
             queuedBackup = outsideMutation.run(
@@ -305,6 +322,9 @@ void main() {
         expect(aliasesAtCompletion, expectedCount);
         expect(transactions.values, hasLength(1));
         expect(transactions.values.values.single.merchantId, selected.id);
+      }
+      if (scenario == 'target scope changed') {
+        expect(transactions.values.values.single.paymentSourceId, changedScope);
       }
       if (expectedLearn) {
         expect(aliases.values.values.single.merchantId, selected.id);
