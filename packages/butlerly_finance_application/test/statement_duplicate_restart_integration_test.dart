@@ -1420,6 +1420,72 @@ void main() {
         expect(all, hasLength(index == 0 ? 1 : 2));
       }
       expect(await transactions.listAll(), isEmpty);
+      final receipt = CreateReceiptTransaction(
+        transactions,
+        _Clock(now),
+        classifier: ProposeTransactionClassification(
+          transactions,
+          merchants,
+          paymentSources: sources,
+        ),
+      );
+      final scanned = await receipt(
+        ReceiptTransactionCommand(
+          id: 'cross-channel-receipt',
+          provenanceId: 'cross-channel-provenance',
+          money: Money(
+            amount: DecimalValue.parse('10.00'),
+            currency: CurrencyCode('USD'),
+          ),
+          transactionDate: '2026-12-17',
+          originalRepresentation: 'receipt.jpg',
+          rawCounterparty: 'COSTCO WHSE #0422',
+          paymentSourceId: source.value,
+        ),
+      );
+      expect(scanned, isA<ApplicationSuccess<TransactionDto>>());
+      expect(
+        (scanned as ApplicationSuccess<TransactionDto>).value.merchantId,
+        beta.value,
+      );
+      // Explicit receipt correction uses the same persisted ownership plan
+      // as statement correction; the new owner is immediately recognizable.
+      final learning = ConfirmedMerchantLearning(
+        _Clock(now.add(const Duration(minutes: 1))),
+        merchants: merchants,
+        merchantAliases: aliases,
+        merchantPatterns: patterns,
+        paymentSources: sources,
+      );
+      const descriptor = 'COSTCO WHSE #0147';
+      final plan = await learning.prepare(
+        selected: alpha,
+        descriptor: descriptor,
+        paymentSourceId: source,
+        explicitlySelected: true,
+      );
+      await learning.commit(
+        plan: plan,
+        merchantId: alpha,
+        paymentSourceId: source,
+        descriptor: descriptor,
+      );
+      expect(await services.addRows([row(4)]), isA<ApplicationSuccess<void>>());
+      expect(
+        (await statements.listRows(
+          statement.id,
+        )).singleWhere((item) => item.id == row(4).id).merchantId,
+        alpha.value,
+      );
+      final resolver = MerchantResolutionService(
+        merchants,
+        paymentSources: sources,
+      );
+      expect(await resolver.resolve(descriptor), isNull);
+      expect(
+        await resolver.resolve(descriptor, paymentSourceId: source),
+        isNotNull,
+      );
       expect(await database.passesIntegrityCheck(), isTrue);
     },
   );

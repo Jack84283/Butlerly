@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -116,6 +118,86 @@ final class SqliteMerchantAliasRepository
     implements MerchantAliasRepository, AtomicMerchantLearningRepository {
   const SqliteMerchantAliasRepository(this.database);
   final ButlerlyDatabase database;
+
+  /// A deterministic snapshot of the ownership relevant to a receipt intent.
+  /// Include archived rows and deletion tombstones to make replay fail closed
+  /// even when a mapping was removed instead of reassigned.
+  Future<String> confirmedMappingRevision({
+    required MerchantId merchantId,
+    required PaymentSourceId? paymentSourceId,
+    required String descriptor,
+  }) => database.transaction((tx) async {
+    final normalized = normalizeMerchantName(descriptor);
+    final expression = confirmedMerchantRegexCandidate(descriptor);
+    final candidate = expression == null
+        ? null
+        : compileConfirmedMerchantRegex(expression);
+    final aliasRows = await tx.query(
+      'merchant_aliases',
+      where: 'payment_source_id IS NULL OR payment_source_id IS ?',
+      whereArgs: [paymentSourceId?.value],
+      orderBy: 'id',
+    );
+    final aliases = aliasRows
+        .where(
+          (row) =>
+              row['normalized_alias'] == normalized ||
+              (candidate?.hasMatch(row['alias']! as String) ?? false),
+        )
+        .toList();
+    final patternRows = await tx.query(
+      'merchant_normalization_patterns',
+      where: 'payment_source_id IS NULL OR payment_source_id IS ?',
+      whereArgs: [paymentSourceId?.value],
+      orderBy: 'id',
+    );
+    final patterns = patternRows
+        .where(
+          (row) =>
+              row['pattern_kind'] == 'regex' &&
+              matchesConfirmedMerchantRegex(
+                row['pattern']! as String,
+                descriptor,
+              ),
+        )
+        .toList();
+    final owners = {
+      merchantId.value,
+      for (final row in aliases) row['merchant_id']! as String,
+      for (final row in patterns) row['merchant_id']! as String,
+    };
+    final merchantRows = await tx.query(
+      'merchants',
+      columns: ['id', 'name', 'normalized_name', 'status', 'updated_at'],
+      orderBy: 'id',
+    );
+    final merchants = merchantRows
+        .where(
+          (row) =>
+              owners.contains(row['id']) ||
+              row['normalized_name'] == normalized ||
+              (candidate?.hasMatch(row['name']! as String) ?? false),
+        )
+        .toList();
+    final sources = paymentSourceId == null
+        ? const <Map<String, Object?>>[]
+        : await tx.query(
+            'payment_sources',
+            columns: ['id', 'status', 'updated_at'],
+            where: 'id = ?',
+            whereArgs: [paymentSourceId.value],
+          );
+    // Tombstones do not preserve descriptor or scope. Conservatively include
+    // all matching-catalog deletions rather than risk resurrecting a rule.
+    final deletions = await tx.query(
+      'entity_tombstones',
+      where:
+          "entity_type IN ('merchants', 'merchant_aliases', "
+          "'merchant_normalization_patterns', 'payment_sources')",
+      orderBy: 'entity_type, entity_id',
+    );
+    return jsonEncode([merchants, sources, aliases, patterns, deletions]);
+  });
 
   @override
   Future<void> save(MerchantAlias value) async {

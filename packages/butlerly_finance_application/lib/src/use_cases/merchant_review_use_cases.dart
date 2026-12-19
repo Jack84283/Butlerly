@@ -53,11 +53,14 @@ Transaction synchronizeMerchantReviewIssue(
       ) !=
       null;
   // An ambiguous authoritative descriptor must not be bypassed by a global
-  // match or by the alternate counterparty text.
+  // match or by the alternate counterparty text. Receipt captures preserve
+  // original OCR as rawCounterparty even after the user corrects the primary
+  // description, so the rejected OCR cannot clear an unresolved merchant.
   final hasDeterministicMerchant =
       !ambiguous(primaryEvidence) &&
       (resolves(primaryEvidence) ||
-          (alternateEvidence != primaryEvidence &&
+          (transaction.sourceType != TransactionSourceType.evidenceCapture &&
+              alternateEvidence != primaryEvidence &&
               !ambiguous(alternateEvidence) &&
               resolves(alternateEvidence)));
   final needsReview =

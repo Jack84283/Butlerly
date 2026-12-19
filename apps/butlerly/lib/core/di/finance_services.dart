@@ -110,6 +110,15 @@ final class FinanceServices {
          paymentSources: paymentSources,
          consistencyGate: consistencyGate,
        ),
+       confirmedMerchantLearning = merchantAliases == null
+           ? null
+           : ConfirmedMerchantLearning(
+               const SystemApplicationClock(),
+               merchants: merchants,
+               merchantAliases: merchantAliases,
+               merchantPatterns: merchantNormalizationPatterns,
+               paymentSources: paymentSources,
+             ),
        createReceiptTransaction = CreateReceiptTransaction(
          transactions,
          const SystemApplicationClock(),
@@ -700,6 +709,7 @@ final class FinanceServices {
   final CreateTransaction createTransaction;
   final ProposeTransactionClassification proposeTransactionClassification;
   final CreateReceiptTransaction createReceiptTransaction;
+  final ConfirmedMerchantLearning? confirmedMerchantLearning;
   final CreatePaymentTransaction createPaymentTransaction;
   final ImportTransaction importTransaction;
   final GetTransaction getTransaction;
