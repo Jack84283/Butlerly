@@ -14,13 +14,6 @@ import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:flutter/material.dart';
 
-bool _sameStringValues(Iterable<String> left, Iterable<String> right) {
-  final leftValues = left.toSet();
-  final rightValues = right.toSet();
-  return leftValues.length == rightValues.length &&
-      leftValues.containsAll(rightValues);
-}
-
 class MasterDataPage extends StatefulWidget {
   const MasterDataPage({super.key});
 
@@ -170,42 +163,22 @@ class _MasterDataPageState extends State<MasterDataPage> {
   Future<void> _editMerchant(Merchant merchant) async {
     final finance = _finance;
     if (finance == null) return;
-    final draft = await showButlerlyBottomSheet<_MerchantDraft>(
+    final draft = await showButlerlyBottomSheet<String>(
       context: context,
       builder: (_) => _MerchantEditorSheet(merchant: merchant),
     );
     if (!mounted || draft == null) return;
-    if (draft.name == merchant.name &&
-        _sameStringValues(
-          draft.aliases,
-          merchant.aliases
-              .where((value) => value.paymentSourceId == null)
-              .map((value) => value.alias),
-        ) &&
-        _sameStringValues(
-          draft.patterns,
-          merchant.normalizationPatterns
-              .where((value) => value.kind == MerchantPatternKind.substring)
-              .map((value) => value.pattern),
-        )) {
-      return;
-    }
-    final update = finance.updateMerchantMatchingConfiguration;
-    if (update == null) return;
-    final result = await update(
-      merchant: Merchant(
+    if (draft == merchant.name || merchant.isBuiltIn) return;
+    final result = await finance.saveMerchant(
+      Merchant(
         id: merchant.id,
-        name: merchant.isBuiltIn ? merchant.name : draft.name,
+        name: draft,
         status: merchant.status,
         rawName: merchant.rawName,
         defaultCategoryId: merchant.defaultCategoryId,
         defaultSubcategoryId: merchant.defaultSubcategoryId,
         isBuiltIn: merchant.isBuiltIn,
-        aliases: merchant.aliases,
-        normalizationPatterns: merchant.normalizationPatterns,
       ),
-      aliases: draft.aliases,
-      patterns: draft.patterns,
     );
     if (!_accepted(result)) return;
     _showSuccess('merchantUpdatedSuccess');
@@ -824,18 +797,6 @@ class _Row extends StatelessWidget {
   );
 }
 
-final class _MerchantDraft {
-  const _MerchantDraft({
-    required this.name,
-    required this.aliases,
-    required this.patterns,
-  });
-
-  final String name;
-  final List<String> aliases;
-  final List<String> patterns;
-}
-
 class _MerchantEditorSheet extends StatefulWidget {
   const _MerchantEditorSheet({required this.merchant});
 
@@ -847,41 +808,18 @@ class _MerchantEditorSheet extends StatefulWidget {
 
 class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
   late final TextEditingController _name;
-  late final TextEditingController _aliases;
-  late final TextEditingController _patterns;
 
   @override
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.merchant.name);
-    _aliases = TextEditingController(
-      text: widget.merchant.aliases
-          .where((value) => value.paymentSourceId == null)
-          .map((value) => value.alias)
-          .join('\n'),
-    );
-    _patterns = TextEditingController(
-      text: widget.merchant.normalizationPatterns
-          .where((value) => value.kind == MerchantPatternKind.substring)
-          .map((value) => value.pattern)
-          .join('\n'),
-    );
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _aliases.dispose();
-    _patterns.dispose();
     super.dispose();
   }
-
-  List<String> _lines(String value) => value
-      .split('\n')
-      .map((line) => line.trim())
-      .where((line) => line.isNotEmpty)
-      .toSet()
-      .toList(growable: false);
 
   @override
   Widget build(BuildContext context) => ButlerlySheet(
@@ -896,22 +834,6 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
             labelText: context.l10n.text('merchantName'),
           ),
         ),
-        TextField(
-          controller: _aliases,
-          maxLines: 4,
-          decoration: InputDecoration(
-            labelText: context.l10n.text('merchantAliases'),
-            helperText: context.l10n.text('merchantAliasesBody'),
-          ),
-        ),
-        TextField(
-          controller: _patterns,
-          maxLines: 4,
-          decoration: InputDecoration(
-            labelText: context.l10n.text('merchantNormalizationPatterns'),
-            helperText: context.l10n.text('merchantNormalizationPatternsBody'),
-          ),
-        ),
       ],
     ),
     actions: [
@@ -923,14 +845,7 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
         onPressed: () {
           final name = _name.text.trim();
           if (name.isEmpty) return;
-          Navigator.pop(
-            context,
-            _MerchantDraft(
-              name: name,
-              aliases: _lines(_aliases.text),
-              patterns: _lines(_patterns.text),
-            ),
-          );
+          Navigator.pop(context, name);
         },
         child: Text(context.l10n.text('save')),
       ),

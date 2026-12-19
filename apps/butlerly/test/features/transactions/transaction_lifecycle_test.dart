@@ -6024,7 +6024,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('merchant editor manages aliases and normalization patterns', (
+  testWidgets('merchant editor hides technical mapping controls', (
     tester,
   ) async {
     final finance = services<FinanceServices>();
@@ -6044,26 +6044,19 @@ void main() {
     await tester.tap(find.byIcon(Icons.edit_outlined).first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Merchant aliases'), findsOneWidget);
-    expect(find.text('Normalization patterns'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(1), 'Corner Store #12');
-    await tester.enterText(find.byType(TextField).at(2), 'CORNER STORE');
+    expect(find.text('Merchant aliases'), findsNothing);
+    expect(find.text('Normalization patterns'), findsNothing);
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Corner Market');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(
-      (await merchantAliases.listForMerchant(merchant.id)).single.alias,
-      'Corner Store #12',
-    );
-    expect(
-      (await merchantPatterns.listForMerchant(merchant.id)).single.pattern,
-      'CORNER STORE',
-    );
-    final stored = await finance.listMerchants();
-    expect(
-      (stored as ApplicationSuccess<List<Merchant>>).value.single.rawName,
-      'CORNER STORE #12',
-    );
+    expect(await merchantAliases.listForMerchant(merchant.id), isEmpty);
+    expect(await merchantPatterns.listForMerchant(merchant.id), isEmpty);
+    final result = await finance.listMerchants();
+    final stored = (result as ApplicationSuccess<List<Merchant>>).value;
+    expect(stored.single.name, 'Corner Market');
+    expect(stored.single.rawName, 'CORNER STORE #12');
   });
 
   testWidgets('merchant editor cannot expand a source-scoped alias globally', (
@@ -6094,6 +6087,37 @@ void main() {
     await finance.saveMerchant(merchant);
     await merchantAliases.save(globalAlias);
     await merchantAliases.save(scopedAlias);
+    final patterns = [
+      for (final status in MerchantMatchingStatus.values)
+        MerchantNormalizationPattern(
+          id: MerchantNormalizationPatternId('pattern.editor.${status.name}'),
+          merchantId: merchant.id,
+          pattern: r'^STORE #[0-9]+$',
+          kind: MerchantPatternKind.regex,
+          paymentSourceId: PaymentSourceId('source.editor'),
+          provenance: MerchantAliasProvenance.userConfirmed,
+          status: status,
+          createdAt: now,
+          updatedAt: now,
+        ),
+    ];
+    for (final pattern in patterns) {
+      await merchantPatterns.save(pattern);
+    }
+    final created = await finance.createTransaction(
+      CreateTransactionCommand(
+        id: 'merchant-editor-history',
+        provenanceId: 'merchant-editor-history-provenance',
+        timing: KnownTransactionTime(now),
+        money: Money(
+          amount: DecimalValue.parse('10'),
+          currency: CurrencyCode('USD'),
+        ),
+        direction: TransactionDirection.expense,
+        merchantId: merchant.id.value,
+      ),
+    );
+    expect(created, isA<ApplicationSuccess<TransactionDto>>());
 
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: MasterDataPage())),
@@ -6104,14 +6128,47 @@ void main() {
     await tester.tap(find.byIcon(Icons.edit_outlined).first);
     await tester.pumpAndSettle();
 
-    final aliasField = tester.widget<TextField>(find.byType(TextField).at(1));
-    expect(aliasField.controller!.text, 'Global descriptor');
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Global descriptor'), findsNothing);
+    expect(find.text('Source-only descriptor'), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Renamed merchant');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     final savedAliases = await merchantAliases.listForMerchant(merchant.id);
     expect(savedAliases, hasLength(2));
+    for (final original in [globalAlias, scopedAlias]) {
+      final saved = savedAliases.singleWhere(
+        (value) => value.id == original.id,
+      );
+      expect(saved.alias, original.alias);
+      expect(saved.normalizedAlias, original.normalizedAlias);
+      expect(saved.paymentSourceId, original.paymentSourceId);
+      expect(saved.provenance, original.provenance);
+      expect(saved.status, original.status);
+      expect(saved.createdAt, original.createdAt);
+      expect(saved.updatedAt, original.updatedAt);
+    }
+    final savedPatterns = await merchantPatterns.listForMerchant(merchant.id);
+    expect(savedPatterns, hasLength(patterns.length));
+    for (final original in patterns) {
+      final saved = savedPatterns.singleWhere(
+        (value) => value.id == original.id,
+      );
+      expect(saved.pattern, original.pattern);
+      expect(saved.normalizedPattern, original.normalizedPattern);
+      expect(saved.kind, original.kind);
+      expect(saved.paymentSourceId, original.paymentSourceId);
+      expect(saved.provenance, original.provenance);
+      expect(saved.status, original.status);
+      expect(saved.createdAt, original.createdAt);
+      expect(saved.updatedAt, original.updatedAt);
+    }
+    final history = await finance.getTransaction('merchant-editor-history');
+    expect(
+      (history as ApplicationSuccess<TransactionDto>).value.merchantId,
+      merchant.id.value,
+    );
     expect(
       savedAliases.where((value) => value.alias == 'Source-only descriptor'),
       hasLength(1),
