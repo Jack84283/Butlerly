@@ -156,7 +156,10 @@ void main() {
         merchantId: owner.value,
         pattern: rule.pattern,
       );
-      expect(unchanged, isA<ApplicationSuccess<MerchantNormalizationPattern>>());
+      expect(
+        unchanged,
+        isA<ApplicationSuccess<MerchantNormalizationPattern>>(),
+      );
       expect(
         (unchanged as ApplicationSuccess<MerchantNormalizationPattern>).value,
         same(rule),
@@ -349,7 +352,8 @@ final class _ConfigurationRepository
   }
 }
 
-final class _PatternRepository implements MerchantNormalizationPatternRepository {
+final class _PatternRepository
+    implements MerchantNormalizationPatternRepository {
   _PatternRepository(this.value);
 
   MerchantNormalizationPattern? value;
@@ -363,9 +367,7 @@ final class _PatternRepository implements MerchantNormalizationPatternRepository
   @override
   Future<List<MerchantNormalizationPattern>> listForMerchant(
     MerchantId merchantId,
-  ) async => [
-    if (value?.merchantId == merchantId) value!,
-  ];
+  ) async => [if (value?.merchantId == merchantId) value!];
 
   @override
   Future<void> save(MerchantNormalizationPattern pattern) async {

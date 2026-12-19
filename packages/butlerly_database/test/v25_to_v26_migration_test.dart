@@ -289,83 +289,91 @@ void main() {
     MerchantAliasProvenance.manual,
     MerchantAliasProvenance.unknown,
   ]) {
-    test('transfer preserves a protected archived ${provenance.name} alias', () async {
-      final directory = await Directory.systemTemp.createTemp('butlerly-protected-');
-      final database = ButlerlyDatabase(
-        factory: databaseFactoryFfi,
-        path: '${directory.path}/learning.db',
-        schemaSql: await File('database/schema/v1.sql').readAsString(),
-      );
-      addTearDown(() async {
-        await database.close();
-        await directory.delete(recursive: true);
-      });
-      await database.open();
-      final now = DateTime.utc(2026, 12, 17);
-      final source = PaymentSourceId('card');
-      final alpha = MerchantId('alpha');
-      final beta = MerchantId('beta');
-      const descriptor = 'COSTCO WHSE #123';
-      for (final owner in [alpha, beta]) {
-        await SqliteMerchantRepository(database).save(Merchant(id: owner, name: owner.value));
-      }
-      await SqlitePaymentSourceRepository(database).save(
-        PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card),
-      );
-      final aliases = SqliteMerchantAliasRepository(database);
-      final protected = MerchantAlias(
-        id: MerchantAliasId('protected.alpha'),
-        merchantId: alpha,
-        alias: descriptor,
-        paymentSourceId: source,
-        provenance: provenance,
-        status: MerchantMatchingStatus.archived,
-        createdAt: now.subtract(const Duration(days: 1)),
-        updatedAt: now,
-      );
-      MerchantAlias learned(MerchantId owner, DateTime at) => MerchantAlias(
-        id: MerchantAliasId('statement-alias.mapping.${owner.value}'),
-        merchantId: owner,
-        alias: descriptor,
-        paymentSourceId: source,
-        provenance: MerchantAliasProvenance.userConfirmed,
-        createdAt: at,
-        updatedAt: at,
-      );
-      Future<Map<String, Object?>> protectedRow() async => (await database.connection.query(
-        'merchant_aliases',
-        where: 'id = ?',
-        whereArgs: [protected.id.value],
-      )).single;
-      await aliases.save(protected);
-      final original = await protectedRow();
-      var active = learned(alpha, now);
-      await aliases.save(active);
-      for (final owner in [beta, alpha, beta]) {
-        final at = active.updatedAt.add(const Duration(seconds: 1));
-        final next = learned(owner, at);
-        await aliases.commitConfirmedMapping(
-          merchantId: owner,
-          paymentSourceId: source,
-          descriptor: descriptor,
-          retiredAliases: [active],
-          retiredPatterns: const [],
-          alias: next,
-          pattern: null,
-          at: at,
+    test(
+      'transfer preserves a protected archived ${provenance.name} alias',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'butlerly-protected-',
         );
-        expect(await protectedRow(), original);
-        final previous = await aliases.findById(active.id);
-        if (active.merchantId == alpha) {
-          expect(previous, isNull);
-        } else {
-          expect(previous!.status, MerchantMatchingStatus.archived);
+        final database = ButlerlyDatabase(
+          factory: databaseFactoryFfi,
+          path: '${directory.path}/learning.db',
+          schemaSql: await File('database/schema/v1.sql').readAsString(),
+        );
+        addTearDown(() async {
+          await database.close();
+          await directory.delete(recursive: true);
+        });
+        await database.open();
+        final now = DateTime.utc(2026, 12, 17);
+        final source = PaymentSourceId('card');
+        final alpha = MerchantId('alpha');
+        final beta = MerchantId('beta');
+        const descriptor = 'COSTCO WHSE #123';
+        for (final owner in [alpha, beta]) {
+          await SqliteMerchantRepository(
+            database,
+          ).save(Merchant(id: owner, name: owner.value));
         }
-        active = (await aliases.findById(next.id))!;
-        expect(active.status, MerchantMatchingStatus.active);
-        expect(active.merchantId, owner);
-      }
-      expect(await database.passesIntegrityCheck(), isTrue);
-    });
+        await SqlitePaymentSourceRepository(database).save(
+          PaymentSource(id: source, name: 'Card', type: PaymentSourceType.card),
+        );
+        final aliases = SqliteMerchantAliasRepository(database);
+        final protected = MerchantAlias(
+          id: MerchantAliasId('protected.alpha'),
+          merchantId: alpha,
+          alias: descriptor,
+          paymentSourceId: source,
+          provenance: provenance,
+          status: MerchantMatchingStatus.archived,
+          createdAt: now.subtract(const Duration(days: 1)),
+          updatedAt: now,
+        );
+        MerchantAlias learned(MerchantId owner, DateTime at) => MerchantAlias(
+          id: MerchantAliasId('statement-alias.mapping.${owner.value}'),
+          merchantId: owner,
+          alias: descriptor,
+          paymentSourceId: source,
+          provenance: MerchantAliasProvenance.userConfirmed,
+          createdAt: at,
+          updatedAt: at,
+        );
+        Future<Map<String, Object?>> protectedRow() async =>
+            (await database.connection.query(
+              'merchant_aliases',
+              where: 'id = ?',
+              whereArgs: [protected.id.value],
+            )).single;
+        await aliases.save(protected);
+        final original = await protectedRow();
+        var active = learned(alpha, now);
+        await aliases.save(active);
+        for (final owner in [beta, alpha, beta]) {
+          final at = active.updatedAt.add(const Duration(seconds: 1));
+          final next = learned(owner, at);
+          await aliases.commitConfirmedMapping(
+            merchantId: owner,
+            paymentSourceId: source,
+            descriptor: descriptor,
+            retiredAliases: [active],
+            retiredPatterns: const [],
+            alias: next,
+            pattern: null,
+            at: at,
+          );
+          expect(await protectedRow(), original);
+          final previous = await aliases.findById(active.id);
+          if (active.merchantId == alpha) {
+            expect(previous, isNull);
+          } else {
+            expect(previous!.status, MerchantMatchingStatus.archived);
+          }
+          active = (await aliases.findById(next.id))!;
+          expect(active.status, MerchantMatchingStatus.active);
+          expect(active.merchantId, owner);
+        }
+        expect(await database.passesIntegrityCheck(), isTrue);
+      },
+    );
   }
 }
