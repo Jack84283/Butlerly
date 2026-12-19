@@ -41,9 +41,7 @@ final class ConfirmedMerchantLearning {
         (paymentSources == null ||
             (await paymentSources!.findById(paymentSourceId))?.status ==
                 PaymentSourceStatus.active);
-    final expression = confirmedMerchantRegexCandidate(
-      descriptor,
-    );
+    final expression = confirmedMerchantRegexCandidate(descriptor);
     if (paymentSourceId != null && !canLearnRegex) {
       throw const DomainValidationException(
         code: DomainErrorCode.invalidState,
@@ -63,8 +61,7 @@ final class ConfirmedMerchantLearning {
           throw const DomainValidationException(
             code: DomainErrorCode.invalidState,
             field: 'merchantAlias',
-            message:
-                'Select an active merchant before remembering a mapping.',
+            message: 'Select an active merchant before remembering a mapping.',
           );
         }
         final canonicalCollision = allMerchants
@@ -140,8 +137,7 @@ final class ConfirmedMerchantLearning {
                     rule.merchantId != selected &&
                     rule.kind == MerchantPatternKind.regex &&
                     rule.status == MerchantMatchingStatus.active &&
-                    rule.provenance ==
-                        MerchantAliasProvenance.userConfirmed &&
+                    rule.provenance == MerchantAliasProvenance.userConfirmed &&
                     rule.paymentSourceId == paymentSourceId &&
                     matchesConfirmedMerchantRegex(rule.pattern, descriptor),
               )
@@ -175,9 +171,7 @@ final class ConfirmedMerchantLearning {
             expression,
             descriptor,
             ignoredAliases: aliasesToArchive.map((value) => value.id).toSet(),
-            ignoredPatterns: patternsToArchive
-                .map((value) => value.id)
-                .toSet(),
+            ignoredPatterns: patternsToArchive.map((value) => value.id).toSet(),
           );
         }
         final owned = existing
@@ -190,8 +184,7 @@ final class ConfirmedMerchantLearning {
                 (alias) =>
                     alias.merchantId == selected &&
                     alias.status == MerchantMatchingStatus.archived &&
-                    alias.provenance ==
-                        MerchantAliasProvenance.userConfirmed &&
+                    alias.provenance == MerchantAliasProvenance.userConfirmed &&
                     alias.id.value.startsWith('statement-alias.'),
               )
               .firstOrNull;
