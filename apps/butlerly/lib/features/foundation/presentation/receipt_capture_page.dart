@@ -1177,7 +1177,44 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
       _pendingReceiptTargetTransactionId = null;
       _plannedPendingEvidence = null;
     }
+    // Attaching evidence does not change the historical transaction. Learn
+    // only when the explicit receipt choice agrees with that transaction.
+    var mappingFailed = false;
+    if (snapshot.rememberMerchant) {
+      final learning = finance.confirmedMerchantLearning;
+      final descriptor = snapshot.rawOcrMerchant?.trim();
+      if (learning == null ||
+          descriptor == null ||
+          normalizeMerchantName(descriptor).isEmpty ||
+          snapshot.merchantId == null ||
+          snapshot.merchantId != transaction.merchantId ||
+          snapshot.paymentSourceId != transaction.paymentSourceId) {
+        mappingFailed = true;
+      } else {
+        try {
+          final selected = MerchantId(snapshot.merchantId!);
+          final scope = snapshot.paymentSourceId == null
+              ? null
+              : PaymentSourceId(snapshot.paymentSourceId!);
+          final plan = await learning.prepare(
+            selected: selected,
+            descriptor: descriptor,
+            paymentSourceId: scope,
+            explicitlySelected: true,
+          );
+          await learning.commit(
+            plan: plan,
+            merchantId: selected,
+            paymentSourceId: scope,
+            descriptor: descriptor,
+          );
+        } catch (_) {
+          mappingFailed = true;
+        }
+      }
+    }
     _finishCommittedSave(
+      mappingFailed: mappingFailed,
       evidence: committedEvidence,
       ocr: ocr,
       extractionToken: committedEvidence.id.value,
@@ -1538,8 +1575,9 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         }
         return;
       }
-      var mappingFailed = false;
-      if (plan != null && result.value.merchantId == selected?.value) {
+      var mappingFailed =
+          plan != null && result.value.merchantId != selected?.value;
+      if (plan != null && !mappingFailed) {
         try {
           await learning!.commit(
             plan: plan,
