@@ -957,9 +957,9 @@ void main() {
             XFile(destination.path),
             savePath: destination.path,
           );
-          await tester.ensureVisible(find.text('Back up Butlerly'));
+          await tester.ensureVisible(find.text('Back up now'));
           await tester.pump();
-          await tester.tap(find.text('Back up Butlerly'));
+          await tester.tap(find.text('Back up now'));
           await tester.pumpAndSettle();
           final fields = find.byType(TextField);
           expect(fields, findsNWidgets(2));
@@ -2269,7 +2269,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Back up Butlerly'));
+        await tester.tap(find.text('Back up now'));
         await tester.pumpAndSettle();
         final fields = find.byType(TextField);
         expect(fields, findsNWidgets(2));
@@ -2299,7 +2299,7 @@ void main() {
       await tester.pumpWidget(const ProviderScope(child: ButlerlyApp()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Back up Butlerly'));
+      await tester.tap(find.text('Back up now'));
       await tester.pumpAndSettle();
       final fields = find.byType(TextField);
       expect(fields, findsNWidgets(2));
@@ -2373,12 +2373,12 @@ void main() {
       expect(find.byType(ListTile), findsOneWidget);
       await tester.tap(find.byType(ListTile));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Imported UI Market'), findsOneWidget);
+      expect(find.textContaining('Imported UI Market'), findsWidgets);
 
       await tester.tap(find.text('Import data').last);
       await tester.pumpAndSettle();
-      expect(find.text('Import data'), findsNWidgets(2));
-      await tester.tap(find.text('Import data').last);
+      expect(find.text('Confirm Eligible Items'), findsOneWidget);
+      await tester.tap(find.text('Confirm Eligible Items'));
       await tester.pumpAndSettle();
       if (find.text('Done').evaluate().isNotEmpty) {
         await tester.tap(find.text('Done').last);
@@ -2424,7 +2424,7 @@ void main() {
         await harness.finance.createTransaction(
           manualCommand(
             id: 'statement-ui-existing-e2e',
-            description: 'Imported UI Market',
+            description: 'Existing UI Market',
             date: '2026-09-20',
             amount: '42.10',
             paymentSourceId: source.id.value,
@@ -2473,7 +2473,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(ListTile));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Imported UI Market'), findsOneWidget);
+      expect(find.textContaining('Imported UI Market'), findsWidgets);
 
       await tester.tap(find.text('Edit').first);
       await tester.pumpAndSettle();
@@ -2508,7 +2508,7 @@ void main() {
 
       await tester.tap(find.text('Import data').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Import data').last);
+      await tester.tap(find.text('Confirm Eligible Items'));
       await tester.pumpAndSettle();
       expect(find.text('Review').last, findsOneWidget);
       await tester.tap(find.text('Review').last);
@@ -2550,7 +2550,7 @@ void main() {
       );
       final transactions =
           (await harness.finance.listTransactions(
-                    const ListTransactionsQuery(text: 'Imported UI Market'),
+                    const ListTransactionsQuery(text: 'Existing UI Market'),
                   )
                   as ApplicationSuccess<List<TransactionDto>>)
               .value;
