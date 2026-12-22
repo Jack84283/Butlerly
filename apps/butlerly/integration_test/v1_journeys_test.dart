@@ -2160,10 +2160,7 @@ void main() {
       await _waitForRestorePassword(tester);
       debugPrint('[replace-journey] password sheet opened');
       expect(find.byType(TextField), findsOneWidget);
-      await tester.enterText(find.byType(TextField), password);
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump();
-      await tester.tap(find.text('Unlock').last);
+      await _enterRestorePasswordAndUnlock(tester, password);
       await _waitForReplaceConfirmation(tester, harness);
       debugPrint('[replace-journey] replace confirmation opened');
       final acknowledgment = find.byKey(
@@ -3070,10 +3067,7 @@ Future<void> _confirmProductionReplace(
   expect(action.hitTestable(), findsOneWidget);
   await tester.tap(action);
   await _waitForRestorePassword(tester);
-  await tester.enterText(find.byType(TextField), password);
-  FocusManager.instance.primaryFocus?.unfocus();
-  await tester.pump();
-  await tester.tap(find.text('Unlock').last);
+  await _enterRestorePasswordAndUnlock(tester, password);
   await _waitForReplaceConfirmation(tester, null);
   final confirm = find.byKey(const ValueKey('restore-replace-confirm'));
   await _tapReplaceAcknowledgement(tester);
@@ -3134,6 +3128,35 @@ Future<void> _waitForRestorePassword(WidgetTester tester) async {
     );
   }
   fail('Restore password sheet never appeared after file selection.');
+}
+
+/// The password sheet can be present before its entrance or keyboard-dismissal
+/// animation finishes. Wait for a reachable Unlock button before tapping it.
+Future<void> _enterRestorePasswordAndUnlock(
+  WidgetTester tester,
+  String password,
+) async {
+  final field = find.byType(TextField);
+  expect(field, findsOneWidget);
+  await tester.enterText(field, password);
+  FocusManager.instance.primaryFocus?.unfocus();
+
+  final unlock = find.text('Unlock').last;
+  await tester.pump(const Duration(milliseconds: 500));
+  for (var attempt = 0; attempt < 30; attempt++) {
+    if (unlock.evaluate().isNotEmpty) {
+      await tester.ensureVisible(unlock);
+      await tester.pump(const Duration(milliseconds: 100));
+      final reachable = unlock.hitTestable();
+      if (reachable.evaluate().isNotEmpty) {
+        await tester.tap(reachable);
+        return;
+      }
+    } else {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+  fail('Restore Unlock button never became hittable after password entry.');
 }
 
 /// Native archive inspection displays an indeterminate spinner. Waiting for
