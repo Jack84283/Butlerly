@@ -2546,12 +2546,11 @@ void main() {
         isEmpty,
       );
       final transactions =
-          (await harness.finance.listTransactions(
-                    const ListTransactionsQuery(text: 'Existing UI Market'),
-                  )
+          (await harness.finance.listTransactions(const ListTransactionsQuery())
                   as ApplicationSuccess<List<TransactionDto>>)
               .value;
       expect(transactions, hasLength(1));
+      expect(transactions.single.id, 'statement-ui-existing-e2e');
     },
   );
 
