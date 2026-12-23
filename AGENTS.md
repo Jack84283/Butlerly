@@ -57,11 +57,11 @@ For a `codex-ready` issue:
 5. Review the final diff and fix consequential defects; repeat only affected checks.
 6. Commit and push; create or update the PR with scope, test evidence and limitations.
 7. For application-changing PRs, set and verify `apps/butlerly/pubspec.yaml` to `1.0.<PR number>` after PR creation; push the version update before the CI/review handoff.
-8. Monitor required current-head GitHub checks and repair failures on the same branch.
-9. Once CI is green, post the standardized independent ChatGPT review handoff and wait for the outcome.
-10. Address actionable findings, run affected local checks, push and repeat the CI/review gate until approved on the current head.
+8. Record the PR URL, current head SHA, local validation results and any known blockers. Take at most one immediate, non-blocking CI status snapshot if available.
+9. End the turn after the push and handoff. Do not wait for CI, poll GitHub, or wait for independent review.
+10. Resume CI diagnosis, repairs or review findings only in a separately requested, bounded follow-up turn on the same branch.
 
-Do not stop with known consequential defects. Stop for material ambiguity affecting financial meaning, persisted compatibility, privacy, security or destructive behavior, or genuine external blockers.
+Fix consequential defects discovered during the in-scope implementation and local validation before handoff where practical. If a defect remains unresolved, report it as a merge blocker; never claim the PR is ready to merge. Stop for material ambiguity affecting financial meaning, persisted compatibility, privacy, security or destructive behavior, genuine external blockers, or when the bounded execution limits below are reached.
 
 ## Impact-based local testing and review
 
@@ -84,46 +84,37 @@ GitHub CI is the mandatory comprehensive automated regression gate before merge.
 
 Before production release, perform comprehensive automated validation and applicable manual desktop/mobile platform acceptance, including checks skipped by CI. The independent post-PR ChatGPT review remains mandatory on the current head.
 
-## Mandatory post-PR CI repair loop
+## Bounded Codex execution and CI handoff
 
-Creating or updating a pull request does not complete a Codex implementation task. Codex owns the PR through required-check completion and independent review approval.
+This policy applies to all Codex implementation, CI repair, and review-fix turns, including release preparation. It separates active agent work from asynchronous GitHub Actions and independent review. It replaces any instruction to keep an agent running until CI or review passes. Release quality and merge gates remain mandatory.
 
-After every push to an implementation PR branch, Codex must:
+### Per-turn execution limits
 
-1. Monitor the PR until all required GitHub checks for the new head commit reach a terminal state. Do not rely on stale checks from an earlier commit.
-2. Confirm that every required check actually ran. A missing expected check, missing check suite, or workflow that failed to start is itself an item to diagnose when it is caused by the PR or repository configuration.
-3. If all required checks pass, record the green CI state on the PR/issue and proceed to the independent post-PR review gate below.
-4. If any required check fails, inspect the failing job, step, and logs before stopping.
-5. Classify the failure as one of:
-   - **in-scope implementation/repository failure** — code, tests, formatting, generated files, dependency configuration, workflow configuration, platform build, validation script, or another defect introduced/exposed by the PR;
-   - **transient CI/infrastructure failure** — runner outage, service outage, rate limit, temporary network failure, or another failure not caused by repository content;
-   - **material decision/blocker** — requires a human product/architecture/security decision or credentials/permissions Codex cannot obtain.
-6. For every in-scope implementation/repository failure, fix the root cause on the **same PR branch**, add or improve regression coverage when appropriate, rerun the relevant local validation/self-review, push the correction, and return to step 1.
-7. For a likely transient CI/infrastructure failure, retry the failed job/run when permitted. If the same failure repeats and appears repository-related, treat it as an in-scope failure and repair it rather than repeatedly rerunning unchanged code.
-8. Do not declare the PR ready, do not stop merely because a PR exists, and do not ask the human owner to initiate ordinary CI repair while any required in-scope check is red.
-9. Continue the repair loop until **all required checks pass on the current PR head**.
-10. Stop before green CI only when a genuine material decision, external infrastructure outage, or unavailable credential/permission prevents further progress. Report the exact blocker, evidence, and required human action.
+- Implement only the requested scope, run impact-based local validation, perform a proportionate self-review, commit and push, and then stop.
+- Prefer targeted checks over repeated full suites. Do not repeat an unchanged failing command without a reason supported by evidence. For a persistent local failure, make at most one focused repair attempt per failing check and rerun the affected check once; report any remaining failure rather than starting an unbounded investigation. If the scope is inherently larger, split the work and ask the owner to authorize the next bounded task.
+- After the final push, do not sleep, wait, repeatedly poll CI, stream remote logs, automatically rerun workflows, or automatically fix and push additional commits in response to asynchronous results. If readily available, one immediate CI status snapshot is permitted; otherwise report CI as pending or unverified.
+- Do not keep a turn active waiting for an independent review or continuously check for review comments. No background monitoring, scheduled continuation, or agent delegation may be used to bypass these limits.
+- Do not assume access to remaining token allowance. Stop promptly when no actionable in-scope work remains, or when the work would require repeated investigation. Additional CI monitoring or repair cycles require an explicit new request from the owner.
+
+### Handoff and follow-up
+
+Report the PR link, current head SHA, changed scope, executed local checks and their results, omitted checks and justification, known failures and blockers, and CI/review status (including pending or unverified). Mark the implementation handoff complete when the requested changes are pushed; distinguish this from merge readiness. If implementation is incomplete, say so and describe the next focused action.
+
+When the owner requests investigation of a failed CI job, inspect the current-head failing job, step and logs. Classify the failure as an implementation/repository defect, transient infrastructure failure, or material decision/blocker. Repair only the requested in-scope root cause, add applicable regression coverage, run affected local checks, and push to the same PR branch. Stop after that push. If a failure needs a runner retry rather than a code correction, explain the evidence; rerun at most once only when explicitly requested. Do not monitor the rerun.
+
+Pending, missing, skipped (when required to run), failed or cancelled required checks block merge readiness. Earlier-head checks are not current-head evidence. Do not weaken checks or tests to obtain green CI.
 
 ## Mandatory independent post-PR review gate
 
-Green CI is necessary but not sufficient for merge readiness. After current-head CI is green, Codex must request an independent ChatGPT review on the PR and must not consider the task complete until that review produces an explicit merge outcome.
+Green current-head CI and independent ChatGPT approval remain mandatory before merge. The owner coordinates the asynchronous handoff. Neither Codex nor the reviewer should remain active while waiting for the other.
 
 ### Requesting review
 
-When CI is green, Codex must post a concise top-level PR comment using this state label:
+When current-head CI is confirmed green during an explicitly requested review/handoff turn or an immediate status snapshot, post a concise top-level PR comment with this state label:
 
 `READY FOR INDEPENDENT CHATGPT REVIEW`
 
-The comment must include:
-
-- the current PR head SHA;
-- confirmation that all required GitHub checks are green on that head;
-- a short summary of implemented scope;
-- links or references to the issue and validation evidence;
-- any known P3-only deferred cleanup;
-- a statement that no known P1/P2 issue remains.
-
-This comment is the formal handoff point. It does not itself constitute approval.
+Include the current PR head SHA, confirmation that all required checks ran and passed on that head, implementation scope, issue and validation references, any P3-only deferred cleanup, and whether any known P1/P2 issue remains. Do not post the ready label while any merge blocker remains. If CI is pending or unverified, report the handoff status without the ready label and end the turn. A ready comment is not approval.
 
 ### Accepted independent review outcomes
 
@@ -135,41 +126,23 @@ or
 
 `INDEPENDENT REVIEW: CHANGES REQUIRED`
 
-An approval should identify the reviewed head SHA and confirm that no consequential finding remains and current-head CI is green.
+Approval must identify the reviewed head SHA and confirm that no consequential finding remains and current-head CI is green. Changes required must identify actionable findings, their severity, and the supporting evidence or file paths.
 
-A changes-required response should identify each actionable finding, severity where applicable, and the evidence/path needed for repair.
+When the owner requests review fixes, address the requested actionable in-scope findings on the same PR branch, add relevant regression coverage, rerun affected local checks, and push. Report any unresolved findings as blockers and stop. Do not automatically restart CI monitoring or request another review while checks are pending.
 
-### Required response to CHANGES REQUIRED
+Every subsequent push invalidates prior approval. Required checks and independent approval must apply to the same current head.
 
-If the PR receives `INDEPENDENT REVIEW: CHANGES REQUIRED`, Codex must:
+## Merge readiness and release completion
 
-1. Acknowledge pickup of the findings on the PR.
-2. Fix all actionable in-scope findings on the **same PR branch**.
-3. Add or improve regression coverage where appropriate.
-4. Rerun affected self-review and local validation.
-5. Push the fix.
-6. Restart the mandatory post-PR CI repair loop for the new head.
-7. After current-head CI is green again, post a new `READY FOR INDEPENDENT CHATGPT REVIEW` comment referencing the new head and prior findings.
-8. Repeat until the independent review outcome is `APPROVED FOR MERGE` on the current head.
-
-A previous approval does not carry forward after any subsequent push. Every code-changing push invalidates prior merge approval and requires current-head CI plus a fresh independent review outcome.
-
-### Review pickup limitation
-
-The repository workflow cannot assume that ChatGPT will be automatically awakened by GitHub events. Codex must create the standardized review-request comment and leave the PR in that explicit state. The human owner may need to prompt ChatGPT to perform the independent review. Once the review outcome is posted, Codex owns all subsequent repair/CI/re-review work until approval.
-
-## Post-PR completion criteria
-
-Codex may report implementation complete only when all of the following are true on the **current PR head**:
+A Codex implementation turn can end with CI or independent review pending, but the PR is not ready to merge until all of the following are true on the current head:
 
 - all required GitHub checks have run and passed;
-- no known actionable P1/P2 review finding remains;
+- no known actionable P1/P2 finding or other material blocker remains;
 - the PR contains impact-based validation and self-review evidence, plus fresh pre-PR review evidence when performed;
-- a `READY FOR INDEPENDENT CHATGPT REVIEW` handoff was posted after the latest green CI state;
-- the PR received `INDEPENDENT REVIEW: APPROVED FOR MERGE` for the same current head;
-- no material blocker or unresolved decision remains.
+- the standardized review handoff has been posted following current-head green CI;
+- independent review explicitly approved the same head.
 
-Until all conditions are satisfied, the task is still active. Only the human owner performs the final merge unless explicitly instructed otherwise.
+Only the human owner performs the final merge unless explicitly instructed otherwise. Production release still requires comprehensive automated validation and applicable manual platform acceptance; agent time limits do not waive release acceptance criteria.
 
 ## Clarification protocol
 
