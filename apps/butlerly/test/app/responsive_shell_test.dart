@@ -237,6 +237,43 @@ void main() {
     );
   });
 
+  testWidgets('Wide iPad Home View all buttons keep their touch targets', (
+    tester,
+  ) async {
+    tester.view.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.platformDispatcher.clearTextScaleFactorTestValue);
+    final finance = await _desktopHomeFinance(
+      analysisRules: _DesktopAnalysisRules([_desktopExpenseRule()]),
+    );
+    services.registerSingleton<FinanceServices>(finance);
+    addTearDown(() => services.unregister<FinanceServices>());
+    await _pumpAt(tester, const Size(900, 600));
+    expect(find.byType(DesktopPrimaryShell), findsOneWidget);
+
+    for (final (key, destination) in const [
+      ('desktop-home-category-view-all', AnalysisPage),
+      ('desktop-home-recent-view-all', SearchPage),
+    ]) {
+      final action = find.byKey(ValueKey(key));
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      final target = tester.getRect(action);
+      expect(target.width, greaterThanOrEqualTo(ButlerlySize.minimumTarget));
+      expect(target.height, greaterThanOrEqualTo(ButlerlySize.minimumTarget));
+
+      // Tap inside the required target, above the 32px visual button.
+      await tester.tapAt(
+        target.center.translate(0, 1 - ButlerlySize.minimumTarget / 2),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(destination), findsOneWidget);
+
+      appRouter.pop();
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
   testWidgets(
     'Android landscape cutout keeps the compact rail and expand button usable',
     (tester) async {

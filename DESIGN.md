@@ -377,10 +377,10 @@ These patterns describe production behavior. They do not require pages to become
 
 More omits the Optional features group in device layouts and the equivalent
 Operation features card in desktop mode while Assistant is unavailable.
-Desktop Home's Category Breakdown and Recent Transactions View all actions use
-the shared text-button geometry without the extra padded hit area. This keeps
-their header spacing aligned with Spending Trend. Device Home keeps its touch
-targets.
+On macOS, Windows, and Linux, Home's Category Breakdown and Recent Transactions
+View all actions omit the extra Material hit padding so their headers align with
+Spending Trend. Wide Home on iPad and other touch platforms retains the padded
+hit area, and the category header does not scale its action below the minimum.
 
 Budget, Rules, Financial Calendar, Backup/Restore, and Receipt Capture compose these patterns rather than defining new global patterns. Proposed improvements from rendered audits stay in `docs/ui/ui-consistency-audit.md` until approved.
 
