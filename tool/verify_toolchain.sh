@@ -18,10 +18,25 @@ actual_flutter="unavailable"
 actual_dart="unavailable"
 
 if command -v flutter >/dev/null 2>&1; then
-  actual_flutter="$(flutter --version 2>/dev/null | head -n 1 | awk '{print $2}')"
+  if flutter_version_output="$(flutter --version)"; then
+    actual_flutter="$(awk 'NR == 1 {print $2}' <<< "$flutter_version_output")"
+  else
+    status=$?
+    if [[ -n "$flutter_version_output" ]]; then
+      printf '%s\n' "$flutter_version_output" >&2
+    fi
+    printf 'error: flutter --version failed (exit %s). Check SDK access, then rerun ./tool/setup.sh.\n' "$status" >&2
+    exit "$status"
+  fi
 fi
 if command -v dart >/dev/null 2>&1; then
-  actual_dart="$(dart --version 2>&1 | extract_dart_version)"
+  if dart_version_output="$(dart --version 2>&1)"; then
+    actual_dart="$(extract_dart_version <<< "$dart_version_output")"
+  else
+    status=$?
+    printf '%s\nerror: dart --version failed (exit %s). Check SDK access, then rerun ./tool/setup.sh.\n' "$dart_version_output" "$status" >&2
+    exit "$status"
+  fi
 fi
 
 printf 'Expected Flutter version: %s\n' "$FLUTTER_VERSION"
