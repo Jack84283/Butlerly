@@ -1566,7 +1566,8 @@ void main() {
     );
     expect(find.text('Preferences'), findsOneWidget);
     expect(find.text('Privacy & data'), findsOneWidget);
-    expect(find.text('Operation features'), findsOneWidget);
+    expect(find.text('Operation features'), findsNothing);
+    expect(find.text('Assistant'), findsNothing);
     expect(find.text('About Butlerly'), findsOneWidget);
     expect(find.text('Manage privacy & data'), findsOneWidget);
     expect(
@@ -1821,13 +1822,14 @@ void main() {
     );
   });
 
-  testWidgets('desktop More Assistant preserves focused route stack', (
+  testWidgets('direct desktop Assistant route preserves focused route stack', (
     tester,
   ) async {
     await _pumpAt(tester, const Size(1200, 800));
     await tester.tap(find.byKey(const ValueKey('wide-more-navigation')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Assistant'));
+    expect(find.text('Assistant'), findsNothing);
+    appRouter.push<void>('/assistant');
     await tester.pumpAndSettle();
 
     expect(find.byType(AssistantUnavailablePage), findsOneWidget);

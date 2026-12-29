@@ -294,11 +294,12 @@ void main() {
       expect(find.text('Add transaction'), findsNothing);
 
       await tester.scrollUntilVisible(
-        find.text('Optional features'),
+        find.text('Legal & licenses'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Optional features'), findsOneWidget);
+      expect(find.text('Optional features'), findsNothing);
+      expect(find.text('Assistant'), findsNothing);
       expect(find.text('Insights'), findsNothing);
       expect(find.text('Notifications'), findsNothing);
 

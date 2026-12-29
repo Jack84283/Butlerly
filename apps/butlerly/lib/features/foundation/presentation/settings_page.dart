@@ -421,42 +421,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: ButlerlySpacing.small),
-                _DesktopMoreCard(
-                  title: l10n.text('operationFeatures'),
-                  icon: Icons.auto_awesome_outlined,
-                  children: [
-                    _DesktopMoreRow(
-                      title: l10n.text('externalAiConsentTitle'),
-                      value: preference?.externalAiEnabled == true
-                          ? l10n.text('enabled')
-                          : l10n.text('optional'),
-                      onTap: preference == null
-                          ? null
-                          : () => _chooseDesktopValue<bool>(
-                              label: l10n.text('externalAiConsentTitle'),
-                              value: preference.externalAiEnabled,
-                              options: [
-                                DropdownMenuItem(
-                                  value: false,
-                                  child: Text(l10n.text('disabled')),
-                                ),
-                                DropdownMenuItem(
-                                  value: true,
-                                  child: Text(l10n.text('enabled')),
-                                ),
-                              ],
-                              onChanged: (value) => ref
-                                  .read(userPreferenceProvider.notifier)
-                                  .saveChanges(externalAiEnabled: value),
-                            ),
-                    ),
-                    _DesktopMoreRow(
-                      title: l10n.text('assistant'),
-                      onTap: () => context.push('/assistant'),
-                    ),
-                  ],
-                ),
               ],
             );
             if (constraints.maxWidth < 720) {
@@ -686,34 +650,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               title: context.l10n.text('financialProfile'),
               subtitle: context.l10n.text('financialProfileBody'),
               onTap: () => context.push('/financial-profile'),
-            ),
-          ],
-        ),
-        ButlerlySectionHeader(title: context.l10n.text('optionalFeatures')),
-        _SettingsSectionCard(
-          children: [
-            SwitchListTile(
-              secondary: _SettingsIcon(icon: Icons.cloud_off_outlined),
-              title: Text(context.l10n.text('externalAiConsent')),
-              subtitle: Text(
-                context.l10n.text('externalAiConsentBody'),
-                style: _settingsSubtitleStyle(context),
-              ),
-              value: preference?.externalAiEnabled ?? false,
-              onChanged: preference == null
-                  ? null
-                  : (value) => ref
-                        .read(userPreferenceProvider.notifier)
-                        .saveChanges(externalAiEnabled: value),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: ButlerlySpacing.standard,
-              ),
-            ),
-            _SettingsRow(
-              icon: Icons.auto_awesome_outlined,
-              title: context.l10n.text('assistant'),
-              subtitle: context.l10n.text('assistantUnavailableBody'),
-              onTap: () => context.push('/assistant'),
             ),
           ],
         ),

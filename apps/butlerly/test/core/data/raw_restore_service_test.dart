@@ -590,6 +590,109 @@ void main() {
     },
   );
 
+  for (final (sourceLocale, localLocale) in const [
+    ('en_US', 'es_ES'),
+    ('en_US', null),
+    (null, 'es_ES'),
+  ]) {
+    test(
+      'Merge keeps Android SQLite metadata local ($sourceLocale → $localLocale)',
+      () async {
+        Future<void> setAndroidLocale(String locale) async {
+          await database.database.execute(
+            'CREATE TABLE android_metadata (locale TEXT)',
+          );
+          await database.database.insert('android_metadata', {
+            'locale': locale,
+          });
+        }
+
+        await setProbe('backup');
+        await database.database.insert('restore_probe', {
+          'id': 'backup-only',
+          'value': 'import-me',
+        });
+        if (sourceLocale != null) await setAndroidLocale(sourceLocale);
+        final archive = File(path.join(root.path, 'merge-device.butlerly'));
+        await backups.createBackup(
+          archive,
+          password: 'correct horse battery staple',
+        );
+
+        if (sourceLocale != null) {
+          await database.database.execute('DROP TABLE android_metadata');
+        }
+        if (localLocale != null) await setAndroidLocale(localLocale);
+        await database.database.update(
+          'restore_probe',
+          {'value': 'local-wins'},
+          where: 'id = ?',
+          whereArgs: ['original'],
+        );
+        await database.database.delete(
+          'restore_probe',
+          where: 'id = ?',
+          whereArgs: ['backup-only'],
+        );
+
+        await RawMergeService(
+          database,
+          backups,
+          restores,
+        ).restoreMerge(archive, password: 'correct horse battery staple');
+
+        expect(await getProbe(), 'local-wins');
+        final imported = await database.database.query(
+          'restore_probe',
+          where: 'id = ?',
+          whereArgs: ['backup-only'],
+        );
+        expect(imported.single['value'], 'import-me');
+        if (localLocale == null) {
+          final tables = await database.database.query(
+            'sqlite_master',
+            where: 'type = ? AND name = ?',
+            whereArgs: ['table', 'android_metadata'],
+          );
+          expect(tables, isEmpty);
+        } else {
+          expect(await database.database.query('android_metadata'), [
+            {'locale': localLocale},
+          ]);
+        }
+      },
+    );
+  }
+
+  test('Merge still rejects a mismatched application table', () async {
+    await setProbe('local-record');
+    await database.database.execute(
+      'CREATE TABLE unexpected_table (id TEXT PRIMARY KEY)',
+    );
+    final archive = File(path.join(root.path, 'merge-unknown-table.butlerly'));
+    await backups.createBackup(
+      archive,
+      password: 'correct horse battery staple',
+    );
+    await database.database.execute('DROP TABLE unexpected_table');
+
+    await expectLater(
+      RawMergeService(
+        database,
+        backups,
+        restores,
+      ).restoreMerge(archive, password: 'correct horse battery staple'),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('unknown SQLite table unexpected_table'),
+        ),
+      ),
+    );
+    expect(await getProbe(), 'local-record');
+  });
+
   test(
     'interrupted Merge leaves no partial attachment at its final pathname',
     () async {

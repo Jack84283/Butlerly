@@ -375,6 +375,13 @@ These patterns describe production behavior. They do not require pages to become
 | Preferences/configuration — More | Grouped settings, appearance/accent, data/privacy/help | Centered reading width; platform selectors/sheets | Settings rows, switches/selectors, banners, recovery states |
 | Editorial reading — Help/Legal | Title, navigable headings, readable prose, links/version | 760px readable width in all modes | Page/header/content surface/section header; wrapping/selectable text |
 
+More omits the Optional features group in device layouts and the equivalent
+Operation features card in desktop mode while Assistant is unavailable.
+Desktop Home's Category Breakdown and Recent Transactions View all actions use
+the shared text-button geometry without the extra padded hit area. This keeps
+their header spacing aligned with Spending Trend. Device Home keeps its touch
+targets.
+
 Budget, Rules, Financial Calendar, Backup/Restore, and Receipt Capture compose these patterns rather than defining new global patterns. Proposed improvements from rendered audits stay in `docs/ui/ui-consistency-audit.md` until approved.
 
 ### 6.1 Preserved production composition contracts
