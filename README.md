@@ -33,4 +33,11 @@ web build. CI calls the same scripts and separately retains the iOS simulator
 build. `tool/check_toolchain_consistency.sh` prevents CI and local configuration
 from silently drifting apart.
 
+Run `./tool/validate.sh --help` to see the available targets, or
+`./tool/validate.sh ios_simulator --help` for a target's prerequisites and usage.
+For unattended runs, capture both output streams and set a deadline in the caller. For example,
+`./tool/validate.sh finance_domain </dev/null >validate.log 2>&1` records each
+check's `START` and `PASS` or `FAIL` line. On timeout, the last unmatched
+`START` line identifies the check that was running.
+
 The application does not require an account, network service, cloud database, or AI provider for core operation.
