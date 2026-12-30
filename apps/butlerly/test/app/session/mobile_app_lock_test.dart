@@ -1,0 +1,133 @@
+import 'dart:async';
+
+import 'package:butlerly/app/session/mobile_app_lock.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('butlerly/app_lock');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late GetIt services;
+  late List<MethodCall> calls;
+
+  setUp(() {
+    services = GetIt.asNewInstance();
+    calls = [];
+  });
+
+  tearDown(() async {
+    await services.reset();
+    messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  Future<MobileAppLock> register(
+    FutureOr<Object?> Function(MethodCall call) respond, {
+    bool deviceTestEnrollment = false,
+    Duration? elapsedTime = Duration.zero,
+  }) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return respond(call);
+    });
+    final adapter = MobileAppLock(
+      channel: channel,
+      elapsedTime: () => elapsedTime,
+      deviceTestEnrollment: deviceTestEnrollment,
+    );
+    await adapter.registerWith(services);
+    adapter.session.setVisibility(AppLockVisibility.active);
+    return adapter;
+  }
+
+  test(
+    'standard mobile startup reads the policy without exposing enrollment',
+    () async {
+      final adapter = await register((call) => 'unenrolled');
+      expect(services<MobileAppLock>(), same(adapter));
+      expect(services<AppLockSession>().status, AppLockStatus.unenrolled);
+      expect(await adapter.canEnrollForDeviceTest(), isFalse);
+      expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
+      expect(calls.map((call) => call.method), ['readPolicy']);
+    },
+  );
+
+  test(
+    'enrollment persists through a fresh session and requires a new challenge',
+    () async {
+      var policy = 'unenrolled';
+      final adapter = await register(
+        (call) => switch (call.method) {
+          'readPolicy' => policy,
+          'canEnroll' => true,
+          'enroll' => (() {
+            policy = 'enrolled-v1';
+            return true;
+          })(),
+          'authenticate' => true,
+          _ => throw StateError('Unexpected method'),
+        },
+        deviceTestEnrollment: true,
+      );
+
+      expect(await adapter.canEnrollForDeviceTest(), isTrue);
+      expect(await adapter.enrollForDeviceTest('Set up test App Lock'), isTrue);
+      expect(adapter.session.canShowWorkspace, isFalse);
+      await adapter.session.unlock();
+      expect(adapter.session.canShowWorkspace, isTrue);
+      final prompts = calls.where(
+        (call) => call.method == 'enroll' || call.method == 'authenticate',
+      );
+      expect(prompts.map((call) => call.arguments['id']), [1, 2]);
+
+      await services.reset();
+      final restarted = await register((call) => policy);
+      expect(restarted.session.status, AppLockStatus.locked);
+      expect(await restarted.canEnrollForDeviceTest(), isFalse);
+    },
+  );
+
+  test('cancelled enrollment preserves the unenrolled session', () async {
+    final adapter = await register(
+      (call) => switch (call.method) {
+        'readPolicy' => 'unenrolled',
+        'enroll' => false,
+        _ => throw StateError('Unexpected method'),
+      },
+      deviceTestEnrollment: true,
+    );
+    expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
+    expect(adapter.session.status, AppLockStatus.unenrolled);
+    expect(calls.map((call) => call.method), ['readPolicy', 'enroll']);
+  });
+
+  test('invalid or unreadable native policy denies access', () async {
+    final corrupt = await register((call) => 'unknown-version');
+    expect(corrupt.session.status, AppLockStatus.unavailable);
+    expect(corrupt.session.canShowWorkspace, isFalse);
+    await services.reset();
+
+    final missingChannel = await register(
+      (call) => throw MissingPluginException(),
+    );
+    expect(missingChannel.session.status, AppLockStatus.unavailable);
+    expect(missingChannel.session.canShowWorkspace, isFalse);
+  });
+
+  test('an unavailable device clock cannot complete an unlock', () async {
+    final adapter = await register(
+      (call) => switch (call.method) {
+        'readPolicy' => 'enrolled-v1',
+        'authenticate' => true,
+        _ => throw StateError('Unexpected method'),
+      },
+      elapsedTime: null,
+    );
+    await adapter.session.unlock();
+    expect(adapter.session.status, AppLockStatus.locked);
+    expect(adapter.session.canShowWorkspace, isFalse);
+  });
+}

@@ -3,6 +3,7 @@ import 'package:butlerly/app/router/app_router.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
 import 'package:butlerly/app/session/butlerly_session_guard.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/app/theme/theme_mode_provider.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
@@ -66,6 +67,11 @@ class ButlerlyApp extends ConsumerWidget {
       locale: locale,
       routerConfig: appRouter,
       builder: (context, child) {
+        if (services.isRegistered<MobileAppLock>()) {
+          services<MobileAppLock>().unlockReason = AppLocalizations.of(
+            context,
+          ).text('appLockUnlock');
+        }
         final workspace = ListenableBuilder(
           listenable: appRouter.routeInformationProvider,
           builder: (context, _) {

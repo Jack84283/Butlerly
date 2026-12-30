@@ -1,11 +1,13 @@
 import Flutter
 import ImageIO
+import LocalAuthentication
 import PDFKit
 import UIKit
 import Vision
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let appLock = MobileAppLock()
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -15,6 +17,13 @@ import Vision
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let appLockChannel = FlutterMethodChannel(
+      name: "butlerly/app_lock",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    appLockChannel.setMethodCallHandler { [appLock] call, result in
+      appLock.handle(call, result: result)
+    }
     let storageChannel = FlutterMethodChannel(
       name: "butlerly/storage_capacity",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
@@ -456,5 +465,157 @@ import Vision
     case .rightMirrored: return .rightMirrored
     default: return .up
     }
+  }
+}
+
+private final class MobileAppLock: NSObject {
+  private final class Challenge {
+    let id: Int
+    let context: LAContext
+    let reply: FlutterResult
+    var invalidated = false
+    var cancelReplies: [FlutterResult] = []
+
+    init(id: Int, context: LAContext, reply: @escaping FlutterResult) {
+      self.id = id
+      self.context = context
+      self.reply = reply
+    }
+  }
+
+  private let marker = Data("enrolled-v1".utf8)
+  private var active: Challenge?
+
+  override init() {
+    super.init()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(invalidateActive),
+      name: UIScene.didEnterBackgroundNotification, object: nil
+    )
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let arguments = call.arguments as? [String: Any]
+    switch call.method {
+    case "readPolicy":
+      do {
+        result(try isEnrolled() ? "enrolled-v1" : "unenrolled")
+      } catch {
+        result(FlutterError(code: "policy_unavailable", message: nil, details: nil))
+      }
+    case "canEnroll":
+      result(debugEnrollment && LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))
+    case "enroll", "authenticate":
+      guard let id = arguments?["id"] as? Int,
+            let reason = arguments?["reason"] as? String, !reason.isEmpty else {
+        result(false)
+        return
+      }
+      authenticate(id: id, reason: reason, enroll: call.method == "enroll", result: result)
+    case "cancel":
+      if let active, active.id == arguments?["id"] as? Int {
+        active.cancelReplies.append(result)
+        invalidateActive()
+      } else {
+        result(nil)
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private var debugEnrollment: Bool {
+    #if DEBUG
+    return true
+    #else
+    return false
+    #endif
+  }
+
+  private func policyDirectory() throws -> URL {
+    try FileManager.default.url(
+      for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+    ).appendingPathComponent("ButlerlyAppLock", isDirectory: true)
+  }
+
+  private func isEnrolled() throws -> Bool {
+    let url = try policyDirectory().appendingPathComponent("policy")
+    do {
+      let file = try FileHandle(forReadingFrom: url)
+      defer { try? file.close() }
+      guard try file.read(upToCount: marker.count) == marker,
+            (try file.read(upToCount: 1))?.isEmpty != false else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
+      return true
+    } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+        (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError) {
+      return false
+    }
+  }
+
+  private func saveEnrollment() throws {
+    var directory = try policyDirectory()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try directory.setResourceValues(values)
+    try marker.write(to: directory.appendingPathComponent("policy"), options: [
+      .atomic, .completeFileProtectionUntilFirstUserAuthentication,
+    ])
+  }
+
+  private func authenticate(id: Int, reason: String, enroll: Bool, result: @escaping FlutterResult) {
+    guard active == nil, UIApplication.shared.applicationState == .active,
+          !enroll || debugEnrollment else {
+      result(false)
+      return
+    }
+    do {
+      guard try isEnrolled() != enroll else {
+        result(false)
+        return
+      }
+    } catch {
+      result(FlutterError(code: "policy_unavailable", message: nil, details: nil))
+      return
+    }
+    let context = LAContext()
+    context.touchIDAuthenticationAllowableReuseDuration = 0
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+      result(false)
+      return
+    }
+    let challenge = Challenge(id: id, context: context, reply: result)
+    active = challenge
+    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self, weak challenge] verified, _ in
+      DispatchQueue.main.async {
+        guard let self, let challenge else { return }
+        self.finish(challenge, verified: verified, enroll: enroll)
+      }
+    }
+  }
+
+  @objc private func invalidateActive() {
+    guard let active, !active.invalidated else { return }
+    active.invalidated = true
+    active.context.invalidate()
+  }
+
+  private func finish(_ challenge: Challenge, verified: Bool, enroll: Bool) {
+    guard active === challenge else { return }
+    active = nil
+    let accepted = verified && !challenge.invalidated && UIApplication.shared.applicationState != .background
+    do {
+      if accepted && enroll { try saveEnrollment() }
+      challenge.reply(accepted)
+    } catch {
+      challenge.reply(FlutterError(code: "policy_unavailable", message: nil, details: nil))
+    }
+    for reply in challenge.cancelReplies { reply(nil) }
   }
 }

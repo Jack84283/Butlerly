@@ -109,6 +109,15 @@ final class AppLockSession {
 
   Future<void> initialize() => _initialization ??= _load();
 
+  /// Rereads the authoritative marker after an enrollment attempt. A newly
+  /// enrolled workspace requires a separate, current unlock challenge.
+  Future<void> reloadAfterEnrollment() async {
+    if (_disposed || _status != AppLockStatus.unenrolled) return;
+    _status = AppLockStatus.loading;
+    _notify();
+    await (_initialization = _load());
+  }
+
   Future<void> _load() async {
     try {
       final policy = await _readPolicy();

@@ -36,6 +36,15 @@ class AppLocalizations {
 
   static const _strings = <String, Map<String, String>>{
     'en': {
+      'appLockNow': 'Lock Butlerly now',
+      'appLockNowBody':
+          'Verify your device credentials to reopen the workspace.',
+      'appLockDeviceTestSetup': 'Set up App Lock for device testing',
+      'appLockDeviceTestSetupBody':
+          'Use a disposable installation. Setup uses your device credentials.',
+      'appLockDeviceTestReason':
+          'Verify your device credentials to set up App Lock.',
+      'appLockDeviceTestIncomplete': 'App Lock setup was not completed.',
       'appLockResumeCsv': 'Resume file import',
       'appLockReviewCsv': 'Review selected file',
       'appLockDraftTransactionChanged':
@@ -1404,6 +1413,12 @@ class AppLocalizations {
       'subcategory': 'Subcategory',
     },
     'zh': {
+      'appLockNow': '立即锁定 Butlerly',
+      'appLockNowBody': '验证设备凭据后重新打开工作区。',
+      'appLockDeviceTestSetup': '为设备测试设置应用锁',
+      'appLockDeviceTestSetupBody': '请使用可丢弃的测试安装。设置时将验证设备凭据。',
+      'appLockDeviceTestReason': '验证设备凭据以设置应用锁。',
+      'appLockDeviceTestIncomplete': '应用锁设置未完成。',
       'appLockResumeCsv': '继续导入文件',
       'appLockReviewCsv': '检查所选文件',
       'appLockDraftTransactionChanged': '此交易已更改。请关闭此草稿并打开最新的交易进行编辑。',
@@ -2553,6 +2568,16 @@ class AppLocalizations {
       'subcategory': '子类别',
     },
     'es': {
+      'appLockNow': 'Bloquear Butlerly ahora',
+      'appLockNowBody':
+          'Verifica las credenciales del dispositivo para volver a abrir el espacio de trabajo.',
+      'appLockDeviceTestSetup': 'Configurar el bloqueo para pruebas',
+      'appLockDeviceTestSetupBody':
+          'Usa una instalación desechable. La configuración verifica las credenciales del dispositivo.',
+      'appLockDeviceTestReason':
+          'Verifica las credenciales del dispositivo para configurar el bloqueo.',
+      'appLockDeviceTestIncomplete':
+          'La configuración del bloqueo no se completó.',
       'appLockResumeCsv': 'Reanudar importación de archivo',
       'appLockReviewCsv': 'Revisar archivo seleccionado',
       'appLockDraftTransactionChanged':

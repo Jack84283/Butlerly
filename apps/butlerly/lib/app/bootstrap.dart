@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:butlerly/app/butlerly_app.dart';
 import 'package:butlerly/app/router/app_router.dart';
 import 'package:butlerly/app/session/butlerly_session_guard.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/core/config/app_configuration.dart';
 import 'package:butlerly/core/data/local_backup_manager.dart';
@@ -684,6 +685,7 @@ Future<void> initializeButlerly(AppLogger logger) async {
       }
     }
 
+    await MobileAppLock.forCurrentPlatform()?.registerWith(services);
     logger.info('Startup: application ready');
     // Recovery gates run before the app opens. Orphan cleanup is maintenance:
     // defer potentially expensive integrity checks until the workspace is

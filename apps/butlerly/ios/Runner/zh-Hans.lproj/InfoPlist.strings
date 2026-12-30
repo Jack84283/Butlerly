@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "账房先生";
+"NSFaceIDUsageDescription" = "使用面容 ID 验证身份以解锁账房先生。";

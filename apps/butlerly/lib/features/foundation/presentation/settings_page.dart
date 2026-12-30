@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/app/theme/theme_mode_provider.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
+import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_brand_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_local_protection_banner.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
@@ -37,6 +41,55 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _aboutKey = GlobalKey();
   String? _scheduledSection;
   bool _savingTransactionSound = false;
+  bool _enrollingAppLock = false;
+  late final MobileAppLock? _mobileLock = services.isRegistered<MobileAppLock>()
+      ? services<MobileAppLock>()
+      : null;
+  late final Future<bool>? _canEnrollAppLock = _mobileLock
+      ?.canEnrollForDeviceTest();
+
+  Widget? _appLockRow() {
+    final mobileLock = _mobileLock;
+    if (mobileLock == null) return null;
+    final session = mobileLock.session;
+    if (session.status == AppLockStatus.unlocked) {
+      return _SettingsRow(
+        icon: Icons.lock_outline,
+        title: context.l10n.text('appLockNow'),
+        subtitle: context.l10n.text('appLockNowBody'),
+        onTap: session.lock,
+      );
+    }
+    if (!mobileLock.deviceTestEnrollment) return null;
+    return FutureBuilder<bool>(
+      future: _canEnrollAppLock,
+      builder: (context, snapshot) => snapshot.data == true
+          ? _SettingsRow(
+              icon: Icons.lock_outline,
+              title: context.l10n.text('appLockDeviceTestSetup'),
+              subtitle: context.l10n.text('appLockDeviceTestSetupBody'),
+              onTap: () async {
+                if (_enrollingAppLock) return;
+                _enrollingAppLock = true;
+                try {
+                  final enrolled = await mobileLock.enrollForDeviceTest(
+                    context.l10n.text('appLockDeviceTestReason'),
+                  );
+                  if (!enrolled && context.mounted) {
+                    ButlerlyToast.transientError(
+                      context,
+                      context.l10n.text('appLockDeviceTestIncomplete'),
+                    );
+                  }
+                } finally {
+                  _enrollingAppLock = false;
+                }
+              },
+            )
+          : const SizedBox.shrink(),
+    );
+  }
+
   late final Future<String> _desktopVersion = rootBundle
       .loadString('pubspec.yaml')
       .then((contents) {
@@ -366,6 +419,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   icon: Icons.shield_outlined,
                   description: l10n.text('desktopPrivacyDescription'),
                   children: [
+                    ?_appLockRow(),
                     _DesktopMoreRow(
                       title: l10n.text('backupRecoveryTitle'),
                       value: l10n.text('backupShortcutDescription'),
@@ -624,6 +678,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ButlerlySectionHeader(title: context.l10n.text('privacyAndData')),
         _SettingsSectionCard(
           children: [
+            ?_appLockRow(),
             _SettingsRow(
               icon: Icons.backup_outlined,
               title: context.l10n.text('backupRecoveryTitle'),
