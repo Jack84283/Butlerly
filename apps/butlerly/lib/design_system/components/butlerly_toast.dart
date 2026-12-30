@@ -422,8 +422,7 @@ abstract final class ButlerlyToast {
     );
     final controller = messenger.showSnackBar(
       _buildSnackBar(messenger, toast, duration),
-      snackBarAnimationStyle:
-          MediaQuery.maybeOf(messenger.context)?.disableAnimations == true
+      snackBarAnimationStyle: _disableAnimations(messenger)
           ? AnimationStyle.noAnimation
           : const AnimationStyle(),
     );
@@ -436,6 +435,9 @@ abstract final class ButlerlyToast {
       }),
     );
   }
+
+  static bool _disableAnimations(ScaffoldMessengerState messenger) =>
+      MediaQuery.maybeDisableAnimationsOf(messenger.context) ?? false;
 
   static SnackBar _buildSnackBar(
     ScaffoldMessengerState messenger,
@@ -499,7 +501,15 @@ abstract final class ButlerlyToast {
                         if (identical(_activeToast[messenger], toast)) {
                           _activeToast[messenger] = null;
                         }
-                        messenger.hideCurrentSnackBar();
+                        // Reduce Motion can change while a persistent error is
+                        // visible. Its presentation controller may be stale.
+                        if (_disableAnimations(messenger)) {
+                          messenger.removeCurrentSnackBar(
+                            reason: SnackBarClosedReason.hide,
+                          );
+                        } else {
+                          messenger.hideCurrentSnackBar();
+                        }
                       },
                       tooltip: presentation.closeLabel,
                       icon: const Icon(Icons.close_rounded),
