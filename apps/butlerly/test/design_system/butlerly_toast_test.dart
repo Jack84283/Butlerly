@@ -46,6 +46,77 @@ void main() {
     });
   }
 
+  testWidgets('Close follows Reduce Motion changes in the same session', (
+    tester,
+  ) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    void setReducedMotion(bool enabled) {
+      dispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+        disableAnimations: enabled,
+      );
+    }
+
+    late BuildContext toastContext;
+    setReducedMotion(false);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              toastContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    void showError() => ButlerlyToast.error(
+      toastContext,
+      'Backup failed',
+      closeLabel: 'Close',
+      detailsLabel: 'Details',
+      onDetails: () {},
+    );
+    final snackBar = find.byType(SnackBar);
+    final close = find.byKey(const ValueKey('butlerly-toast-close'));
+    double animationValue() =>
+        tester.widget<SnackBar>(snackBar).animation!.value;
+
+    showError();
+    await tester.pump();
+    expect(animationValue(), 0);
+    await tester.pumpAndSettle();
+
+    setReducedMotion(true);
+    await tester.pump();
+    expect(MediaQuery.disableAnimationsOf(toastContext), isTrue);
+    expect(snackBar, findsOneWidget);
+    await tester.tap(close);
+    await tester.pump();
+    expect(snackBar, findsNothing);
+
+    showError();
+    await tester.pump();
+    expect(animationValue(), 1);
+    await tester.tap(close);
+    await tester.pump();
+    expect(snackBar, findsNothing);
+
+    setReducedMotion(false);
+    await tester.pump();
+    showError();
+    await tester.pump();
+    expect(animationValue(), 0);
+    await tester.pumpAndSettle();
+    await tester.tap(close);
+    await tester.pump();
+    expect(snackBar, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(snackBar, findsNothing);
+  });
+
   testWidgets('success toast uses green and expires after five seconds', (
     tester,
   ) async {
