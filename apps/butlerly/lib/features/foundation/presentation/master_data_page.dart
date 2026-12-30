@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -296,6 +297,7 @@ class _MasterDataPageState extends State<MasterDataPage> {
         key: const ValueKey('master-data-edit-sheet'),
         title: Text(title),
         content: TextField(
+          inputFormatters: AppLockWorkspace.textInputFormatters(context),
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(labelText: context.l10n.text(labelKey)),
@@ -828,6 +830,7 @@ class _MerchantEditorSheetState extends State<_MerchantEditorSheet> {
     content: Column(
       children: [
         TextField(
+          inputFormatters: AppLockWorkspace.textInputFormatters(context),
           controller: _name,
           enabled: !widget.merchant.isBuiltIn,
           decoration: InputDecoration(

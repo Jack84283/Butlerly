@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/app/theme/theme_mode_provider.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
@@ -92,6 +93,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       builder: (sheetContext) => ButlerlySheet(
         title: Text(sheetContext.l10n.text('displayName')),
         content: TextFormField(
+          inputFormatters: AppLockWorkspace.textInputFormatters(context),
           key: const ValueKey('settings-display-name-input'),
           initialValue: currentName,
           onChanged: (value) => editedName = value,

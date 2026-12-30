@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -28,6 +30,7 @@ class ButlerlyAppLockGate extends StatefulWidget {
 class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     with WidgetsBindingObserver {
   late final StreamSubscription<void> _subscription;
+  final _workspacePointers = <int>{};
 
   @override
   void initState() {
@@ -39,7 +42,15 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     didChangeAppLifecycleState(
       binding.lifecycleState ?? AppLifecycleState.detached,
     );
-    _subscription = widget.session.changes.listen((_) => setState(() {}));
+    _subscription = widget.session.changes.listen((_) {
+      if (!widget.session.canShowWorkspace) {
+        for (final pointer in _workspacePointers) {
+          GestureBinding.instance.cancelPointer(pointer);
+        }
+        _workspacePointers.clear();
+      }
+      setState(() {});
+    });
     unawaited(widget.session.initialize());
   }
 
@@ -81,13 +92,48 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     if (session.status == AppLockStatus.unenrolled) {
       return widget.unenrolledChild;
     }
-    if (session.canShowWorkspace) {
-      return Listener(
-        onPointerDown: (_) => session.recordActivity(),
-        onPointerSignal: (_) => session.recordActivity(),
-        child: widget.child,
-      );
-    }
+    final visible = session.canShowWorkspace;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // A covered, still-authorized workspace can resume in place. An
+        // actual lock removes it and invalidates pending confirmations.
+        if (session.status == AppLockStatus.unlocked)
+          Offstage(
+            offstage: !visible,
+            child: ExcludeFocus(
+              excluding: !visible,
+              child: ExcludeSemantics(
+                excluding: !visible,
+                child: TickerMode(
+                  enabled: visible,
+                  child: Listener(
+                    onPointerDown: (event) {
+                      _workspacePointers.add(event.pointer);
+                      session.recordActivity();
+                    },
+                    onPointerMove: (_) => session.recordActivity(),
+                    onPointerPanZoomUpdate: (_) => session.recordActivity(),
+                    onPointerUp: (event) =>
+                        _workspacePointers.remove(event.pointer),
+                    onPointerCancel: (event) =>
+                        _workspacePointers.remove(event.pointer),
+                    onPointerSignal: (_) => session.recordActivity(),
+                    child: AppLockWorkspace(
+                      session: session,
+                      child: widget.child,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (!visible) _buildCover(context, session),
+      ],
+    );
+  }
+
+  Widget _buildCover(BuildContext context, AppLockSession session) {
     final strings = AppLocalizations.of(context);
     final locked = session.status == AppLockStatus.locked;
     final authenticating = session.status == AppLockStatus.authenticating;

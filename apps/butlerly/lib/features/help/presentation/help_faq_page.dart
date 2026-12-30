@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/help/data/help_catalog.dart';
@@ -118,6 +119,7 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
             leading: _helpBackButton(context),
             children: [
               TextField(
+                inputFormatters: AppLockWorkspace.textInputFormatters(context),
                 key: const ValueKey('help-search'),
                 controller: _searchController,
                 textInputAction: TextInputAction.search,

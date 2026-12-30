@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -269,6 +270,9 @@ class _BudgetsPageState extends State<BudgetsPage> {
                 if (suggestionMessage != null) Text(suggestionMessage!),
                 const SizedBox(height: ButlerlySpacing.standard),
                 TextFormField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   key: ValueKey('budget-amount-$amountText'),
                   initialValue: amountText,
                   onChanged: (value) => amountText = value,

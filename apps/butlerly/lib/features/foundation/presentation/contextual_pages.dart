@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/core/import/butlerly_csv_template.dart';
@@ -22,6 +23,23 @@ Future<void> startLocalFileImport(
   BuildContext context, {
   ValueChanged<bool>? onImportingChanged,
 }) async {
+  final session = AppLockWorkspace.sessionOf(context);
+  final generation = session?.workspaceGeneration;
+  bool canContinue() =>
+      context.mounted &&
+      (session == null ||
+          (session.workspaceGeneration == generation &&
+              session.canShowWorkspace));
+  Future<bool> waitForVisibleWorkspace() async {
+    if (!context.mounted) return false;
+    if (session != null && !await session.waitForWorkspace(generation!)) {
+      return false;
+    }
+    return canContinue();
+  }
+
+  if (!canContinue()) return;
+
   Future<void> showImportMessage(String title, String message) async {
     await showButlerlyBottomSheet<void>(
       context: context,
@@ -65,7 +83,7 @@ Future<void> startLocalFileImport(
         ],
       ),
     );
-    if (kind == null || !context.mounted) return;
+    if (kind == null || !context.mounted || !canContinue()) return;
     final group = XTypeGroup(
       label: context.l10n.text('csvFileType'),
       extensions: ['csv'],
@@ -73,10 +91,13 @@ Future<void> startLocalFileImport(
       uniformTypeIdentifiers: ['public.comma-separated-values-text'],
     );
     final file = await openFile(acceptedTypeGroups: [group]);
-    if (file == null || !context.mounted) return;
+    if (file == null || !await waitForVisibleWorkspace() || !context.mounted) {
+      return;
+    }
     onImportingChanged?.call(true);
     final finance = services<FinanceServices>();
     final preferencesResult = await finance.loadUserPreference();
+    if (!await waitForVisibleWorkspace() || !context.mounted) return;
     final defaultCurrency =
         preferencesResult is ApplicationSuccess<UserPreference?>
         ? preferencesResult.value?.baseCurrency.value
@@ -88,8 +109,8 @@ Future<void> startLocalFileImport(
       languageCode: sourceLanguage,
       defaultCurrency: defaultCurrency,
     );
-    if (!context.mounted) return;
-    onImportingChanged?.call(false);
+    if (context.mounted) onImportingChanged?.call(false);
+    if (!await waitForVisibleWorkspace() || !context.mounted) return;
     if (preview.rows.isEmpty ||
         preview.validCount == 0 ||
         preview.errors.isNotEmpty) {
@@ -100,14 +121,14 @@ Future<void> startLocalFileImport(
       return;
     }
     final sources = await finance.listPaymentSources();
-    if (!context.mounted) return;
+    if (!await waitForVisibleWorkspace() || !context.mounted) return;
     final activeSources = sources is ApplicationSuccess<List<PaymentSource>>
         ? sources.value
               .where((value) => value.status == PaymentSourceStatus.active)
               .toList()
         : const <PaymentSource>[];
     final duplicateCandidates = await importer.findDuplicates(preview);
-    if (!context.mounted) return;
+    if (!await waitForVisibleWorkspace() || !context.mounted) return;
     final decision = await showButlerlyBottomSheet<_CsvImportDecision>(
       context: context,
       builder: (context) => _StatementPreviewSheet(
@@ -116,7 +137,7 @@ Future<void> startLocalFileImport(
         duplicateCandidates: duplicateCandidates,
       ),
     );
-    if (!context.mounted || decision == null) return;
+    if (decision == null || !canContinue()) return;
     onImportingChanged?.call(true);
     final summary = await importer.commitPreview(
       preview,
@@ -127,9 +148,9 @@ Future<void> startLocalFileImport(
           : decision.paymentSourceId,
       confirmedDuplicateTokens: decision.confirmedDuplicateTokens,
     );
-    if (!context.mounted) return;
-    onImportingChanged?.call(false);
     if (summary.imported > 0) notifyTransactionChanged();
+    if (context.mounted) onImportingChanged?.call(false);
+    if (!await waitForVisibleWorkspace() || !context.mounted) return;
     await showButlerlyBottomSheet<void>(
       context: context,
       builder: (context) => ButlerlySheet(
@@ -150,8 +171,8 @@ Future<void> startLocalFileImport(
       ),
     );
   } catch (_) {
-    onImportingChanged?.call(false);
-    if (!context.mounted) return;
+    if (context.mounted) onImportingChanged?.call(false);
+    if (!await waitForVisibleWorkspace() || !context.mounted) return;
     await showImportMessage(
       context.l10n.text('importFromFile'),
       context.l10n.text('importFailed'),
@@ -544,6 +565,7 @@ class _SinglePaymentSheetState extends State<_SinglePaymentSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           TextFormField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _amount,
             decoration: InputDecoration(labelText: context.l10n.text('amount')),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -553,6 +575,7 @@ class _SinglePaymentSheetState extends State<_SinglePaymentSheet> {
           ),
           const SizedBox(height: ButlerlySpacing.standard),
           TextFormField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _currency,
             decoration: InputDecoration(
               labelText: context.l10n.text('currency'),
@@ -563,6 +586,7 @@ class _SinglePaymentSheetState extends State<_SinglePaymentSheet> {
           ),
           const SizedBox(height: ButlerlySpacing.standard),
           TextFormField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _description,
             decoration: InputDecoration(
               labelText: context.l10n.text('merchantDescription'),

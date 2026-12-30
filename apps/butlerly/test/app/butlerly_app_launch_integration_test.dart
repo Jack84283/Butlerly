@@ -18,7 +18,8 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final session = AppLockSession(
       readPolicy: () async => const AppLockPolicy(),
-      authenticate: () async => true,
+      authenticate: () =>
+          AppLockChallenge(result: Future.value(true), cancel: () async {}),
       elapsedTime: () => Duration.zero,
     );
     services.registerSingleton<AppLockSession>(

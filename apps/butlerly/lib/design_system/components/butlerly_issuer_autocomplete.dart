@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/design_system/components/butlerly_issuer_catalog.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
 import 'package:flutter/material.dart';
@@ -37,6 +38,7 @@ class _ButlerlyIssuerAutocompleteState
       optionsBuilder: (value) => suggestIssuers(value.text),
       fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: controller,
             focusNode: focusNode,
             textInputAction: TextInputAction.done,

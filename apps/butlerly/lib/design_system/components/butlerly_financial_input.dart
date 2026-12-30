@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ class ButlerlyAmountField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextFormField(
+    inputFormatters: AppLockWorkspace.textInputFormatters(context),
     key: fieldKey,
     controller: controller,
     decoration: decoration,
@@ -65,6 +67,7 @@ class ButlerlyCurrencyField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextFormField(
+    inputFormatters: AppLockWorkspace.textInputFormatters(context),
     key: fieldKey,
     controller: controller,
     decoration: decoration,

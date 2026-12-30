@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
 import 'package:butlerly/core/di/finance_services.dart';
@@ -1398,6 +1399,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                   ),
                   const SizedBox(height: ButlerlySpacing.standard),
                   TextFormField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     key: const ValueKey('transaction-description-field'),
                     controller: _description,
                     decoration: InputDecoration(
@@ -1408,6 +1412,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                   ),
                   SizedBox(height: fieldSpacing),
                   TextFormField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     key: const ValueKey('transaction-notes-field'),
                     controller: _notes,
                     decoration: InputDecoration(
@@ -1700,7 +1707,11 @@ class _PromptSheetState extends State<_PromptSheet> {
   @override
   Widget build(BuildContext context) => ButlerlySheet(
     title: Text(widget.title),
-    content: TextField(controller: _controller, autofocus: true),
+    content: TextField(
+      inputFormatters: AppLockWorkspace.textInputFormatters(context),
+      controller: _controller,
+      autofocus: true,
+    ),
     actions: [
       ButlerlyCancelButton(
         onPressed: () => Navigator.pop(context),

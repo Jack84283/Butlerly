@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
@@ -161,6 +162,7 @@ class AnalysisRecurringPatterns extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TextField(
+                inputFormatters: AppLockWorkspace.textInputFormatters(context),
                 controller: controller,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,

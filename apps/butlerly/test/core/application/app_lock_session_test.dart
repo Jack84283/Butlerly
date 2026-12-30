@@ -4,19 +4,82 @@ import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('real background invalidates a pending system prompt', () async {
-    final result = Completer<bool>();
-    final session = await _start(authenticate: () => result.future);
-    final pending = session.unlock();
-    session.setVisibility(AppLockVisibility.inactive);
-    session.setVisibility(AppLockVisibility.background);
-    session.setVisibility(AppLockVisibility.active);
-    expect(session.canUnlock, isFalse);
-    result.complete(true);
-    await pending;
-    expect(session.canShowWorkspace, isFalse);
-    expect(session.canUnlock, isTrue);
-  });
+  test(
+    'cancellation acknowledgement permits retry without a result callback',
+    () async {
+      final stale = Completer<bool>();
+      final current = Completer<bool>();
+      final cancelled = Completer<void>();
+      var starts = 0;
+      final session = await _start(
+        startChallenge: () => ++starts == 1
+            ? AppLockChallenge(
+                result: stale.future,
+                cancel: () => cancelled.future,
+              )
+            : AppLockChallenge(result: current.future, cancel: () async {}),
+      );
+      final pending = session.unlock();
+      session.setVisibility(AppLockVisibility.inactive);
+      session.setVisibility(AppLockVisibility.background);
+      session.setVisibility(AppLockVisibility.active);
+      expect(session.canUnlock, isFalse);
+      await pending;
+      await session.unlock();
+      expect(starts, 1);
+      cancelled.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(session.canShowWorkspace, isFalse);
+      expect(session.canUnlock, isTrue);
+      final retry = session.unlock();
+      stale.complete(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(session.status, AppLockStatus.authenticating);
+      expect(starts, 2);
+      current.complete(true);
+      await retry;
+      expect(session.canShowWorkspace, isTrue);
+    },
+  );
+
+  test(
+    'Unlock retries a failed cancellation before starting another prompt',
+    () async {
+      var cancellations = 0;
+      var starts = 0;
+      final cancellationRetry = Completer<void>();
+      final session = await _start(
+        startChallenge: () {
+          if (++starts == 2) {
+            return AppLockChallenge(
+              result: Future.value(true),
+              cancel: () async {},
+            );
+          }
+          return AppLockChallenge(
+            result: Completer<bool>().future,
+            cancel: () async {
+              if (++cancellations == 1) throw StateError('Cancellation failed');
+              await cancellationRetry.future;
+            },
+          );
+        },
+      );
+      final pending = session.unlock();
+      session.lock();
+      await pending;
+      await Future<void>.delayed(Duration.zero);
+      expect(session.canUnlock, isTrue);
+      final retry = session.unlock();
+      expect(cancellations, 2);
+      expect(starts, 1);
+      expect(session.canShowWorkspace, isFalse);
+      cancellationRetry.complete();
+      await retry;
+      expect(starts, 2);
+      expect(session.canShowWorkspace, isTrue);
+    },
+  );
 
   test('an inactive prompt only reveals content on return to active', () async {
     final result = Completer<bool>();
@@ -93,12 +156,18 @@ void main() {
 
 Future<AppLockSession> _start({
   AppLockPolicy policy = const AppLockPolicy(),
-  AuthenticateDeviceOwner? authenticate,
+  Future<bool> Function()? authenticate,
+  AuthenticateDeviceOwner? startChallenge,
   AppLockElapsedTime? elapsedTime,
 }) async {
   final session = AppLockSession(
     readPolicy: () async => policy,
-    authenticate: authenticate ?? () async => true,
+    authenticate:
+        startChallenge ??
+        () => AppLockChallenge(
+          result: authenticate?.call() ?? Future.value(true),
+          cancel: () async {},
+        ),
     elapsedTime: elapsedTime ?? () => Duration.zero,
   );
   addTearDown(session.dispose);

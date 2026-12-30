@@ -38,7 +38,18 @@ final class AppLockPolicy {
 typedef ReadAppLockPolicy = Future<AppLockPolicy?> Function();
 
 /// A fresh device-owner authentication. Success must come from the OS.
-typedef AuthenticateDeviceOwner = Future<bool> Function();
+typedef AuthenticateDeviceOwner = AppLockChallenge Function();
+
+final class AppLockChallenge {
+  const AppLockChallenge({required this.result, required this.cancel});
+
+  /// A settled result, including an error, means the native prompt has closed.
+  final Future<bool> result;
+
+  /// Cancellation is idempotent and acknowledges only once the prompt has
+  /// closed. It may acknowledge even when the result callback was lost.
+  final Future<void> Function() cancel;
+}
 
 /// A suspend-inclusive monotonic clock. Null means its reading is unavailable.
 typedef AppLockElapsedTime = Duration? Function();
@@ -63,13 +74,16 @@ final class AppLockSession {
   Future<void>? _initialization;
   Timer? _timer;
   Duration? _lastActivity;
-  Object? _attempt;
+  AppLockChallenge? _challenge;
+  Completer<void>? _attempt;
   bool _verifiedWhileInactive = false;
-  bool _authenticatorBusy = false;
+  bool _cancelling = false;
   bool _disposed = false;
+  Object _workspaceGeneration = Object();
 
   AppLockStatus get status => _status;
   Stream<void> get changes => _changes.stream;
+  Object get workspaceGeneration => _workspaceGeneration;
   bool get canShowWorkspace =>
       _status == AppLockStatus.unenrolled ||
       (_status == AppLockStatus.unlocked &&
@@ -77,7 +91,20 @@ final class AppLockSession {
   bool get canUnlock =>
       _status == AppLockStatus.locked &&
       _visibility == AppLockVisibility.active &&
-      !_authenticatorBusy;
+      !_cancelling;
+
+  /// A read-only continuation may wait through a temporary cover. A lock
+  /// invalidates its generation even if the user authenticates again later.
+  Future<bool> waitForWorkspace(Object generation) async {
+    bool valid() => !_disposed && _workspaceGeneration == generation;
+    if (valid() && !canShowWorkspace) {
+      await changes.firstWhere(
+        (_) => !valid() || canShowWorkspace,
+        orElse: () {},
+      );
+    }
+    return valid() && canShowWorkspace;
+  }
 
   Future<void> initialize() => _initialization ??= _load();
 
@@ -106,6 +133,10 @@ final class AppLockSession {
       lock();
       return;
     }
+    if (visibility == AppLockVisibility.background &&
+        _status == AppLockStatus.locked) {
+      _workspaceGeneration = Object();
+    }
     if (visibility == AppLockVisibility.active) {
       if (_verifiedWhileInactive) {
         _completeUnlock();
@@ -118,21 +149,47 @@ final class AppLockSession {
 
   Future<void> unlock() async {
     if (_disposed || !canUnlock) return;
-    final attempt = Object();
+    if (_challenge != null) {
+      // An earlier cancellation failed or timed out. Retry closing the old
+      // prompt before allowing a new one.
+      final generation = _workspaceGeneration;
+      await _cancelChallenge();
+      if (_disposed ||
+          !canUnlock ||
+          _challenge != null ||
+          _workspaceGeneration != generation) {
+        return;
+      }
+    }
+    final AppLockChallenge challenge;
+    try {
+      challenge = _authenticate();
+    } catch (_) {
+      return;
+    }
+    final attempt = Completer<void>();
     _attempt = attempt;
-    _authenticatorBusy = true;
+    _challenge = challenge;
     _status = AppLockStatus.authenticating;
     _notify();
-    var verified = false;
-    try {
-      verified = await _authenticate();
-    } catch (_) {
-      // Authentication is fail-closed. The user can explicitly retry.
-    } finally {
-      _authenticatorBusy = false;
-    }
-    if (_disposed) return;
-    if (_attempt == attempt) {
+    unawaited(
+      challenge.result.then(
+        (verified) => _finishChallenge(challenge, verified),
+        onError: (Object error, StackTrace stack) =>
+            _finishChallenge(challenge, false),
+      ),
+    );
+    await attempt.future;
+  }
+
+  void _finishChallenge(AppLockChallenge challenge, bool verified) {
+    if (_disposed || _challenge != challenge) return;
+    _challenge = null;
+    _cancelling = false;
+    final attempt = _attempt;
+    _attempt = null;
+    if (attempt != null) {
+      attempt.complete();
       if (!verified) {
         lock();
         return;
@@ -146,14 +203,38 @@ final class AppLockSession {
     _notify();
   }
 
+  Future<void> _cancelChallenge() async {
+    final challenge = _challenge;
+    if (challenge == null || _cancelling) return;
+    _cancelling = true;
+    _notify();
+    try {
+      await challenge.cancel().timeout(const Duration(seconds: 5));
+      if (_challenge == challenge) _challenge = null;
+    } catch (_) {
+      // An unacknowledged cancellation never authorizes another prompt.
+    } finally {
+      if (!_disposed && (_challenge == null || _challenge == challenge)) {
+        _cancelling = false;
+        _notify();
+      }
+    }
+  }
+
   void lock() {
     if (_disposed || _policy == null) return;
     _timer?.cancel();
+    _attempt?.complete();
     _attempt = null;
     _verifiedWhileInactive = false;
     _lastActivity = null;
+    _workspaceGeneration = Object();
     _status = AppLockStatus.locked;
-    _notify();
+    if (_challenge != null && !_cancelling) {
+      unawaited(_cancelChallenge());
+    } else {
+      _notify();
+    }
   }
 
   void recordActivity() {
@@ -211,6 +292,7 @@ final class AppLockSession {
   void _notify() => _changes.add(null);
 
   void dispose() {
+    lock();
     _disposed = true;
     _timer?.cancel();
     unawaited(_changes.close());

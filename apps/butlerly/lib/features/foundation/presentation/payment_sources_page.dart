@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/core/evidence/local_ocr_service.dart';
@@ -395,6 +396,9 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     TextField(
+                      inputFormatters: AppLockWorkspace.textInputFormatters(
+                        context,
+                      ),
                       controller: name,
                       decoration: InputDecoration(
                         labelText: context.l10n.text('name'),
@@ -407,6 +411,9 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
                     ),
                     const SizedBox(height: ButlerlySpacing.small),
                     TextField(
+                      inputFormatters: AppLockWorkspace.textInputFormatters(
+                        context,
+                      ),
                       controller: lastFour,
                       keyboardType: TextInputType.number,
                       maxLength: 4,
@@ -416,6 +423,9 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
                     ),
                     const SizedBox(height: ButlerlySpacing.small),
                     TextField(
+                      inputFormatters: AppLockWorkspace.textInputFormatters(
+                        context,
+                      ),
                       controller: currency,
                       textCapitalization: TextCapitalization.characters,
                       decoration: InputDecoration(
@@ -424,6 +434,9 @@ class _PaymentSourcesPageState extends State<PaymentSourcesPage> {
                     ),
                     const SizedBox(height: ButlerlySpacing.small),
                     TextField(
+                      inputFormatters: AppLockWorkspace.textInputFormatters(
+                        context,
+                      ),
                       controller: note,
                       maxLines: 2,
                       decoration: InputDecoration(
@@ -1054,6 +1067,9 @@ class _DesktopPaymentSourceEditorState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     controller: _name,
                     decoration: InputDecoration(
                       labelText: context.l10n.text('name'),
@@ -1066,6 +1082,9 @@ class _DesktopPaymentSourceEditorState
                   ),
                   gap,
                   TextField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     controller: _lastFour,
                     maxLength: 4,
                     keyboardType: TextInputType.number,
@@ -1075,6 +1094,9 @@ class _DesktopPaymentSourceEditorState
                   ),
                   gap,
                   TextField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     controller: _currency,
                     textCapitalization: TextCapitalization.characters,
                     decoration: InputDecoration(
@@ -1083,6 +1105,9 @@ class _DesktopPaymentSourceEditorState
                   ),
                   gap,
                   TextField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     controller: _note,
                     maxLines: 2,
                     decoration: InputDecoration(
