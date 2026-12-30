@@ -87,13 +87,18 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Legal & licenses'), findsWidgets);
+        expect(find.text('Optional features'), findsNothing);
+        expect(find.text('Operation features'), findsNothing);
+        expect(find.text('Allow external AI'), findsNothing);
+        expect(find.text('External AI consent'), findsNothing);
+        expect(find.text('Assistant'), findsNothing);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       }
     },
   );
 
-  testWidgets('More has no duplicate transaction or import entries', (
+  testWidgets('More hides optional features and duplicate destinations', (
     tester,
   ) async {
     await tester.pumpWidget(app());
@@ -103,11 +108,13 @@ void main() {
     expect(find.text('Add transaction'), findsNothing);
     expect(find.text('Import & export'), findsNothing);
     await tester.scrollUntilVisible(
-      find.text('Optional features'),
+      find.text('Legal & licenses'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Optional features'), findsOneWidget);
+    expect(find.text('Optional features'), findsNothing);
+    expect(find.text('Allow external AI'), findsNothing);
+    expect(find.text('Assistant'), findsNothing);
   });
 
   testWidgets('More display-name label uses regular font weight', (
@@ -579,20 +586,20 @@ void main() {
       );
       expect(tester.getSize(row).height, ButlerlySize.minimumTarget);
     }
-    expect(find.text('Operation features'), findsOneWidget);
+    expect(find.text('Operation features'), findsNothing);
     expect(find.text('About Butlerly'), findsOneWidget);
     expect(find.text('Display name'), findsOneWidget);
     expect(find.text('Base currency'), findsOneWidget);
-    expect(find.text('External AI consent'), findsOneWidget);
+    expect(find.text('External AI consent'), findsNothing);
     expect(find.bySemanticsLabel('Budget Settings'), findsOneWidget);
     expect(find.bySemanticsLabel('Manage privacy & data'), findsOneWidget);
 
     final valueColumns = find.byKey(
       const ValueKey('desktop-more-value-column'),
     );
-    expect(valueColumns, findsNWidgets(9));
+    expect(valueColumns, findsNWidgets(8));
     final firstRight = tester.getRect(valueColumns.at(0)).right;
-    for (var index = 0; index < 9; index++) {
+    for (var index = 0; index < 8; index++) {
       expect(tester.getSize(valueColumns.at(index)).width, 140);
       final valueText = tester.widget<Text>(
         find.descendant(
@@ -601,26 +608,21 @@ void main() {
         ),
       );
       expect(valueText.textAlign, TextAlign.end);
-      if (index < 8) {
-        expect(
-          tester.getRect(valueColumns.at(index)).right,
-          closeTo(firstRight, 0.1),
-        );
-      }
+      expect(
+        tester.getRect(valueColumns.at(index)).right,
+        closeTo(firstRight, 0.1),
+      );
     }
 
     final preferences = tester.getRect(find.text('Preferences'));
     final privacy = tester.getRect(find.text('Privacy & data'));
     final about = tester.getRect(find.text('About Butlerly'));
     final financial = tester.getRect(find.text('Financial settings'));
-    final operational = tester.getRect(find.text('Operation features'));
     expect(preferences.left, closeTo(privacy.left, 1));
     expect(privacy.top, greaterThan(preferences.top));
     expect(about.left, greaterThan(preferences.left));
     expect(financial.left, closeTo(about.left, 1));
-    expect(operational.left, closeTo(about.left, 1));
     expect(financial.top, greaterThan(about.top));
-    expect(operational.top, greaterThan(financial.top));
     final columns = find.ancestor(
       of: find.text('Preferences'),
       matching: find.byWidgetPredicate(

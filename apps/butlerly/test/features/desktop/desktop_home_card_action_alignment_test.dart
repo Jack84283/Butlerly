@@ -49,10 +49,10 @@ void main() {
     expect(subtitle, contains('11'));
   });
 
-  testWidgets('Home breakdown header actions align to the right edge', (
+  testWidgets('Home View all actions match the Spending trend header rhythm', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1500, 1050);
+    tester.view.physicalSize = const Size(1500, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -60,7 +60,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          theme: AppTheme.dark,
+          theme: AppTheme.dark.copyWith(platform: TargetPlatform.macOS),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -78,9 +78,13 @@ void main() {
     final categoryCard = find.byKey(
       const ValueKey('desktop-home-category-card'),
     );
+    final recentCard = find.byKey(const ValueKey('desktop-home-recent-card'));
     final month = find.byKey(const ValueKey('desktop-home-trend-months'));
     final viewAll = find.byKey(
       const ValueKey('desktop-home-category-view-all'),
+    );
+    final recentViewAll = find.byKey(
+      const ValueKey('desktop-home-recent-view-all'),
     );
     expect(trendCard, findsOneWidget);
     expect(categoryCard, findsOneWidget);
@@ -104,18 +108,30 @@ void main() {
       tester.widget<DropdownButton<int>>(month).alignment,
       AlignmentDirectional.centerEnd,
     );
-    final buttonStyle = tester.widget<TextButton>(viewAll).style!;
-    expect(
-      buttonStyle.minimumSize?.resolve({}),
-      const Size(
-        ButlerlyButtonTokens.minimumWidth,
-        ButlerlyButtonTokens.height,
-      ),
-    );
-    expect(
-      buttonStyle.padding?.resolve({}),
-      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-    );
+    double contentInset(Finder card) {
+      final inner = find.descendant(
+        of: card,
+        matching: find.byType(ButlerlyDesktopInnerCard),
+      );
+      return tester.getTopLeft(inner.first).dy - tester.getTopLeft(card).dy;
+    }
+
+    final trendHeader = contentInset(trendCard);
+    for (final (card, button) in [
+      (categoryCard, viewAll),
+      (recentCard, recentViewAll),
+    ]) {
+      expect(contentInset(card), closeTo(trendHeader, 0.5));
+      final action = tester.getRect(button);
+      expect(action.height, closeTo(ButlerlyButtonTokens.height, 0.5));
+      expect(
+        action.center.dy - tester.getTopLeft(card).dy,
+        closeTo(
+          tester.getCenter(month).dy - tester.getTopLeft(trendCard).dy,
+          0.5,
+        ),
+      );
+    }
 
     final trendRight = tester.getRect(trendCard).right;
     final categoryRight = tester.getRect(categoryCard).right;

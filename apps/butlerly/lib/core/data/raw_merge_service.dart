@@ -276,8 +276,8 @@ final class RawMergeService {
   /// Staged rows are a verified local-wins union. Import only identities
   /// absent from the live database; never modify existing local rows.
   Future<void> _importStagedRows(DatabaseExecutor tx) async {
-    final mainTables = await _tablesFrom(tx, 'main');
-    final stageTables = await _tablesFrom(tx, 'merge_stage');
+    final mainTables = await _tables(tx, 'main');
+    final stageTables = await _tables(tx, 'merge_stage');
     if (mainTables.length != stageTables.length ||
         !mainTables.containsAll(stageTables)) {
       throw const FormatException(
@@ -318,22 +318,6 @@ final class RawMergeService {
         'FROM merge_stage.entity_tombstones',
       );
     }
-  }
-
-  Future<Set<String>> _tablesFrom(DatabaseExecutor tx, String schema) async {
-    final rows = await tx.rawQuery(
-      'SELECT name FROM $schema.sqlite_master '
-      "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-    );
-    final tables = <String>{};
-    for (final row in rows) {
-      final name = row['name'];
-      if (name is! String || !_safeName.hasMatch(name)) {
-        throw const FormatException('Unsafe staged SQLite table identifier.');
-      }
-      tables.add(name);
-    }
-    return tables;
   }
 
   /// Detect commits on the application's existing connection (total_changes)
@@ -700,10 +684,13 @@ final class RawMergeService {
     return mainTables.difference(_privateTables);
   }
 
-  Future<Set<String>> _tables(Database db, String schema) async {
+  Future<Set<String>> _tables(DatabaseExecutor db, String schema) async {
+    // Android SQLite owns android_metadata and uses it for platform collation.
+    // Its presence and locale are device-specific, not part of the app schema.
     final rows = await db.rawQuery(
       'SELECT name FROM $schema.sqlite_master '
-      "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+      "AND name != 'android_metadata'",
     );
     final result = <String>{};
     for (final row in rows) {

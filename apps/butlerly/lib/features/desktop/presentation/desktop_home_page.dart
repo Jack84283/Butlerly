@@ -753,26 +753,18 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                     'desktopCategoryBreakdown',
                                   ),
                                   showInnerCard: true,
+                                  scaleTrailing: _usesCompactHomeActions(
+                                    context,
+                                  ),
                                   headerHeight:
                                       _desktopHomeBreakdownHeaderHeight,
-                                  trailing: TextButton(
+                                  trailing: _DesktopHomeViewAllButton(
                                     key: const ValueKey(
                                       'desktop-home-category-view-all',
-                                    ),
-                                    style: TextButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 4,
-                                      ),
-                                      minimumSize: const Size(
-                                        ButlerlyButtonTokens.minimumWidth,
-                                        ButlerlyButtonTokens.height,
-                                      ),
                                     ),
                                     onPressed: canOpenAnalysis
                                         ? () => _go(analysisRoute)
                                         : null,
-                                    child: Text(context.l10n.text('viewAll')),
                                   ),
                                   child: loading
                                       ? ButlerlyLoadingState(
@@ -1060,21 +1052,13 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                               final recent = ButlerlyDesktopTransactionSection(
                                 key: const ValueKey('desktop-home-recent-card'),
                                 title: context.l10n.text('recentTransactions'),
-                                trailing: TextButton(
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 4,
-                                    ),
-                                    minimumSize: const Size(
-                                      ButlerlyButtonTokens.minimumWidth,
-                                      ButlerlyButtonTokens.height,
-                                    ),
+                                trailing: _DesktopHomeViewAllButton(
+                                  key: const ValueKey(
+                                    'desktop-home-recent-view-all',
                                   ),
                                   onPressed: canOpenPeriod
                                       ? () => _go(searchRoute)
                                       : null,
-                                  child: Text(context.l10n.text('viewAll')),
                                 ),
                                 transactions: displayData.recentTransactions
                                     .take(7)
@@ -1391,7 +1375,7 @@ TextStyle _desktopHomeCardTitleStyle(BuildContext context) =>
       Theme.of(context).textTheme.titleLarge ?? const TextStyle(),
     );
 const double _desktopHomeCardTitleTopInset = 10;
-const double _desktopHomeBreakdownHeaderHeight = 32;
+const double _desktopHomeBreakdownHeaderHeight = ButlerlyButtonTokens.height;
 const double _desktopHomeBreakdownCardHeight = 280;
 // A 280px panel leaves 220px for content after header and outer padding.
 const double _desktopHomeBreakdownContentHeight = 220;
@@ -1538,6 +1522,29 @@ class _DesktopUnavailableContent extends StatelessWidget {
   );
 }
 
+bool _usesCompactHomeActions(BuildContext context) =>
+    switch (Theme.of(context).platform) {
+      TargetPlatform.linux ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows => true,
+      _ => false,
+    };
+
+class _DesktopHomeViewAllButton extends StatelessWidget {
+  const _DesktopHomeViewAllButton({required this.onPressed, super.key});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    style: _usesCompactHomeActions(context)
+        ? const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap)
+        : null,
+    onPressed: onPressed,
+    child: Text(context.l10n.text('viewAll')),
+  );
+}
+
 class _DesktopPanel extends StatelessWidget {
   const _DesktopPanel({
     super.key,
@@ -1546,6 +1553,7 @@ class _DesktopPanel extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.headerHeight,
+    this.scaleTrailing = true,
     this.showInnerCard = false,
   });
   final String title;
@@ -1553,6 +1561,7 @@ class _DesktopPanel extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final double? headerHeight;
+  final bool scaleTrailing;
   // Distinct themed inner surfaces and 12px insets apply in both modes.
   final bool showInnerCard;
 
@@ -1608,11 +1617,13 @@ class _DesktopPanel extends StatelessWidget {
                     fit: FlexFit.loose,
                     child: Align(
                       alignment: AlignmentDirectional.centerEnd,
-                      child: FittedBox(
-                        alignment: AlignmentDirectional.centerEnd,
-                        fit: BoxFit.scaleDown,
-                        child: trailing!,
-                      ),
+                      child: scaleTrailing
+                          ? FittedBox(
+                              alignment: AlignmentDirectional.centerEnd,
+                              fit: BoxFit.scaleDown,
+                              child: trailing!,
+                            )
+                          : trailing!,
                     ),
                   ),
               ],

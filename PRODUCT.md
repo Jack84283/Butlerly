@@ -35,6 +35,7 @@ Butlerly combines a personal-finance workflow with an on-device, account-free op
 - SQLite on the user's device is the Version 1 system of record.
 - The application must not require an account, network service, cloud database, or AI provider for core operation.
 - AI is optional and assistive, and must remain behind provider abstractions.
+- More does not expose the unavailable Assistant or its external AI consent setting.
 - Financial meaning must remain explicit and trustworthy: transaction dates, financial periods, currencies, normalization, canonical transaction scope, signs, and persisted compatibility must not be silently changed.
 - Domain logic remains independent of Flutter, SQLite, provider SDKs, and operating-system APIs.
 - User control, privacy, recovery, migration compatibility, and non-destructive handling of derived findings are product constraints, not optional implementation details.
