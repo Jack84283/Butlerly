@@ -27,13 +27,27 @@ typedef TransactionDraftValues = ({
 typedef TransactionEditorDraft = ({
   TransactionDto? existing,
   TransactionDraftValues values,
+  TransactionSaveHandoff? save,
 });
+
+/// Carries the outcome of one submitted write across editor recreation.
+/// The recreated editor cannot invoke or replay the original command.
+final class TransactionSaveHandoff {
+  TransactionSaveHandoff(this.submitted);
+
+  final TransactionDraftValues submitted;
+  final _result = Completer<TransactionDto?>();
+
+  Future<TransactionDto?> get result => _result.future;
+
+  void settle(TransactionDto? saved) => _result.complete(saved);
+}
 
 typedef SelectedCsv = ({XFile file, ButlerlyCsvKind kind, String languageCode});
 typedef CsvSelectionRequest = ({Object identity, Duration startedAt});
 
 /// Process-local data for recreating interrupted workflows. No widget,
-/// confirmation callback, or pending write survives in this object.
+/// confirmation callback, or write command survives in this object.
 final class AppLockHandoffs extends ChangeNotifier {
   AppLockHandoffs(this.session);
 
@@ -41,18 +55,12 @@ final class AppLockHandoffs extends ChangeNotifier {
   final AppLockSession session;
 
   TransactionEditorDraft? _draft;
-  Object? _latestEditor;
   CsvSelectionRequest? _request;
   SelectedCsv? _selection;
   Timer? _expiry;
   bool _disposed = false;
 
   TransactionEditorDraft? get transactionDraft => _draft;
-
-  Object registerTransactionEditor() => _latestEditor = Object();
-
-  bool ownsTransactionEditor(Object? editor) =>
-      !_disposed && _latestEditor == editor;
 
   void setTransactionDraft(TransactionEditorDraft? draft) {
     if (_disposed || _draft == draft) return;
@@ -118,7 +126,6 @@ final class AppLockHandoffs extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _draft = null;
-    _latestEditor = null;
     _clearCsvSelection();
     super.dispose();
   }

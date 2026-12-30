@@ -112,6 +112,7 @@ class ButlerlyApp extends ConsumerWidget {
                     finance: services<FinanceServices>(),
                     existing: draft.existing,
                     draft: draft.values,
+                    interruptedSave: draft.save,
                     onComplete: (_) {
                       if (appRouter.state.uri.path == '/transactions/add') {
                         appRouter.go('/add');
