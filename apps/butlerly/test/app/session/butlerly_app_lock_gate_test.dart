@@ -1,0 +1,220 @@
+import 'dart:async';
+
+import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
+import 'package:butlerly/design_system/components/butlerly_financial_input.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('cold launch holds the workspace until device verification', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final policy = Completer<AppLockPolicy?>();
+    final verification = Completer<bool>();
+    final session = AppLockSession(
+      readPolicy: () => policy.future,
+      authenticate: () =>
+          AppLockChallenge(result: verification.future, cancel: () async {}),
+      elapsedTime: () => Duration.zero,
+    );
+    addTearDown(session.dispose);
+    var mountedWorkspace = false;
+    await tester.pumpWidget(
+      _host(
+        session,
+        Builder(
+          builder: (_) {
+            mountedWorkspace = true;
+            return const Text('Private workspace');
+          },
+        ),
+      ),
+    );
+    expect(mountedWorkspace, isFalse);
+    policy.complete(const AppLockPolicy());
+    await tester.pumpAndSettle();
+    expect(mountedWorkspace, isFalse);
+    await tester.tap(find.text('Unlock Butlerly'));
+    await tester.pumpAndSettle();
+    expect(mountedWorkspace, isFalse);
+    verification.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Private workspace'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('Private workspace'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Unlock Butlerly'), findsOneWidget);
+    expect(find.text('Private workspace', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('unreadable policy keeps workspace and fallback unmounted', (
+    tester,
+  ) async {
+    final session = AppLockSession(
+      readPolicy: () async => throw const FormatException(),
+      authenticate: _verifiedChallenge,
+      elapsedTime: () => Duration.zero,
+    );
+    addTearDown(session.dispose);
+    await tester.pumpWidget(_host(session, const Text('Private workspace')));
+    await tester.pumpAndSettle();
+    expect(find.text('Private workspace'), findsNothing);
+    expect(find.text('Unenrolled workspace'), findsNothing);
+    expect(find.text('Unlock Butlerly'), findsNothing);
+  });
+
+  testWidgets('unenrolled policy uses the existing workspace path', (
+    tester,
+  ) async {
+    final session = AppLockSession(
+      readPolicy: () async => null,
+      authenticate: () => throw StateError('Unexpected prompt'),
+      elapsedTime: () => Duration.zero,
+    );
+    addTearDown(session.dispose);
+    await tester.pumpWidget(_host(session, const Text('Private workspace')));
+    await tester.pumpAndSettle();
+    expect(find.text('Unenrolled workspace'), findsOneWidget);
+  });
+
+  testWidgets('unsaved amount survives a covered workspace round trip', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final controller = TextEditingController();
+    final focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    final session = _timedSession(tester, lockOnBackground: false);
+    await _openWorkspace(tester, session, _amountEditor(controller, focus));
+    final field = find.byType(EditableText);
+    await tester.enterText(field, '42.16');
+    final editor = tester.state<EditableTextState>(field);
+    expect(focus.hasFocus, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(find.bySemanticsLabel('Draft amount'), findsNothing);
+    expect(focus.hasFocus, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump(const Duration(minutes: 1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(tester.state<EditableTextState>(field), same(editor));
+    expect(controller.text, '42.16');
+    await tester.pumpWidget(const SizedBox.shrink());
+    semantics.dispose();
+  });
+
+  testWidgets(
+    'software keyboard edits reset idle but controller writes do not',
+    (tester) async {
+      final controller = TextEditingController();
+      final focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      final session = _timedSession(tester);
+      await _openWorkspace(tester, session, _amountEditor(controller, focus));
+      await tester.showKeyboard(find.byType(EditableText));
+      await tester.pump(const Duration(minutes: 4));
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '12.50',
+          selection: TextSelection.collapsed(offset: 5),
+          composing: TextRange(start: 3, end: 5),
+        ),
+      );
+      await tester.pump();
+      expect(controller.text, '12.50');
+      await tester.pump(const Duration(minutes: 4));
+      expect(find.byType(EditableText), findsOneWidget);
+      controller.text = '27.50';
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Unlock Butlerly'), findsOneWidget);
+      expect(find.byType(EditableText, skipOffstage: false), findsNothing);
+    },
+  );
+
+  testWidgets('ongoing touch scrolling extends the idle deadline', (
+    tester,
+  ) async {
+    final session = _timedSession(tester);
+    await _openWorkspace(
+      tester,
+      session,
+      Scaffold(
+        body: ListView.builder(
+          itemBuilder: (_, index) => ListTile(title: Text('Row $index')),
+          itemCount: 100,
+        ),
+      ),
+    );
+    final list = find.byType(ListView);
+    final gesture = await tester.startGesture(tester.getCenter(list));
+    await tester.pump(const Duration(minutes: 4));
+    await gesture.moveBy(const Offset(0, -100));
+    await tester.pump(const Duration(minutes: 2));
+    expect(list, findsOneWidget);
+    await gesture.up();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+AppLockChallenge _verifiedChallenge() =>
+    AppLockChallenge(result: Future.value(true), cancel: () async {});
+
+AppLockSession _timedSession(
+  WidgetTester tester, {
+  bool lockOnBackground = true,
+}) {
+  final clock = tester.binding.clock;
+  final startedAt = clock.now();
+  final session = AppLockSession(
+    readPolicy: () async => AppLockPolicy(lockOnBackground: lockOnBackground),
+    authenticate: _verifiedChallenge,
+    elapsedTime: () => clock.now().difference(startedAt),
+  );
+  addTearDown(session.dispose);
+  return session;
+}
+
+Widget _amountEditor(TextEditingController controller, FocusNode focus) =>
+    Scaffold(
+      body: ButlerlyAmountField(
+        controller: controller,
+        focusNode: focus,
+        decoration: const InputDecoration(labelText: 'Draft amount'),
+        validator: (_) => null,
+      ),
+    );
+
+Future<void> _openWorkspace(
+  WidgetTester tester,
+  AppLockSession session,
+  Widget workspace,
+) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pumpWidget(_host(session, workspace));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Unlock Butlerly'));
+  await tester.pumpAndSettle();
+}
+
+Widget _host(AppLockSession session, Widget workspace) => MaterialApp(
+  home: workspace,
+  builder: (context, child) => ButlerlyAppLockGate(
+    session: session,
+    unenrolledChild: const Text('Unenrolled workspace'),
+    child: child!,
+  ),
+);

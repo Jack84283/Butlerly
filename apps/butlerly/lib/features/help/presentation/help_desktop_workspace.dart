@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/help/data/help_catalog.dart';
 import 'package:butlerly/features/help/presentation/help_copy.dart';
@@ -241,6 +242,8 @@ class _HelpDesktopWorkspaceState extends State<HelpDesktopWorkspace> {
                             ),
                             const SizedBox(height: ButlerlySpacing.small),
                             TextField(
+                              inputFormatters:
+                                  AppLockWorkspace.textInputFormatters(context),
                               key: const ValueKey('help-search'),
                               controller: _searchController,
                               onChanged: (value) =>

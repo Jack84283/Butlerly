@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -1862,6 +1863,7 @@ class _NormalizationReviewCardState extends State<_NormalizationReviewCard> {
         ),
         const SizedBox(height: ButlerlySpacing.small),
         TextField(
+          inputFormatters: AppLockWorkspace.textInputFormatters(context),
           controller: _controller,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(

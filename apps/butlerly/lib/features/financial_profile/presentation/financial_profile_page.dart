@@ -1,4 +1,5 @@
 import 'package:butlerly/app/locale/locale_provider.dart';
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -1068,6 +1069,7 @@ final class _FinancialProfilePageState
         ),
         if (_targetOptionSelected)
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             key: const ValueKey('financial-profile-savings-target'),
             controller: _targetController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),

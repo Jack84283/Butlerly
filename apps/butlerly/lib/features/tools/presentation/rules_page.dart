@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -1270,18 +1271,21 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
       children: [
         _fieldGroup([
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _name,
             decoration: InputDecoration(
               labelText: context.l10n.text('ruleName'),
             ),
           ),
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _description,
             decoration: InputDecoration(
               labelText: context.l10n.text('ruleDescription'),
             ),
           ),
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _priority,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
@@ -1336,12 +1340,14 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
             entries: _entries(empty, tags),
           ),
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _descriptionContains,
             decoration: InputDecoration(
               labelText: context.l10n.text('ruleDescriptionContains'),
             ),
           ),
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _rawCounterpartyContains,
             decoration: InputDecoration(
               labelText: context.l10n.text('ruleCounterpartyContains'),

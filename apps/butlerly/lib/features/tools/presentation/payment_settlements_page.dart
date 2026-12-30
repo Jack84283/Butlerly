@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -2140,6 +2141,9 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                 ),
                 const SizedBox(height: ButlerlySpacing.standard),
                 TextFormField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   controller: _paymentDate,
                   readOnly: true,
                   onTap: () => _pickDate(_paymentDate),
@@ -2159,6 +2163,9 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                   children: [
                     Expanded(
                       child: TextFormField(
+                        inputFormatters: AppLockWorkspace.textInputFormatters(
+                          context,
+                        ),
                         controller: _periodStart,
                         readOnly: true,
                         onTap: () => _pickDate(_periodStart),
@@ -2172,6 +2179,9 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                     const SizedBox(width: ButlerlySpacing.standard),
                     Expanded(
                       child: TextFormField(
+                        inputFormatters: AppLockWorkspace.textInputFormatters(
+                          context,
+                        ),
                         controller: _periodEnd,
                         readOnly: true,
                         onTap: () => _pickDate(_periodEnd),
@@ -2198,6 +2208,9 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                 ),
                 const SizedBox(height: ButlerlySpacing.standard),
                 TextFormField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   controller: _description,
                   decoration: InputDecoration(
                     labelText: context.l10n.text('descriptionOptional'),
@@ -2205,6 +2218,9 @@ class _SettlementEditorSheetState extends State<_SettlementEditorSheet> {
                 ),
                 const SizedBox(height: ButlerlySpacing.standard),
                 TextFormField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   controller: _externalReference,
                   decoration: InputDecoration(
                     labelText: context.l10n.text('externalReferenceOptional'),

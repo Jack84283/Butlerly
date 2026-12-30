@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
+import 'package:butlerly/app/session/app_lock_handoffs.dart';
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
 import 'package:butlerly/core/di/finance_services.dart';
@@ -27,6 +29,7 @@ import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:butlerly/l10n/finance_formatters.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -772,12 +775,14 @@ class TransactionEditorPage extends StatefulWidget {
   const TransactionEditorPage({
     required this.finance,
     this.existing,
+    this.draft,
     this.onComplete,
     super.key,
   });
 
   final FinanceServices finance;
   final TransactionDto? existing;
+  final TransactionDraftValues? draft;
 
   /// Completes editing in place when embedded in the desktop panel.
   final ValueChanged<TransactionEditorResult>? onComplete;
@@ -803,6 +808,13 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   String _loadedLanguageCode = 'en';
   bool _dateChanged = false;
   bool _saving = false;
+  bool _writing = false;
+  bool _committed = false;
+  AppLockHandoffs? _handoffs;
+  Object? _editor;
+  Object? _editorGeneration;
+  StreamSubscription<void>? _lockChanges;
+  late final TransactionDraftValues _initialValues;
   bool _classificationOverridden = false;
   bool _merchantExplicitlySelected = false;
   int _classificationRequest = 0;
@@ -827,6 +839,23 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     _subcategoryId = existing?.subcategoryId;
     _paymentSourceId = existing?.paymentSourceId;
     _tagIds = {...?existing?.tagIds};
+    if (widget.draft case final draft?) {
+      _amount.text = draft.amount;
+      _currency.text = draft.currency;
+      _description.text = draft.description;
+      _notes.text = draft.notes;
+      _date = draft.date;
+      _dateChanged = draft.dateChanged;
+      _direction = draft.direction;
+      _merchantId = draft.merchantId;
+      _categoryId = draft.categoryId;
+      _subcategoryId = draft.subcategoryId;
+      _paymentSourceId = draft.paymentSourceId;
+      _tagIds = {...draft.tagIds};
+      _classificationOverridden = draft.classificationOverridden;
+      _merchantExplicitlySelected = draft.merchantExplicitlySelected;
+    }
+    _initialValues = _draftValues();
     _description.addListener(_handleDescriptionChanged);
     _masterData = _loadMasterData(_loadedLanguageCode);
   }
@@ -834,11 +863,62 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final handoffs = AppLockWorkspace.handoffsOf(context);
+    if (_handoffs != handoffs) {
+      unawaited(_lockChanges?.cancel());
+      _handoffs = handoffs;
+      _editor = handoffs?.registerTransactionEditor();
+      _editorGeneration = handoffs?.session.workspaceGeneration;
+      _lockChanges = handoffs?.session.changes.listen((_) {
+        if (_editorGeneration == handoffs.session.workspaceGeneration) return;
+        unawaited(_lockChanges?.cancel());
+        if (_writing || _committed) {
+          // The running command owns its result. A failed save can restore
+          // its values after it settles, while a successful save is final.
+          if (widget.draft != null) handoffs.setTransactionDraft(null);
+          return;
+        }
+        final values = _draftValues(baselineTags: _initialValues.tagIds);
+        if (widget.draft != null || values != _initialValues) {
+          handoffs.setTransactionDraft((
+            existing: widget.existing,
+            values: values,
+          ));
+        }
+      });
+    }
     final languageCode = Localizations.localeOf(context).languageCode;
     if (languageCode != _loadedLanguageCode) {
       _loadedLanguageCode = languageCode;
       _masterData = _loadMasterData(languageCode);
     }
+  }
+
+  TransactionDraftValues _draftValues({Set<String>? baselineTags}) => (
+    amount: _amount.text,
+    currency: _currency.text,
+    description: _description.text,
+    notes: _notes.text,
+    date: _date,
+    dateChanged: _dateChanged,
+    direction: _direction,
+    merchantId: _merchantId,
+    categoryId: _categoryId,
+    subcategoryId: _subcategoryId,
+    paymentSourceId: _paymentSourceId,
+    tagIds: baselineTags != null && setEquals(baselineTags, _tagIds)
+        ? baselineTags
+        : Set.unmodifiable(_tagIds),
+    classificationOverridden: _classificationOverridden,
+    merchantExplicitlySelected: _merchantExplicitlySelected,
+  );
+
+  bool get _canAct {
+    final session = _handoffs?.session;
+    return mounted &&
+        (session == null ||
+            (session.canShowWorkspace &&
+                _editorGeneration == session.workspaceGeneration));
   }
 
   Future<_EditorMasterData> _loadMasterData(String languageCode) async {
@@ -886,6 +966,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
 
   @override
   void dispose() {
+    unawaited(_lockChanges?.cancel());
     _amount.dispose();
     _currency.dispose();
     _description.removeListener(_handleDescriptionChanged);
@@ -940,6 +1021,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }
 
   void _complete(TransactionEditorResult result) {
+    if (!_canAct) return;
     if (widget.onComplete case final onComplete?) {
       onComplete(result);
     } else {
@@ -948,12 +1030,38 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_canAct || _saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await _saveValidated();
+    } finally {
+      if (mounted &&
+          (_handoffs == null ||
+              _editorGeneration == _handoffs!.session.workspaceGeneration)) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _saveValidated() async {
+    final submitted = _draftValues();
     final money = Money(
       amount: DecimalValue.parse(_amount.text.trim()),
       currency: CurrencyCode(_currency.text.trim()),
     );
     final existing = widget.existing;
+    if (existing != null && widget.draft != null) {
+      final latest = await widget.finance.getTransaction(existing.id);
+      if (!mounted || !_canAct) return;
+      if (latest is! ApplicationSuccess<TransactionDto> ||
+          latest.value.updatedAt != existing.updatedAt) {
+        ButlerlyToast.transientError(
+          context,
+          context.l10n.text('appLockDraftTransactionChanged'),
+        );
+        return;
+      }
+    }
     final description = _description.text.trim().isEmpty
         ? null
         : _description.text.trim();
@@ -1009,12 +1117,12 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
         merchantId: _merchantId,
       ),
     );
-    if (!mounted) return;
+    if (!_canAct) return;
     if (duplicate case ApplicationSuccess<DuplicateTransactionCheckResult>(
       value: final check,
     ) when check.requiresConfirmation) {
       final editorData = await _masterData;
-      if (!mounted) return;
+      if (!mounted || !_canAct) return;
       final decision =
           await showButlerlyBottomSheet<ButlerlyDuplicateConfirmationResult>(
             context: context,
@@ -1029,7 +1137,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                   onDecision: (value) => Navigator.pop(dialogContext, value),
                 ),
           );
-      if (!mounted || decision == null) {
+      if (!_canAct || decision == null) {
         return;
       }
       if (decision.decision == ButlerlyDuplicateDecision.useExisting) {
@@ -1041,7 +1149,8 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       }
       if (decision.decision == ButlerlyDuplicateDecision.cancel) return;
     }
-    setState(() => _saving = true);
+    if (_draftValues(baselineTags: submitted.tagIds) != submitted) return;
+    _writing = true;
     final timing =
         existing != null && !_dateChanged && existing.occurredAt != null
         ? KnownTransactionTime(existing.occurredAt!)
@@ -1084,13 +1193,30 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
               replaceTags: true,
             ),
           );
-    if (!mounted) return;
-    setState(() => _saving = false);
+    _writing = false;
+    _committed = result is ApplicationSuccess<TransactionDto>;
+    if (_committed) {
+      notifyTransactionChanged();
+    }
+    final handoffs = _handoffs;
+    if (handoffs != null &&
+        handoffs.session.workspaceGeneration != _editorGeneration) {
+      if (result is ApplicationFailure<TransactionDto> &&
+          handoffs.ownsTransactionEditor(_editor) &&
+          handoffs.transactionDraft == null) {
+        handoffs.setTransactionDraft((existing: existing, values: submitted));
+      }
+      return;
+    }
+    if (handoffs != null &&
+        !await handoffs.session.waitForWorkspace(_editorGeneration!)) {
+      return;
+    }
+    if (!_canAct || !mounted) return;
     if (result is ApplicationFailure<TransactionDto>) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
-    notifyTransactionChanged();
     if (result case ApplicationSuccess<TransactionDto>(value: final saved)) {
       final messenger = ScaffoldMessenger.of(context);
       final successMessage = context.l10n.text(
@@ -1398,6 +1524,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                   ),
                   const SizedBox(height: ButlerlySpacing.standard),
                   TextFormField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     key: const ValueKey('transaction-description-field'),
                     controller: _description,
                     decoration: InputDecoration(
@@ -1408,6 +1537,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                   ),
                   SizedBox(height: fieldSpacing),
                   TextFormField(
+                    inputFormatters: AppLockWorkspace.textInputFormatters(
+                      context,
+                    ),
                     key: const ValueKey('transaction-notes-field'),
                     controller: _notes,
                     decoration: InputDecoration(
@@ -1551,7 +1683,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
 
   Future<void> _createMerchant(_EditorMasterData data) async {
     final name = await _prompt(context, 'New merchant');
-    if (name == null || !mounted) return;
+    if (name == null || !_canAct) return;
     final existing = data.merchants
         .where(
           (merchant) =>
@@ -1590,7 +1722,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
 
   Future<void> _createTag(_EditorMasterData data) async {
     final name = await _prompt(context, 'New tag');
-    if (name == null || !mounted) return;
+    if (name == null || !_canAct) return;
     final value = Tag(
       id: TagId('tag-${DateTime.now().microsecondsSinceEpoch}'),
       name: name,
@@ -1700,7 +1832,11 @@ class _PromptSheetState extends State<_PromptSheet> {
   @override
   Widget build(BuildContext context) => ButlerlySheet(
     title: Text(widget.title),
-    content: TextField(controller: _controller, autofocus: true),
+    content: TextField(
+      inputFormatters: AppLockWorkspace.textInputFormatters(context),
+      controller: _controller,
+      autofocus: true,
+    ),
     actions: [
       ButlerlyCancelButton(
         onPressed: () => Navigator.pop(context),

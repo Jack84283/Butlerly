@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
@@ -845,6 +846,9 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
             children: [
               if (needsYear)
                 TextFormField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   initialValue: year?.toString(),
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
@@ -862,6 +866,9 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
               if (needsCurrency) const SizedBox(height: ButlerlySpacing.small),
               if (needsCurrency)
                 TextFormField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   initialValue: initialCurrency,
                   textCapitalization: TextCapitalization.characters,
                   decoration: InputDecoration(
@@ -1909,6 +1916,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
+                inputFormatters: AppLockWorkspace.textInputFormatters(context),
                 controller: name,
                 decoration: InputDecoration(
                   labelText: context.l10n.text('name'),
@@ -1930,6 +1938,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               ),
               const SizedBox(height: ButlerlySpacing.small),
               TextField(
+                inputFormatters: AppLockWorkspace.textInputFormatters(context),
                 controller: lastFour,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
@@ -2219,6 +2228,7 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
       builder: (context) => ButlerlySheet(
         title: Text(context.l10n.text('addRowsFromStatement')),
         content: TextField(
+          inputFormatters: AppLockWorkspace.textInputFormatters(context),
           controller: controller,
           minLines: 6,
           maxLines: 12,
@@ -2450,6 +2460,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
               if (existing == null) ...[
                 Text(context.l10n.text('statementCoveredPaymentPeriod')),
                 TextField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   decoration: InputDecoration(
                     labelText: context.l10n.text('paymentSettlementStart'),
                   ),
@@ -2457,6 +2470,9 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                       setDialogState(() => start = value.trim()),
                 ),
                 TextField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   decoration: InputDecoration(
                     labelText: context.l10n.text('paymentSettlementEnd'),
                   ),
@@ -2612,18 +2628,27 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                   [
                         Text(row.originalText),
                         TextField(
+                          inputFormatters: AppLockWorkspace.textInputFormatters(
+                            context,
+                          ),
                           controller: date,
                           decoration: InputDecoration(
                             labelText: context.l10n.text('dateFormat'),
                           ),
                         ),
                         TextField(
+                          inputFormatters: AppLockWorkspace.textInputFormatters(
+                            context,
+                          ),
                           controller: postingDate,
                           decoration: InputDecoration(
                             labelText: context.l10n.text('postingDateFormat'),
                           ),
                         ),
                         TextField(
+                          inputFormatters: AppLockWorkspace.textInputFormatters(
+                            context,
+                          ),
                           controller: description,
                           decoration: InputDecoration(
                             labelText: context.l10n.text('description'),
@@ -2696,12 +2721,18 @@ class _StatementReviewPageState extends State<_StatementReviewPage> {
                               setDialogState(() => tagIds = value),
                         ),
                         TextField(
+                          inputFormatters: AppLockWorkspace.textInputFormatters(
+                            context,
+                          ),
                           controller: amount,
                           decoration: InputDecoration(
                             labelText: context.l10n.text('amount'),
                           ),
                         ),
                         TextField(
+                          inputFormatters: AppLockWorkspace.textInputFormatters(
+                            context,
+                          ),
                           controller: currency,
                           decoration: InputDecoration(
                             labelText: context.l10n.text('currency'),

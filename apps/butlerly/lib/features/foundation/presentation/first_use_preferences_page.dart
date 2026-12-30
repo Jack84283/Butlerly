@@ -1,5 +1,6 @@
 import 'package:butlerly/app/locale/locale_provider.dart';
 import 'package:butlerly/app/router/app_router.dart';
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/design_system/components/butlerly_brand_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
@@ -75,6 +76,9 @@ class _FirstUsePreferencesPageState
                   child: Column(
                     children: [
                       TextField(
+                        inputFormatters: AppLockWorkspace.textInputFormatters(
+                          context,
+                        ),
                         key: const ValueKey('first-use-display-name'),
                         controller: _nameController,
                         maxLength: 10,

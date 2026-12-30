@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_payment_source_icon.dart';
@@ -159,6 +160,7 @@ class ButlerlyTransactionSearchControls extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.only(bottom: ButlerlySpacing.compact),
             child: TextField(
+              inputFormatters: AppLockWorkspace.textInputFormatters(context),
               key: const ValueKey('compact-search-field'),
               controller: controller,
               autofocus: true,
@@ -186,6 +188,7 @@ class ButlerlyTransactionSearchControls extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
+                inputFormatters: AppLockWorkspace.textInputFormatters(context),
                 key: const ValueKey('compact-search-field'),
                 controller: controller,
                 autofocus: true,
@@ -1216,6 +1219,7 @@ class _ButlerlyTagPickerState extends State<ButlerlyTagPicker> {
         if (widget.tags.length > 8) ...[
           const SizedBox(height: ButlerlySpacing.small),
           TextField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             decoration: InputDecoration(
               labelText: widget.searchLabel,
               prefixIcon: const Icon(Icons.search),

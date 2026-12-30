@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/core/application/backup_status_service.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -900,6 +901,9 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                 Text(context.l10n.backupText('backupPasswordBody')),
                 const SizedBox(height: ButlerlySpacing.standard),
                 TextField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   controller: password,
                   obscureText: true,
                   autocorrect: false,
@@ -911,6 +915,9 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                 ),
                 const SizedBox(height: ButlerlySpacing.compact),
                 TextField(
+                  inputFormatters: AppLockWorkspace.textInputFormatters(
+                    context,
+                  ),
                   controller: confirmation,
                   obscureText: true,
                   autocorrect: false,
@@ -980,6 +987,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
               Text(context.l10n.backupText('restorePasswordBody')),
               const SizedBox(height: ButlerlySpacing.standard),
               TextField(
+                inputFormatters: AppLockWorkspace.textInputFormatters(context),
                 controller: password,
                 autofocus: true,
                 obscureText: true,

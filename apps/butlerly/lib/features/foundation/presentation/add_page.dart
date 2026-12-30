@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/design_system/components/butlerly_action_group.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
@@ -20,6 +21,9 @@ class AddPage extends StatelessWidget {
       MediaQuery.sizeOf(context).width,
     );
     final desktop = layoutMode == ButlerlyLayoutMode.wide;
+    final resumeCsv =
+        AppLockWorkspace.handoffsOf(context, listen: true)?.hasCsvSelection ==
+        true;
     final actions = <ButlerlyActionItem>[
       ButlerlyActionItem(
         icon: Icons.add_card_outlined,
@@ -44,7 +48,11 @@ class AddPage extends StatelessWidget {
       ButlerlyActionItem(
         icon: Icons.file_open_outlined,
         title: context.l10n.text(
-          desktop ? 'desktopImportLocalFile' : 'addTransactionFromLocalFile',
+          resumeCsv
+              ? 'appLockResumeCsv'
+              : (desktop
+                    ? 'desktopImportLocalFile'
+                    : 'addTransactionFromLocalFile'),
         ),
         subtitle: context.l10n.text('addTransactionFromLocalFileSubtitle'),
         onTap: () => (onLocalFileImport ?? startLocalFileImport)(context),

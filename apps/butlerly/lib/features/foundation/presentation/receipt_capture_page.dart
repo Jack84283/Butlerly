@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -1666,6 +1667,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
       child: Column(
         children: [
           TextFormField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _merchantRaw,
             readOnly: _saving,
             decoration: InputDecoration(
@@ -1815,6 +1817,7 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
           ),
           SizedBox(height: fieldGap),
           TextFormField(
+            inputFormatters: AppLockWorkspace.textInputFormatters(context),
             controller: _notes,
             readOnly: _saving,
             maxLines: 2,
