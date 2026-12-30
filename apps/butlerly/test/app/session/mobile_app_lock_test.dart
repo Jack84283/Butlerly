@@ -104,6 +104,105 @@ void main() {
     expect(calls.map((call) => call.method), ['readPolicy', 'enroll']);
   });
 
+  test(
+    'preview enrollment is withheld when the device clock is unavailable',
+    () async {
+      final adapter = await register(
+        (_) => 'unenrolled',
+        deviceTestEnrollment: true,
+        elapsedTime: null,
+      );
+      expect(await adapter.canEnrollForDeviceTest(), isFalse);
+      expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
+      expect(calls.map((call) => call.method), ['readPolicy']);
+    },
+  );
+
+  test(
+    'policy changes use the native result and persist across startup',
+    () async {
+      var wire = 'enrolled-v1';
+      var confirm = false;
+      final adapter = await register((call) {
+        switch (call.method) {
+          case 'readPolicy':
+            return wire;
+          case 'authenticate':
+            return true;
+          case 'changePolicy':
+            if (!confirm) return false;
+            wire = call.arguments['policy'] as String;
+            return true;
+          default:
+            throw StateError('Unexpected method');
+        }
+      });
+      const updated = AppLockPolicy(
+        idleLimit: AppLockIdleLimit.thirtyMinutes,
+        lockOnBackground: false,
+      );
+      expect(await adapter.changePolicy(updated, 'Verify'), isFalse);
+      expect(calls.map((call) => call.method), ['readPolicy']);
+      await adapter.session.unlock();
+      expect(await adapter.changePolicy(updated, 'Verify'), isFalse);
+      expect(adapter.session.policy!.idleLimit, AppLockIdleLimit.fiveMinutes);
+      expect(adapter.session.policy!.lockOnBackground, isTrue);
+      expect(await adapter.changePolicy(null, 'Verify'), isFalse);
+      expect(adapter.session.status, AppLockStatus.unlocked);
+
+      confirm = true;
+      expect(await adapter.changePolicy(updated, 'Verify'), isTrue);
+      expect(wire, 'enrolled-v2:30:0');
+      expect(adapter.session.policy!.lockOnBackground, isFalse);
+      await services.reset();
+
+      final restarted = await register((call) {
+        if (call.method == 'readPolicy') return wire;
+        if (call.method == 'changePolicy') {
+          wire = call.arguments['policy'] as String;
+        }
+        return true;
+      });
+      expect(restarted.session.status, AppLockStatus.locked);
+      expect(
+        restarted.session.policy!.idleLimit,
+        AppLockIdleLimit.thirtyMinutes,
+      );
+      await restarted.session.unlock();
+      expect(await restarted.changePolicy(null, 'Verify'), isTrue);
+      expect(wire, 'disabled-v2');
+      expect(restarted.session.status, AppLockStatus.unenrolled);
+      await services.reset();
+      expect(
+        (await register((_) => wire)).session.status,
+        AppLockStatus.unenrolled,
+      );
+    },
+  );
+
+  test(
+    'a background transition cancels an outstanding policy challenge',
+    () async {
+      final decision = Completer<bool>();
+      final adapter = await register(
+        (call) => switch (call.method) {
+          'readPolicy' => 'enrolled-v1',
+          'authenticate' => true,
+          'changePolicy' => decision.future,
+          'cancel' => null,
+          _ => throw StateError('Unexpected method'),
+        },
+      );
+      await adapter.session.unlock();
+      final pending = adapter.changePolicy(null, 'Verify');
+      adapter.session.setVisibility(AppLockVisibility.background);
+      decision.complete(false);
+      expect(await pending, isFalse);
+      expect(calls.last.method, 'cancel');
+      expect(adapter.session.status, AppLockStatus.locked);
+    },
+  );
+
   test('invalid or unreadable native policy denies access', () async {
     final corrupt = await register((call) => 'unknown-version');
     expect(corrupt.session.status, AppLockStatus.unavailable);

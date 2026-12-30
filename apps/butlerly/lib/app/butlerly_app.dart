@@ -180,6 +180,7 @@ class ButlerlyApp extends ConsumerWidget {
           return ButlerlySessionGuard(router: appRouter, child: workspace);
         }
         return ButlerlyAppLockGate(
+          autoUnlockOnColdLaunch: services.isRegistered<MobileAppLock>(),
           key: ObjectKey(appLock),
           session: appLock,
           unenrolledChild: ButlerlySessionGuard(

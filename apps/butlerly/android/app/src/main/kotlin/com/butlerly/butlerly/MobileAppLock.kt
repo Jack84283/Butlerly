@@ -16,7 +16,7 @@ import java.nio.file.Files
 
 internal class MobileAppLock(private val activity: MainActivity) {
     private val policyFile by lazy { File(activity.noBackupFilesDir, "app-lock-policy") }
-    private val marker = "enrolled-v1".toByteArray(Charsets.UTF_8)
+    private val policyPattern = Regex("enrolled-v2:(1|5|15|30):([01])")
     private var foreground = false
     private var active: Challenge? = null
 
@@ -36,14 +36,14 @@ internal class MobileAppLock(private val activity: MainActivity) {
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "readPolicy" -> try {
-                result.success(if (isEnrolled()) "enrolled-v1" else "unenrolled")
+                result.success(readPolicy())
             } catch (_: IOException) {
                 result.error("policy_unavailable", null, null)
             } catch (_: SecurityException) {
                 result.error("policy_unavailable", null, null)
             }
             "canEnroll" -> result.success(debuggable() && deviceOwnerAvailable())
-            "enroll", "authenticate" -> authenticate(call, result, enroll = call.method == "enroll")
+            "enroll", "authenticate", "changePolicy" -> authorize(call, result)
             "cancel" -> {
                 val challenge = active
                 if (challenge == null || challenge.id != call.argument<Int>("id")) {
@@ -64,53 +64,77 @@ internal class MobileAppLock(private val activity: MainActivity) {
         return activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
     }
 
-    private fun isEnrolled(): Boolean {
+    private fun readPolicy(): String {
         val file = AtomicFile(policyFile)
-        try {
+        val policy = try {
             file.openRead().use { input ->
-                for (expected in marker) {
-                    if (input.read() != (expected.toInt() and 0xff)) {
-                        throw IOException("Invalid App Lock policy")
-                    }
+                val raw = StringBuilder()
+                var byte = input.read()
+                while (byte in 32..126 && raw.length < 32) {
+                    raw.append(byte.toChar())
+                    byte = input.read()
                 }
-                if (input.read() != -1) throw IOException("Invalid App Lock policy")
+                if (byte != -1) throw IOException("Invalid App Lock policy")
+                raw.toString()
             }
         } catch (error: FileNotFoundException) {
             val candidates = listOf(policyFile, File("$policyFile.bak"), File("$policyFile.new"))
-            if (candidates.all { Files.notExists(it.toPath()) }) return false
+            if (candidates.all { Files.notExists(it.toPath()) }) return "unenrolled"
             throw error
         }
-        return true
+        if (policy == "enrolled-v1") return "enrolled-v2:5:1"
+        if (policy == "disabled-v2" || policyPattern.matches(policy)) return policy
+        throw IOException("Invalid App Lock policy")
     }
 
-    private fun saveEnrollment() {
+    private fun savePolicy(policy: String) {
         val file = AtomicFile(policyFile)
         val stream = file.startWrite()
         try {
-            stream.write(marker)
+            stream.write(policy.toByteArray(Charsets.US_ASCII))
             stream.fd.sync()
             file.finishWrite(stream)
         } catch (error: IOException) {
             file.failWrite(stream)
             throw error
         }
-        if (!isEnrolled()) throw IOException("App Lock policy was not stored")
+        if (readPolicy() != policy) throw IOException("App Lock policy was not stored")
     }
 
-    private fun authenticate(call: MethodCall, result: MethodChannel.Result, enroll: Boolean) {
+    private fun authorize(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<Int>("id")
         val reason = call.argument<String>("reason")
-        if (id == null || reason.isNullOrBlank() || !foreground || active != null ||
-            !deviceOwnerAvailable() || (enroll && !debuggable())
-        ) {
+        if (id == null || reason.isNullOrBlank() || !foreground || active != null || !deviceOwnerAvailable()) {
             result.success(false)
             return
         }
         val challenge = Challenge(id, result)
         try {
-            if (isEnrolled() == enroll) {
+            val current = readPolicy()
+            val old = policyPattern.matchEntire(current)
+            val enroll = call.method == "enroll"
+            if ((enroll && (!debuggable() || old != null)) || (!enroll && old == null)) {
                 result.success(false)
                 return
+            }
+            val requested = when (call.method) {
+                "enroll" -> "enrolled-v2:5:1"
+                "changePolicy" -> call.argument<String>("policy")
+                else -> null
+            }
+            if (call.method == "changePolicy") {
+                val next = requested?.let(policyPattern::matchEntire)
+                if (next == null && requested != "disabled-v2") {
+                    result.success(false)
+                    return
+                }
+                if (next != null && old != null &&
+                    next.groupValues[1].toInt() <= old.groupValues[1].toInt() &&
+                    !(old.groupValues[2] == "1" && next.groupValues[2] == "0")) {
+                    if (requested != current) savePolicy(requested!!)
+                    result.success(true)
+                    return
+                }
             }
             val prompt = BiometricPrompt.Builder(activity)
                 .setTitle(reason)
@@ -122,11 +146,11 @@ internal class MobileAppLock(private val activity: MainActivity) {
             active = challenge
             prompt.authenticate(challenge.signal, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                    finish(challenge, verified = true, enroll = enroll)
+                    finish(challenge, verified = true, expected = current, requested = requested)
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                    finish(challenge, verified = false, enroll = enroll)
+                    finish(challenge, verified = false, expected = current, requested = requested)
                 }
             })
         } catch (_: Exception) {
@@ -141,13 +165,17 @@ internal class MobileAppLock(private val activity: MainActivity) {
         challenge.signal.cancel()
     }
 
-    private fun finish(challenge: Challenge, verified: Boolean, enroll: Boolean) {
+    private fun finish(challenge: Challenge, verified: Boolean, expected: String, requested: String?) {
         if (active !== challenge) return
         active = null
         val accepted = verified && !challenge.invalidated && foreground
         try {
-            if (accepted && enroll) saveEnrollment()
-            challenge.reply.success(accepted)
+            if (accepted && readPolicy() == expected) {
+                if (requested != null) savePolicy(requested)
+                challenge.reply.success(true)
+            } else {
+                challenge.reply.success(false)
+            }
         } catch (_: Exception) {
             challenge.reply.error("policy_unavailable", null, null)
         } finally {

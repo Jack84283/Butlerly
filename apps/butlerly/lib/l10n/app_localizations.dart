@@ -36,6 +36,20 @@ class AppLocalizations {
 
   static const _strings = <String, Map<String, String>>{
     'en': {
+      'appLockSettings': 'App Lock',
+      'appLockEnabled': 'Require device verification',
+      'appLockSettingsBody': 'Manage when Butlerly locks.',
+      'appLockLaunchPolicy':
+          'When enabled, opening Butlerly requires device verification.',
+      'appLockIdleDelay': 'Lock after inactivity',
+      'appLockOneMinute': '1 minute',
+      'appLockMinutes': '{minutes} minutes',
+      'appLockBackground': 'Lock when leaving Butlerly',
+      'appLockChangeReason':
+          'Verify your device credentials to change App Lock.',
+      'appLockChangeIncomplete': 'The App Lock change could not be confirmed.',
+      'appLockUnlockHelp':
+          'Use your device credentials. If verification is unavailable, check your credentials in device settings and try again.',
       'appLockNow': 'Lock Butlerly now',
       'appLockNowBody':
           'Verify your device credentials to reopen the workspace.',
@@ -1413,6 +1427,17 @@ class AppLocalizations {
       'subcategory': 'Subcategory',
     },
     'zh': {
+      'appLockSettings': '应用锁',
+      'appLockEnabled': '要求验证设备凭据',
+      'appLockSettingsBody': '管理 Butlerly 的锁定时机。',
+      'appLockLaunchPolicy': '开启后，打开 Butlerly 需要验证设备凭据。',
+      'appLockIdleDelay': '无操作后锁定',
+      'appLockOneMinute': '1 分钟',
+      'appLockMinutes': '{minutes} 分钟',
+      'appLockBackground': '离开 Butlerly 时锁定',
+      'appLockChangeReason': '验证设备凭据以更改应用锁。',
+      'appLockChangeIncomplete': '无法确认应用锁更改。',
+      'appLockUnlockHelp': '请使用设备凭据。如果无法验证，请在设备设置中检查凭据，然后重试。',
       'appLockNow': '立即锁定 Butlerly',
       'appLockNowBody': '验证设备凭据后重新打开工作区。',
       'appLockDeviceTestSetup': '为设备测试设置应用锁',
@@ -2568,6 +2593,20 @@ class AppLocalizations {
       'subcategory': '子类别',
     },
     'es': {
+      'appLockSettings': 'Bloqueo de la aplicación',
+      'appLockEnabled': 'Requerir verificación del dispositivo',
+      'appLockSettingsBody': 'Configura cuándo se bloquea Butlerly.',
+      'appLockLaunchPolicy':
+          'Al activarlo, abrir Butlerly requiere verificar el dispositivo.',
+      'appLockIdleDelay': 'Bloquear por inactividad',
+      'appLockOneMinute': '1 minuto',
+      'appLockMinutes': '{minutes} minutos',
+      'appLockBackground': 'Bloquear al salir de Butlerly',
+      'appLockChangeReason':
+          'Verifica las credenciales del dispositivo para cambiar el bloqueo.',
+      'appLockChangeIncomplete': 'No se pudo confirmar el cambio de bloqueo.',
+      'appLockUnlockHelp':
+          'Usa las credenciales del dispositivo. Si la verificación no está disponible, revisa las credenciales en los ajustes del dispositivo e inténtalo de nuevo.',
       'appLockNow': 'Bloquear Butlerly ahora',
       'appLockNowBody':
           'Verifica las credenciales del dispositivo para volver a abrir el espacio de trabajo.',

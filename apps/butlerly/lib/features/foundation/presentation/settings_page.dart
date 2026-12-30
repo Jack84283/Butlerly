@@ -53,11 +53,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (mobileLock == null) return null;
     final session = mobileLock.session;
     if (session.status == AppLockStatus.unlocked) {
-      return _SettingsRow(
-        icon: Icons.lock_outline,
-        title: context.l10n.text('appLockNow'),
-        subtitle: context.l10n.text('appLockNowBody'),
-        onTap: session.lock,
+      return Column(
+        children: [
+          _SettingsRow(
+            icon: Icons.shield_outlined,
+            title: context.l10n.text('appLockSettings'),
+            subtitle: context.l10n.text('appLockSettingsBody'),
+            onTap: () => unawaited(_editAppLock(mobileLock)),
+          ),
+          _SettingsRow(
+            icon: Icons.lock_outline,
+            title: context.l10n.text('appLockNow'),
+            subtitle: context.l10n.text('appLockNowBody'),
+            onTap: session.lock,
+          ),
+        ],
       );
     }
     if (!mobileLock.deviceTestEnrollment) return null;
@@ -88,6 +98,104 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             )
           : const SizedBox.shrink(),
     );
+  }
+
+  Future<void> _editAppLock(MobileAppLock mobileLock) async {
+    final session = mobileLock.session;
+    final current = session.policy;
+    if (current == null || !session.canChangePolicy()) return;
+    final generation = session.workspaceGeneration;
+    var enabled = true;
+    var idleLimit = current.idleLimit;
+    var background = current.lockOnBackground;
+    final result = await showButlerlyBottomSheet<({AppLockPolicy? policy})>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => ButlerlySheet(
+          title: Text(context.l10n.text('appLockSettings')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SwitchListTile(
+                title: Text(context.l10n.text('appLockEnabled')),
+                subtitle: Text(context.l10n.text('appLockLaunchPolicy')),
+                value: enabled,
+                onChanged: (value) => setSheetState(() => enabled = value),
+              ),
+              if (enabled) ...[
+                DropdownButtonFormField<AppLockIdleLimit>(
+                  initialValue: idleLimit,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.text('appLockIdleDelay'),
+                  ),
+                  items: [
+                    for (final limit in AppLockIdleLimit.values)
+                      DropdownMenuItem(
+                        value: limit,
+                        child: Text(
+                          context.l10n.text(
+                            limit == AppLockIdleLimit.oneMinute
+                                ? 'appLockOneMinute'
+                                : 'appLockMinutes',
+                            {'minutes': '${limit.minutes}'},
+                          ),
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setSheetState(() => idleLimit = value);
+                  },
+                ),
+                SwitchListTile(
+                  title: Text(context.l10n.text('appLockBackground')),
+                  value: background,
+                  onChanged: (value) => setSheetState(() => background = value),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            ButlerlyCancelButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.text('cancel')),
+            ),
+            FilledButton(
+              onPressed:
+                  enabled &&
+                      idleLimit == current.idleLimit &&
+                      background == current.lockOnBackground
+                  ? null
+                  : () => Navigator.pop(context, (
+                      policy: enabled
+                          ? AppLockPolicy(
+                              idleLimit: idleLimit,
+                              lockOnBackground: background,
+                            )
+                          : null,
+                    )),
+              child: Text(context.l10n.text('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null ||
+        !mounted ||
+        generation != session.workspaceGeneration) {
+      return;
+    }
+    final saved = await mobileLock.changePolicy(
+      result.policy,
+      context.l10n.text('appLockChangeReason'),
+    );
+    if (!saved && mounted && session.canShowWorkspace) {
+      ButlerlyToast.transientError(
+        context,
+        context.l10n.text('appLockChangeIncomplete'),
+      );
+    }
   }
 
   late final Future<String> _desktopVersion = rootBundle

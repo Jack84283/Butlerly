@@ -17,12 +17,14 @@ class ButlerlyAppLockGate extends StatefulWidget {
     required this.session,
     required this.child,
     required this.unenrolledChild,
+    this.autoUnlockOnColdLaunch = false,
     super.key,
   });
 
   final AppLockSession session;
   final Widget child;
   final Widget unenrolledChild;
+  final bool autoUnlockOnColdLaunch;
 
   @override
   State<ButlerlyAppLockGate> createState() => _ButlerlyAppLockGateState();
@@ -33,6 +35,26 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   late final StreamSubscription<void> _subscription;
   late final AppLockHandoffs _handoffs = AppLockHandoffs(widget.session);
   final _workspacePointers = <int>{};
+  late bool _offerColdUnlock = widget.autoUnlockOnColdLaunch;
+  bool _coldUnlockScheduled = false;
+
+  void _scheduleColdUnlock(AppLockSession session) {
+    if (!_offerColdUnlock || _coldUnlockScheduled) return;
+    if (session.status != AppLockStatus.loading &&
+        session.status != AppLockStatus.locked) {
+      _offerColdUnlock = false;
+      return;
+    }
+    if (!session.canUnlock) return;
+    _coldUnlockScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _coldUnlockScheduled = false;
+      if (!session.canUnlock) return;
+      _offerColdUnlock = false;
+      unawaited(session.unlock());
+    });
+  }
 
   @override
   void initState() {
@@ -92,6 +114,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
+    _scheduleColdUnlock(session);
     if (session.status == AppLockStatus.unenrolled) {
       return widget.unenrolledChild;
     }
@@ -167,9 +190,21 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
                   ),
                   if (locked) ...[
                     const SizedBox(height: ButlerlySpacing.md),
+                    Text(
+                      strings.text('appLockUnlockHelp'),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: ButlerlySpacing.md),
                     FilledButton(
                       onPressed: session.canUnlock ? session.unlock : null,
                       child: Text(strings.text('appLockUnlock')),
+                    ),
+                  ],
+                  if (session.status == AppLockStatus.unavailable) ...[
+                    const SizedBox(height: ButlerlySpacing.md),
+                    FilledButton(
+                      onPressed: session.retryPolicyLoad,
+                      child: Text(strings.text('tryAgain')),
                     ),
                   ],
                 ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:butlerly/app/session/mobile_app_lock_clock_stub.dart'
     if (dart.library.ffi) 'package:butlerly/app/session/mobile_app_lock_clock.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
@@ -38,7 +40,7 @@ final class MobileAppLock {
   final bool deviceTestEnrollment;
   late final AppLockSession session;
   int _nextChallenge = 0;
-  bool _enrolling = false;
+  bool _changingPolicy = false;
   String unlockReason = 'Unlock Butlerly';
 
   Future<void> registerWith(GetIt services) async {
@@ -51,11 +53,63 @@ final class MobileAppLock {
   }
 
   Future<AppLockPolicy?> _readPolicy() async {
-    return switch (await _channel.invokeMethod<String>('readPolicy')) {
-      'unenrolled' => null,
-      'enrolled-v1' => const AppLockPolicy(),
-      _ => throw const FormatException('Invalid App Lock policy state.'),
-    };
+    final wire = await _channel.invokeMethod<String>('readPolicy');
+    if (wire == 'unenrolled' || wire == 'disabled-v2') return null;
+    if (wire == 'enrolled-v1') return const AppLockPolicy();
+    for (final limit in AppLockIdleLimit.values) {
+      for (final background in [true, false]) {
+        final policy = AppLockPolicy(
+          idleLimit: limit,
+          lockOnBackground: background,
+        );
+        if (_encode(policy) == wire) return policy;
+      }
+    }
+    throw const FormatException('Invalid App Lock policy state.');
+  }
+
+  String _encode(AppLockPolicy? policy) => policy == null
+      ? 'disabled-v2'
+      : 'enrolled-v2:${policy.idleLimit.minutes}:${policy.lockOnBackground ? 1 : 0}';
+
+  Future<bool> changePolicy(AppLockPolicy? policy, String reason) async {
+    if (_changingPolicy || !session.canChangePolicy()) return false;
+    _changingPolicy = true;
+    final id = ++_nextChallenge;
+    final generation = session.workspaceGeneration;
+    var cancelled = false;
+    final subscription = session.changes.listen((_) {
+      if (!cancelled && session.workspaceGeneration != generation) {
+        // Native background handling also invalidates an in-flight prompt.
+        cancelled = true;
+        unawaited(_cancel(id));
+      }
+    });
+    try {
+      final result = await _request(
+        'changePolicy',
+        id,
+        reason,
+        policy: _encode(policy),
+      );
+      if (result == false) return false;
+      await session.refreshPolicy();
+      return session.status != AppLockStatus.unavailable &&
+          _encode(session.policy) == _encode(policy);
+    } finally {
+      await subscription.cancel();
+      _changingPolicy = false;
+    }
+  }
+
+  Future<void> _cancel(int id) async {
+    try {
+      await _channel.invokeMethod<void>('cancel', {'id': id});
+    } on PlatformException {
+      // Native code owns the authorization decision.
+    } on MissingPluginException {
+      // The policy read will fail closed if the channel is lost.
+    }
   }
 
   AppLockChallenge _authenticate() {
@@ -72,7 +126,9 @@ final class MobileAppLock {
   }
 
   Future<bool> canEnrollForDeviceTest() async {
-    if (!deviceTestEnrollment || session.status != AppLockStatus.unenrolled) {
+    if (!deviceTestEnrollment ||
+        session.status != AppLockStatus.unenrolled ||
+        session.elapsedTime == null) {
       return false;
     }
     try {
@@ -85,26 +141,35 @@ final class MobileAppLock {
   }
 
   Future<bool> enrollForDeviceTest(String reason) async {
-    if (_enrolling ||
+    if (_changingPolicy ||
         !deviceTestEnrollment ||
-        session.status != AppLockStatus.unenrolled) {
+        session.status != AppLockStatus.unenrolled ||
+        session.elapsedTime == null) {
       return false;
     }
-    _enrolling = true;
+    _changingPolicy = true;
     try {
-      if (await _requestEnrollment(reason) == false) return false;
+      if (await _request('enroll', ++_nextChallenge, reason) == false) {
+        return false;
+      }
       await session.reloadAfterEnrollment();
       return session.status == AppLockStatus.locked;
     } finally {
-      _enrolling = false;
+      _changingPolicy = false;
     }
   }
 
-  Future<bool?> _requestEnrollment(String reason) async {
+  Future<bool?> _request(
+    String method,
+    int id,
+    String reason, {
+    String? policy,
+  }) async {
     try {
-      final accepted = await _channel.invokeMethod<bool>('enroll', {
-        'id': ++_nextChallenge,
+      final accepted = await _channel.invokeMethod<bool>(method, {
+        'id': id,
         'reason': reason,
+        'policy': ?policy,
       });
       return accepted;
     } on PlatformException {

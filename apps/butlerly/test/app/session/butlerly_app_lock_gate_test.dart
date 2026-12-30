@@ -7,6 +7,48 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'foreground cold launch prompts once and cancellation requires explicit retry',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      var attempts = 0;
+      final session = AppLockSession(
+        readPolicy: () async => const AppLockPolicy(),
+        authenticate: () => AppLockChallenge(
+          result: Future.value(++attempts == 2),
+          cancel: () async {},
+        ),
+        elapsedTime: () => Duration.zero,
+      );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ButlerlyAppLockGate(
+            session: session,
+            autoUnlockOnColdLaunch: true,
+            unenrolledChild: const SizedBox.shrink(),
+            child: const Text('Private workspace'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(attempts, 0);
+      expect(find.text('Private workspace'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      expect(find.text('Private workspace'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      await tester.tap(find.text('Unlock Butlerly'));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(find.text('Private workspace'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
   testWidgets('cold launch holds the workspace until device verification', (
     tester,
   ) async {
