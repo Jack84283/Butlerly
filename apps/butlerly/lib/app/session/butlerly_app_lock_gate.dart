@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:butlerly/app/session/app_lock_handoffs.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
@@ -30,6 +31,7 @@ class ButlerlyAppLockGate extends StatefulWidget {
 class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     with WidgetsBindingObserver {
   late final StreamSubscription<void> _subscription;
+  late final AppLockHandoffs _handoffs = AppLockHandoffs(widget.session);
   final _workspacePointers = <int>{};
 
   @override
@@ -82,6 +84,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     binding.removeSemanticsActionListener(_handleSemantics);
     HardwareKeyboard.instance.removeHandler(_handleKey);
     unawaited(_subscription.cancel());
+    _handoffs.dispose();
     widget.session.lock();
     super.dispose();
   }
@@ -100,6 +103,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
         // actual lock removes it and invalidates pending confirmations.
         if (session.status == AppLockStatus.unlocked)
           Offstage(
+            key: ObjectKey(session.workspaceGeneration),
             offstage: !visible,
             child: ExcludeFocus(
               excluding: !visible,
@@ -120,7 +124,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
                         _workspacePointers.remove(event.pointer),
                     onPointerSignal: (_) => session.recordActivity(),
                     child: AppLockWorkspace(
-                      session: session,
+                      handoffs: _handoffs,
                       child: widget.child,
                     ),
                   ),

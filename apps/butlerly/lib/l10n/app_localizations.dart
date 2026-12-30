@@ -36,6 +36,10 @@ class AppLocalizations {
 
   static const _strings = <String, Map<String, String>>{
     'en': {
+      'appLockResumeCsv': 'Resume file import',
+      'appLockReviewCsv': 'Review selected file',
+      'appLockDraftTransactionChanged':
+          'This transaction changed. Close this draft and open the latest transaction to edit it.',
       'appLockTitle': 'Butlerly is locked',
       'appLockUnlock': 'Unlock Butlerly',
       'appLockAuthenticating': 'Waiting for device verification…',
@@ -1400,6 +1404,9 @@ class AppLocalizations {
       'subcategory': 'Subcategory',
     },
     'zh': {
+      'appLockResumeCsv': '继续导入文件',
+      'appLockReviewCsv': '检查所选文件',
+      'appLockDraftTransactionChanged': '此交易已更改。请关闭此草稿并打开最新的交易进行编辑。',
       'appLockTitle': 'Butlerly 已锁定',
       'appLockUnlock': '解锁 Butlerly',
       'appLockAuthenticating': '正在等待设备验证…',
@@ -2546,6 +2553,10 @@ class AppLocalizations {
       'subcategory': '子类别',
     },
     'es': {
+      'appLockResumeCsv': 'Reanudar importación de archivo',
+      'appLockReviewCsv': 'Revisar archivo seleccionado',
+      'appLockDraftTransactionChanged':
+          'Esta transacción cambió. Cierra el borrador y abre la transacción actualizada para editarla.',
       'appLockTitle': 'Butlerly está bloqueado',
       'appLockUnlock': 'Desbloquear Butlerly',
       'appLockAuthenticating': 'Esperando la verificación del dispositivo…',

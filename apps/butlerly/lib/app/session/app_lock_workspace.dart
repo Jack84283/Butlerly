@@ -1,19 +1,27 @@
+import 'package:butlerly/app/session/app_lock_handoffs.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// Supplies the current workspace session to presentation entry points.
-class AppLockWorkspace extends InheritedWidget {
+class AppLockWorkspace extends InheritedNotifier<AppLockHandoffs> {
   const AppLockWorkspace({
-    required this.session,
+    required AppLockHandoffs handoffs,
     required super.child,
     super.key,
-  });
+  }) : super(notifier: handoffs);
 
-  final AppLockSession session;
+  static AppLockHandoffs? handoffsOf(
+    BuildContext context, {
+    bool listen = false,
+  }) =>
+      (listen
+              ? context.dependOnInheritedWidgetOfExactType<AppLockWorkspace>()
+              : context.getInheritedWidgetOfExactType<AppLockWorkspace>())
+          ?.notifier;
 
   static AppLockSession? sessionOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<AppLockWorkspace>()?.session;
+      handoffsOf(context)?.session;
 
   static List<TextInputFormatter>? textInputFormatters(BuildContext context) {
     final session = sessionOf(context);
@@ -28,8 +36,4 @@ class AppLockWorkspace extends InheritedWidget {
       }),
     ];
   }
-
-  @override
-  bool updateShouldNotify(AppLockWorkspace oldWidget) =>
-      session != oldWidget.session;
 }

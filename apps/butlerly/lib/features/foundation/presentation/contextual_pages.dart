@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_handoffs.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -23,7 +24,8 @@ Future<void> startLocalFileImport(
   BuildContext context, {
   ValueChanged<bool>? onImportingChanged,
 }) async {
-  final session = AppLockWorkspace.sessionOf(context);
+  final handoffs = AppLockWorkspace.handoffsOf(context);
+  final session = handoffs?.session;
   final generation = session?.workspaceGeneration;
   bool canContinue() =>
       context.mounted &&
@@ -58,7 +60,7 @@ Future<void> startLocalFileImport(
     );
   }
 
-  try {
+  Future<SelectedCsv?> pickCsv() async {
     final sourceLanguage = Localizations.localeOf(context).languageCode;
     final kind = await showButlerlyBottomSheet<ButlerlyCsvKind>(
       context: context,
@@ -83,17 +85,70 @@ Future<void> startLocalFileImport(
         ],
       ),
     );
-    if (kind == null || !context.mounted || !canContinue()) return;
+    if (kind == null || !context.mounted || !canContinue()) return null;
     final group = XTypeGroup(
       label: context.l10n.text('csvFileType'),
       extensions: ['csv'],
       mimeTypes: ['text/csv'],
       uniformTypeIdentifiers: ['public.comma-separated-values-text'],
     );
-    final file = await openFile(acceptedTypeGroups: [group]);
-    if (file == null || !await waitForVisibleWorkspace() || !context.mounted) {
-      return;
+    final request = handoffs?.beginCsvSelection();
+    if (handoffs != null && request == null) return null;
+    var heldForResume = false;
+    try {
+      final file = await openFile(acceptedTypeGroups: [group]);
+      if (file == null) return null;
+      final selected = (file: file, kind: kind, languageCode: sourceLanguage);
+      if (await waitForVisibleWorkspace()) {
+        return request == null || handoffs!.isCurrentCsvSelection(request)
+            ? selected
+            : null;
+      }
+      if (request != null && session!.workspaceGeneration != generation) {
+        handoffs!.holdCsvSelection(request, selected);
+        heldForResume = true;
+      }
+      return null;
+    } finally {
+      if (request != null && !heldForResume) {
+        handoffs!.finishCsvSelection(request);
+      }
     }
+  }
+
+  Future<SelectedCsv?> resumeCsv(SelectedCsv pending) async {
+    final review = await showButlerlyBottomSheet<bool>(
+      context: context,
+      builder: (context) => ButlerlySheet(
+        title: Text(context.l10n.text('appLockResumeCsv')),
+        content: Text(pending.file.name),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.text('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.text('appLockReviewCsv')),
+          ),
+        ],
+      ),
+    );
+    if (review == null ||
+        !canContinue() ||
+        !handoffs!.takeCsvSelection(pending)) {
+      return null;
+    }
+    return review ? pending : null;
+  }
+
+  try {
+    final pending = handoffs?.csvSelection;
+    final selection = pending == null
+        ? await pickCsv()
+        : await resumeCsv(pending);
+    if (selection == null || !canContinue()) return;
+    final (:file, :kind, languageCode: sourceLanguage) = selection;
     onImportingChanged?.call(true);
     final finance = services<FinanceServices>();
     final preferencesResult = await finance.loadUserPreference();
@@ -480,7 +535,15 @@ class _ImportExportPageState extends State<ImportExportPage> {
           ButlerlySectionHeader(title: context.l10n.text('importData')),
           _ActionRow(
             icon: Icons.file_open_outlined,
-            title: context.l10n.text('importFromFile'),
+            title: context.l10n.text(
+              AppLockWorkspace.handoffsOf(
+                        context,
+                        listen: true,
+                      )?.hasCsvSelection ==
+                      true
+                  ? 'appLockResumeCsv'
+                  : 'importFromFile',
+            ),
             subtitle: context.l10n.text('importFromFileBody'),
             onTap: _importing ? () {} : _importCsv,
           ),

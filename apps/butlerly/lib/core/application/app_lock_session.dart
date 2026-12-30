@@ -84,6 +84,7 @@ final class AppLockSession {
   AppLockStatus get status => _status;
   Stream<void> get changes => _changes.stream;
   Object get workspaceGeneration => _workspaceGeneration;
+  Duration? get elapsedTime => _disposed ? null : _readTime();
   bool get canShowWorkspace =>
       _status == AppLockStatus.unenrolled ||
       (_status == AppLockStatus.unlocked &&
