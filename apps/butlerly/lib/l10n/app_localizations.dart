@@ -36,6 +36,10 @@ class AppLocalizations {
 
   static const _strings = <String, Map<String, String>>{
     'en': {
+      'appLockTitle': 'Butlerly is locked',
+      'appLockUnlock': 'Unlock Butlerly',
+      'appLockAuthenticating': 'Waiting for device verification…',
+      'appLockUnavailable': 'Butlerly could not verify your App Lock settings.',
       'finishTransactionEditBeforeChangingSettlement':
           'Finish or cancel the transaction edit before opening another settlement.',
       'csvDefaultCurrencyApplied':
@@ -1396,6 +1400,10 @@ class AppLocalizations {
       'subcategory': 'Subcategory',
     },
     'zh': {
+      'appLockTitle': 'Butlerly 已锁定',
+      'appLockUnlock': '解锁 Butlerly',
+      'appLockAuthenticating': '正在等待设备验证…',
+      'appLockUnavailable': 'Butlerly 无法验证你的应用锁设置。',
       'finishTransactionEditBeforeChangingSettlement': '请先保存或取消交易编辑，再打开其他结算记录。',
       'csvDefaultCurrencyApplied': '已为 {count} 行未填写币种的记录使用默认币种 {currency}。',
       'csvChooseTemplateLanguage': '选择模板语言',
@@ -2538,6 +2546,11 @@ class AppLocalizations {
       'subcategory': '子类别',
     },
     'es': {
+      'appLockTitle': 'Butlerly está bloqueado',
+      'appLockUnlock': 'Desbloquear Butlerly',
+      'appLockAuthenticating': 'Esperando la verificación del dispositivo…',
+      'appLockUnavailable':
+          'Butlerly no pudo verificar el bloqueo de la aplicación.',
       'finishTransactionEditBeforeChangingSettlement':
           'Guarda o cancela la edición de la transacción antes de abrir otra liquidación.',
       'csvDefaultCurrencyApplied':

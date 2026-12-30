@@ -1,8 +1,10 @@
 import 'package:butlerly/app/locale/locale_provider.dart';
 import 'package:butlerly/app/router/app_router.dart';
+import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
 import 'package:butlerly/app/session/butlerly_session_guard.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/app/theme/theme_mode_provider.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/core/data/backup_publication_recovery_state.dart';
 import 'package:butlerly/core/data/restore_recovery_state.dart';
 import 'package:butlerly/core/di/service_locator.dart';
@@ -46,6 +48,9 @@ class ButlerlyApp extends ConsumerWidget {
         : null;
 
     final firstUse = preference.value?.firstUseCompleted == false;
+    final appLock = services.isRegistered<AppLockSession>()
+        ? services<AppLockSession>()
+        : null;
 
     return MaterialApp.router(
       title: 'Butlerly',
@@ -57,9 +62,8 @@ class ButlerlyApp extends ConsumerWidget {
       themeMode: themeMode,
       locale: locale,
       routerConfig: appRouter,
-      builder: (context, child) => ButlerlySessionGuard(
-        router: appRouter,
-        child: ListenableBuilder(
+      builder: (context, child) {
+        final workspace = ListenableBuilder(
           listenable: appRouter.routeInformationProvider,
           builder: (context, _) {
             // A cold launch and an inactivity reset must show the branded
@@ -140,8 +144,20 @@ class ButlerlyApp extends ConsumerWidget {
                   : contentWithPortableRecovery(),
             );
           },
-        ),
-      ),
+        );
+        if (appLock == null) {
+          return ButlerlySessionGuard(router: appRouter, child: workspace);
+        }
+        return ButlerlyAppLockGate(
+          key: ObjectKey(appLock),
+          session: appLock,
+          unenrolledChild: ButlerlySessionGuard(
+            router: appRouter,
+            child: workspace,
+          ),
+          child: workspace,
+        );
+      },
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
         AppLocalizations.delegate,
