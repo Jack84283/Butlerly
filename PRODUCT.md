@@ -40,6 +40,7 @@ Butlerly combines a personal-finance workflow with an on-device, account-free op
 - Domain logic remains independent of Flutter, SQLite, provider SDKs, and operating-system APIs.
 - User control, privacy, recovery, migration compatibility, and non-destructive handling of derived findings are product constraints, not optional implementation details.
 - Mobile App Lock is optional and uses device-owner verification without an account or Butlerly PIN. An enrolled installation starts locked. The default is five minutes of inactivity and immediate lock on leaving the app. Disabling App Lock, increasing the idle delay, or disabling background lock requires fresh device verification. Financial backups do not carry App Lock settings or unlock a workspace. Release availability requires platform privacy and physical-device acceptance under #525.
+- On Android, App Lock requires Android 11 (API 30) or later and a configured device credential. Butlerly remains available on Android 10 (API 29), where App Lock is unavailable.
 - Version 1 is limited to the approved personal-finance scope. Future Life OS modules and speculative platform systems are out of scope unless separately approved.
 
 ## Brand Commitments
