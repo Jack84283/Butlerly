@@ -127,8 +127,14 @@ final class AppLockSession {
   }
 
   bool canChangePolicy() {
+    return _status == AppLockStatus.unlocked &&
+        canStartProtectedAction(workspaceGeneration);
+  }
+
+  bool canStartProtectedAction(Object generation) {
+    if (_disposed || _workspaceGeneration != generation) return false;
     _checkIdle();
-    return !_disposed && _status == AppLockStatus.unlocked && canShowWorkspace;
+    return _workspaceGeneration == generation && canShowWorkspace;
   }
 
   /// Reconciles a native policy write without granting a new unlock session.

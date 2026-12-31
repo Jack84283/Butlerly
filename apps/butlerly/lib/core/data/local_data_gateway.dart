@@ -354,8 +354,8 @@ final class LocalWorkspaceDataGateway implements LocalDataGateway {
   }
 
   @override
-  Future<LocalDataExportResult> exportAll() async {
-    final result = await data.exportAll();
+  Future<LocalDataExportResult> exportAll({bool Function()? authorize}) async {
+    final result = await data.exportAll(authorize: authorize);
     return LocalDataExportResult(
       directoryPath: result.directory.path,
       recordCount: result.recordCount,

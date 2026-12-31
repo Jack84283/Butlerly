@@ -219,8 +219,9 @@ final class LocalDataManager {
     }
   }
 
-  Future<LocalDataExport> exportAll() => EvidenceMutationLock.runExclusive(
-    () async {
+  Future<LocalDataExport> exportAll({bool Function()? authorize}) {
+    return EvidenceMutationLock.runExclusive(() async {
+      if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
       final documents = await documentsDirectory();
       await rejectEvidenceRoot(documents, message: 'Unsafe documents root.');
       final timestamp = (_clock?.call() ?? DateTime.now())
@@ -245,9 +246,9 @@ final class LocalDataManager {
       };
       var recordCount = 0;
       final tables = data['tables']! as Map<String, Object?>;
-      final evidence = await evidenceDirectory();
-      await rejectEvidenceRoot(evidence);
       try {
+        final evidence = await evidenceDirectory();
+        await rejectEvidenceRoot(evidence);
         // Keep the database snapshot and evidence tree under the same mutation
         // boundary. The read transaction remains open while evidence is copied,
         // so the exported JSON and files describe one logical local state.
@@ -356,6 +357,9 @@ final class LocalDataManager {
             }
           }
         });
+        if (authorize?.call() == false) {
+          throw const WorkspaceActionInterrupted();
+        }
         await staging.rename(destination.path);
         return LocalDataExport(
           directory: destination,
@@ -367,8 +371,8 @@ final class LocalDataManager {
         }
         rethrow;
       }
-    },
-  );
+    });
+  }
 
   Future<void> _ensureFreshExportPath(Directory candidate) async {
     await rejectSymlinkedPath(candidate.path, message: 'Unsafe export path.');

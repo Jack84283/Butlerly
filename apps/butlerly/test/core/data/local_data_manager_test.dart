@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:butlerly/core/data/local_data_manager.dart';
 import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
+import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -28,6 +29,36 @@ void main() {
       ]),
     );
   });
+
+  test(
+    'revoked export authorization removes staging without publishing',
+    () async {
+      final root = await Directory.systemTemp.createTemp('butlerly-data-test-');
+      addTearDown(() => root.delete(recursive: true));
+      final documents = Directory(path.join(root.path, 'documents'))
+        ..createSync();
+      final evidence = Directory(path.join(root.path, 'evidence'))
+        ..createSync();
+      final database = LocalDatabase(
+        logger: AppLogger(),
+        factory: databaseFactoryFfi,
+        databaseDirectory: root.path,
+      );
+      await database.initialize();
+      addTearDown(database.close);
+      final manager = LocalDataManager(
+        database,
+        documentsDirectory: documents,
+        localEvidenceDirectory: evidence,
+      );
+
+      await expectLater(
+        manager.exportAll(authorize: () => documents.listSync().isEmpty),
+        throwsA(isA<WorkspaceActionInterrupted>()),
+      );
+      expect(await documents.list().toList(), isEmpty);
+    },
+  );
 
   test('exports local records and evidence then erases both', () async {
     final root = await Directory.systemTemp.createTemp('butlerly-data-test-');

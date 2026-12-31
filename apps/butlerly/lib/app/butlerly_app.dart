@@ -181,6 +181,9 @@ class ButlerlyApp extends ConsumerWidget {
         }
         return ButlerlyAppLockGate(
           autoUnlockOnColdLaunch: services.isRegistered<MobileAppLock>(),
+          mobileLock: services.isRegistered<MobileAppLock>()
+              ? services<MobileAppLock>()
+              : null,
           key: ObjectKey(appLock),
           session: appLock,
           unenrolledChild: ButlerlySessionGuard(

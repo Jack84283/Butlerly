@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:butlerly/app/session/app_lock_handoffs.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
@@ -18,6 +19,7 @@ class ButlerlyAppLockGate extends StatefulWidget {
     required this.child,
     required this.unenrolledChild,
     this.autoUnlockOnColdLaunch = false,
+    this.mobileLock,
     super.key,
   });
 
@@ -25,6 +27,7 @@ class ButlerlyAppLockGate extends StatefulWidget {
   final Widget child;
   final Widget unenrolledChild;
   final bool autoUnlockOnColdLaunch;
+  final MobileAppLock? mobileLock;
 
   @override
   State<ButlerlyAppLockGate> createState() => _ButlerlyAppLockGateState();
@@ -37,6 +40,46 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   final _workspacePointers = <int>{};
   late bool _offerColdUnlock = widget.autoUnlockOnColdLaunch;
   bool _coldUnlockScheduled = false;
+  Object? _foregroundAttempt;
+  int _deviceLockEpoch = 0;
+  ({int epoch, int timestamp})? _frameToReveal;
+
+  Future<void> _reconcileForeground(
+    MobileAppLock mobileLock,
+    Object attempt,
+  ) async {
+    final state = await mobileLock.foregroundState();
+    if (!mounted || _foregroundAttempt != attempt) return;
+    if (state == null || state.deviceLockEpoch != _deviceLockEpoch) {
+      widget.session.lock();
+    }
+    if (state != null) _deviceLockEpoch = state.deviceLockEpoch;
+    widget.session.setVisibility(AppLockVisibility.active);
+    if (state == null) return;
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      if (!mounted || _foregroundAttempt != attempt) return;
+      _frameToReveal = (
+        epoch: state.epoch,
+        timestamp: binding.currentSystemFrameTimeStamp.inMicroseconds,
+      );
+    });
+    binding.ensureVisualUpdate();
+  }
+
+  void _onRasterized(List<ui.FrameTiming> timings) {
+    final frame = _frameToReveal;
+    if (frame == null ||
+        !timings.any(
+          (timing) =>
+              timing.timestampInMicroseconds(ui.FramePhase.vsyncStart) >=
+              frame.timestamp,
+        )) {
+      return;
+    }
+    _frameToReveal = null;
+    unawaited(widget.mobileLock!.revealForeground(frame.epoch));
+  }
 
   void _scheduleColdUnlock(AppLockSession session) {
     if (!_offerColdUnlock || _coldUnlockScheduled) return;
@@ -61,6 +104,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     super.initState();
     final binding = WidgetsBinding.instance;
     binding.addObserver(this);
+    if (widget.mobileLock != null) binding.addTimingsCallback(_onRasterized);
     binding.addSemanticsActionListener(_handleSemantics);
     HardwareKeyboard.instance.addHandler(_handleKey);
     didChangeAppLifecycleState(
@@ -80,6 +124,15 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foregroundAttempt = null;
+    _frameToReveal = null;
+    final mobileLock = widget.mobileLock;
+    if (state == AppLifecycleState.resumed && mobileLock != null) {
+      final attempt = Object();
+      _foregroundAttempt = attempt;
+      unawaited(_reconcileForeground(mobileLock, attempt));
+      return;
+    }
     widget.session.setVisibility(switch (state) {
       AppLifecycleState.resumed => AppLockVisibility.active,
       AppLifecycleState.inactive => AppLockVisibility.inactive,
@@ -103,6 +156,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   void dispose() {
     final binding = WidgetsBinding.instance;
     binding.removeObserver(this);
+    if (widget.mobileLock != null) binding.removeTimingsCallback(_onRasterized);
     binding.removeSemanticsActionListener(_handleSemantics);
     HardwareKeyboard.instance.removeHandler(_handleKey);
     unawaited(_subscription.cancel());

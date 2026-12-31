@@ -1,12 +1,70 @@
 import 'dart:async';
 
 import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/design_system/components/butlerly_financial_input.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'a device-lock signal keeps a background opt-out workspace concealed',
+    (tester) async {
+      const channel = MethodChannel('butlerly/test_foreground');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final resumed = Completer<Map<String, int>>();
+      var checks = 0;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => switch (call.method) {
+          'readPolicy' => 'enrolled-v2:5:0',
+          'authenticate' => true,
+          'foregroundState' =>
+            ++checks == 1
+                ? {'privacy': 0, 'deviceLock': 0}
+                : await resumed.future,
+          'revealForeground' => null,
+          _ => throw StateError('Unexpected method'),
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final adapter = MobileAppLock(
+        elapsedTime: () => Duration.zero,
+        channel: channel,
+      );
+      addTearDown(adapter.session.dispose);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ButlerlyAppLockGate(
+            session: adapter.session,
+            mobileLock: adapter,
+            unenrolledChild: const SizedBox.shrink(),
+            child: const Text('Private workspace'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unlock Butlerly'));
+      await tester.pumpAndSettle();
+      expect(find.text('Private workspace'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('Private workspace'), findsNothing);
+      resumed.complete({'privacy': 1, 'deviceLock': 1});
+      await tester.pumpAndSettle();
+      expect(find.text('Private workspace', skipOffstage: false), findsNothing);
+      expect(find.text('Unlock Butlerly'), findsOneWidget);
+    },
+  );
   testWidgets(
     'foreground cold launch prompts once and cancellation requires explicit retry',
     (tester) async {

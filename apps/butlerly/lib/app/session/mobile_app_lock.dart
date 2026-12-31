@@ -43,6 +43,34 @@ final class MobileAppLock {
   bool _changingPolicy = false;
   String unlockReason = 'Unlock Butlerly';
 
+  Future<({int epoch, int deviceLockEpoch})?> foregroundState() async {
+    try {
+      final state = await _channel.invokeMapMethod<String, int>(
+        'foregroundState',
+      );
+      final privacy = state?['privacy'];
+      final lock = state?['deviceLock'];
+      if (privacy == null || lock == null || privacy < 0 || lock < 0) {
+        return null;
+      }
+      return (epoch: privacy, deviceLockEpoch: lock);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<void> revealForeground(int epoch) async {
+    try {
+      await _channel.invokeMethod<void>('revealForeground', {'epoch': epoch});
+    } on PlatformException {
+      // Keep the existing native cover if its state cannot be verified.
+    } on MissingPluginException {
+      // The platform may already be tearing down the activity.
+    }
+  }
+
   Future<void> registerWith(GetIt services) async {
     await session.initialize();
     services.registerSingleton(this);

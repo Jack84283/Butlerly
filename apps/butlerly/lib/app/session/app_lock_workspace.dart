@@ -23,6 +23,16 @@ class AppLockWorkspace extends InheritedNotifier<AppLockHandoffs> {
   static AppLockSession? sessionOf(BuildContext context) =>
       handoffsOf(context)?.session;
 
+  /// Recheck this authorization immediately before each deferred user action.
+  /// An actual lock permanently invalidates the original intent.
+  static bool Function() authorizeCommand(BuildContext context) {
+    final session = sessionOf(context);
+    final generation = session?.workspaceGeneration;
+    return () =>
+        context.mounted &&
+        (session == null || session.canStartProtectedAction(generation!));
+  }
+
   static List<TextInputFormatter>? textInputFormatters(BuildContext context) {
     final session = sessionOf(context);
     if (session == null) return null;

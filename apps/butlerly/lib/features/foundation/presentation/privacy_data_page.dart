@@ -701,6 +701,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   }
 
   Future<void> _backup() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final timestamp = DateTime.now().toUtc().toIso8601String().replaceAll(
       ':',
       '-',
@@ -710,8 +712,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
 
     if (_usesNativeMobileShare) {
       final password = await _createBackupPassword();
-      if (password == null || !mounted) return;
-      await _createAndShareMobileBackup(fileName, password);
+      if (password == null || !authorized()) return;
+      await _createAndShareMobileBackup(fileName, password, authorized);
       return;
     }
 
@@ -719,18 +721,18 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       suggestedName: fileName,
       acceptedTypeGroups: const [_backupType],
     );
-    if (location == null || !mounted) return;
+    if (location == null || !authorized()) return;
 
     final password = await _createBackupPassword();
-    if (password == null || !mounted) return;
+    if (password == null || !authorized()) return;
 
     setState(() => _busy = true);
     try {
       final backup = await services<WorkspaceDataService>()
           .createPortableBackup(location.path, password: password);
-      if (mounted) {
+      if (authorized()) {
         await _recordCompletedBackup(backup);
-        if (!mounted) return;
+        if (!mounted || !authorized()) return;
         if (backup.hasMissingAttachments) {
           await _warnAboutMissingAttachments(backup);
         } else {
@@ -749,6 +751,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   Future<void> _createAndShareMobileBackup(
     String fileName,
     String password,
+    bool Function() authorized,
   ) async {
     setState(() => _busy = true);
     String? filePath;
@@ -757,7 +760,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       final temporary = await services<WorkspaceDataService>()
           .createTemporaryBackup(fileName, password: password);
       filePath = temporary.filePath;
-      if (!mounted) return;
+      if (!mounted || !authorized()) return;
 
       final renderBox = context.findRenderObject();
       final shareOrigin = renderBox is RenderBox
@@ -779,18 +782,19 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       // involve slower platform I/O. The outer finally still handles errors.
       await services<WorkspaceDataService>().discardTemporaryBackup(filePath);
       filePath = null;
-      if (mounted && result.status == share.ShareResultStatus.success) {
+      if (result.status == share.ShareResultStatus.success) {
         await _recordCompletedBackup(temporary.backup);
-        if (!mounted) return;
+        if (!mounted || !authorized()) return;
         if (temporary.backup.hasMissingAttachments) {
           await _warnAboutMissingAttachments(temporary.backup);
         } else {
           _successToast(context.l10n.backupText('backupSharedVerified'));
         }
       } else if (mounted &&
+          authorized() &&
           result.status == share.ShareResultStatus.dismissed) {
         _infoToast(context.l10n.backupText('backupShareDismissed'));
-      } else if (mounted) {
+      } else if (authorized()) {
         _backupErrorToast(
           BackupCreationException(
             stage: BackupCreationStage.sharing,
@@ -799,7 +803,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
         );
       }
     } catch (error) {
-      if (mounted) {
+      if (authorized()) {
         _backupErrorToast(
           sharingStarted
               ? BackupCreationException(
@@ -818,8 +822,10 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   }
 
   Future<void> _restore(LocalRestoreMode mode) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final selected = await openFile(acceptedTypeGroups: const [_backupType]);
-    if (selected == null) return;
+    if (selected == null || !authorized()) return;
 
     final file = selected.path;
     final manager = services<WorkspaceDataService>();
@@ -833,23 +839,24 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
         }
         return;
       }
-      if (!mounted) return;
+      if (!mounted || !authorized()) return;
       password = await _requestRestorePassword();
-      if (password == null || !mounted) return;
+      if (password == null || !authorized()) return;
 
       setState(() => _busy = true);
       final inspection = await manager.inspect(file, password: password);
-      if (!mounted) return;
+      if (!mounted || !authorized()) return;
       setState(() => _busy = false);
       if (!await _confirmRestore(inspection, mode)) return;
-      if (!mounted) return;
+      if (!authorized()) return;
       setState(() => _busy = true);
       final result = await manager.restore(
         file,
         mode: mode,
         password: password,
+        authorize: authorized,
         refreshPresentation: () async {
-          ref.invalidate(userPreferenceProvider);
+          if (mounted) ref.invalidate(userPreferenceProvider);
           notifyWorkspaceRestored();
           notifyBudgetsChanged();
         },
@@ -857,7 +864,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       // Update persistent Home views again once the restore has completed.
       notifyWorkspaceRestored();
       notifyBudgetsChanged();
-      if (!mounted) return;
+      if (!mounted || !authorized()) return;
       final summary =
           (mode == LocalRestoreMode.merge
                   ? context.l10n.backupText('mergeResult')
@@ -868,6 +875,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
         '${context.l10n.backupText('restoreComplete')} $summary'
         '${result.presentationRefreshFailed ? ' ${context.l10n.text('restoreRefreshWarning')}' : ''}',
       );
+    } on WorkspaceActionInterrupted {
+      // The queued action lost authorization before storage work began.
     } on NewerBackupSchemaException catch (error) {
       if (mounted) {
         _restoreErrorToast(error);
@@ -1036,10 +1045,14 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   );
 
   Future<void> _export() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     setState(() => _busy = true);
     try {
-      final result = await services<WorkspaceDataService>().exportAll();
-      if (!mounted) return;
+      final result = await services<WorkspaceDataService>().exportAll(
+        authorize: authorized,
+      );
+      if (!mounted || !authorized()) return;
       final displayPath = defaultTargetPlatform == TargetPlatform.iOS
           ? 'Files → On My iPhone → Butlerly → ${path.basename(result.directoryPath)}'
           : result.directoryPath;
@@ -1061,8 +1074,10 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
           ],
         ),
       );
+    } on WorkspaceActionInterrupted {
+      // The export lost authorization before starting or publishing.
     } catch (_) {
-      if (mounted) {
+      if (mounted && authorized()) {
         _otherErrorToast(
           context.l10n.text('exportFailed'),
           context.l10n.backupText('toastExportFailedDetails'),
@@ -1074,6 +1089,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   }
 
   Future<void> _confirmErase() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final confirmed = await showButlerlyBottomSheet<bool>(
       context: context,
       builder: (context) => ButlerlySheet(
@@ -1092,16 +1109,21 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !authorized()) return;
     setState(() => _busy = true);
     try {
       await services<WorkspaceDataService>().eraseAll(
+        authorize: authorized,
         refreshPresentation: () async {
-          ref.invalidate(userPreferenceProvider);
+          if (mounted) ref.invalidate(userPreferenceProvider);
           notifyTransactionChanged();
         },
       );
-      if (mounted) _successToast(context.l10n.text('eraseComplete'));
+      if (mounted && authorized()) {
+        _successToast(context.l10n.text('eraseComplete'));
+      }
+    } on WorkspaceActionInterrupted {
+      // The queued action lost authorization before storage work began.
     } catch (_) {
       if (mounted) {
         _otherErrorToast(

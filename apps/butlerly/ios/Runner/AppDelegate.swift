@@ -497,12 +497,24 @@ private final class MobileAppLock: NSObject {
     }
   }
   private var active: Challenge?
+  private var privacyAttached = false
+  private var privacyEpoch = 0
+  private var deviceLockEpoch = 0
+  private var privacyCover: UIView?
 
   override init() {
     super.init()
     NotificationCenter.default.addObserver(
-      self, selector: #selector(invalidateActive),
+      self, selector: #selector(sceneBackgrounded(_:)),
       name: UIScene.didEnterBackgroundNotification, object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(concealScene(_:)),
+      name: UIScene.willDeactivateNotification, object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(deviceLocked),
+      name: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil
     )
   }
 
@@ -513,6 +525,12 @@ private final class MobileAppLock: NSObject {
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let arguments = call.arguments as? [String: Any]
     switch call.method {
+    case "foregroundState":
+      privacyAttached = true
+      result(["privacy": privacyEpoch, "deviceLock": deviceLockEpoch])
+    case "revealForeground":
+      revealForeground(epoch: arguments?["epoch"] as? Int)
+      result(nil)
     case "readPolicy":
       do {
         result(try readPolicy())
@@ -538,6 +556,37 @@ private final class MobileAppLock: NSObject {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  @objc private func concealScene(_ notification: Notification) {
+    privacyEpoch += 1
+    guard privacyAttached, privacyCover == nil,
+          let scene = notification.object as? UIWindowScene,
+          let window = (scene.delegate as? SceneDelegate)?.window ?? scene.windows.first(where: \.isKeyWindow)
+    else { return }
+    let cover = UIView(frame: window.bounds)
+    cover.backgroundColor = .black
+    cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    cover.accessibilityViewIsModal = true
+    window.addSubview(cover)
+    privacyCover = cover
+  }
+
+  @objc private func sceneBackgrounded(_ notification: Notification) {
+    invalidateActive()
+    concealScene(notification)
+  }
+
+  @objc private func deviceLocked() {
+    deviceLockEpoch += 1
+    invalidateActive()
+  }
+
+  private func revealForeground(epoch: Int?) {
+    guard epoch == privacyEpoch,
+          privacyCover?.window?.windowScene?.activationState == .foregroundActive else { return }
+    privacyCover?.removeFromSuperview()
+    privacyCover = nil
   }
 
   private var debugEnrollment: Bool {

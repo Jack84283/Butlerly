@@ -7,6 +7,8 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
 import android.util.AtomicFile
+import android.view.View
+import android.view.ViewGroup
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -19,6 +21,10 @@ internal class MobileAppLock(private val activity: MainActivity) {
     private val policyPattern = Regex("enrolled-v2:(1|5|15|30):([01])")
     private var foreground = false
     private var active: Challenge? = null
+    private var privacyAttached = false
+    private var cover: View? = null
+    private var privacyEpoch = 0
+    private var deviceLockEpoch = 0
 
     private class Challenge(val id: Int, val reply: MethodChannel.Result) {
         val signal = CancellationSignal()
@@ -26,15 +32,56 @@ internal class MobileAppLock(private val activity: MainActivity) {
         val cancelReplies = mutableListOf<MethodChannel.Result>()
     }
 
-    fun resumed() { foreground = true }
+    fun resumed() {
+        foreground = true
+        if (activity.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) deviceLocked()
+    }
 
     fun stopped() {
         foreground = false
+        conceal()
         active?.let(::invalidate)
+    }
+
+    fun deviceLocked() {
+        deviceLockEpoch++
+        active?.let(::invalidate)
+        conceal()
+    }
+
+    fun conceal() {
+        privacyEpoch++
+        if (!privacyAttached || cover != null) return
+        val decor = activity.window.decorView as? ViewGroup ?: return
+        cover = View(activity).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            isClickable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { decor.addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+    }
+
+    private fun reveal(epoch: Int?) {
+        val shield = cover ?: return
+        shield.postOnAnimation {
+            shield.postOnAnimation {
+                if (foreground && activity.hasWindowFocus() && privacyEpoch == epoch && cover === shield) {
+                    (shield.parent as? ViewGroup)?.removeView(shield)
+                    cover = null
+                }
+            }
+        }
     }
 
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "foregroundState" -> {
+                privacyAttached = true
+                result.success(mapOf("privacy" to privacyEpoch, "deviceLock" to deviceLockEpoch))
+            }
+            "revealForeground" -> {
+                reveal(call.argument<Int>("epoch"))
+                result.success(null)
+            }
             "readPolicy" -> try {
                 result.success(readPolicy())
             } catch (_: IOException) {
@@ -60,7 +107,7 @@ internal class MobileAppLock(private val activity: MainActivity) {
     private fun debuggable() = activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private fun deviceOwnerAvailable(): Boolean {
-        if (Build.VERSION.SDK_INT < 33) return false
+        if (Build.VERSION.SDK_INT < 30) return false
         return activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
     }
 

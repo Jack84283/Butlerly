@@ -23,7 +23,7 @@ abstract interface class LocalDataGateway {
     String? password,
     required Future<void> Function() postActivationRefresh,
   });
-  Future<LocalDataExportResult> exportAll();
+  Future<LocalDataExportResult> exportAll({bool Function()? authorize});
   Future<void> eraseAll();
   Future<void> recoverControlledState({
     required Future<void> Function() postActivationRefresh,
@@ -31,6 +31,10 @@ abstract interface class LocalDataGateway {
   Future<void> resetControlledRecovery({
     required Future<void> Function() postResetRefresh,
   });
+}
+
+final class WorkspaceActionInterrupted implements Exception {
+  const WorkspaceActionInterrupted();
 }
 
 /// Application orchestration shared by normal privacy controls and recovery.
@@ -64,7 +68,8 @@ final class WorkspaceDataService {
       gateway.isEncryptedBackup(filePath);
   Future<BackupInspection> inspect(String filePath, {String? password}) =>
       gateway.inspect(filePath, password: password);
-  Future<LocalDataExportResult> exportAll() => gateway.exportAll();
+  Future<LocalDataExportResult> exportAll({bool Function()? authorize}) =>
+      gateway.exportAll(authorize: authorize);
 
   Future<void> _refresh(Future<void> Function()? refreshPresentation) async {
     await refreshSystemData();
@@ -76,7 +81,9 @@ final class WorkspaceDataService {
     required LocalRestoreMode mode,
     String? password,
     Future<void> Function()? refreshPresentation,
+    bool Function()? authorize,
   }) => _runConsistently(() async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
     final result = await gateway.restore(
       filePath,
       mode: mode,
@@ -101,11 +108,14 @@ final class WorkspaceDataService {
     }
   });
 
-  Future<void> eraseAll({Future<void> Function()? refreshPresentation}) =>
-      _runConsistently(() async {
-        await gateway.eraseAll();
-        await _refresh(refreshPresentation);
-      });
+  Future<void> eraseAll({
+    Future<void> Function()? refreshPresentation,
+    bool Function()? authorize,
+  }) => _runConsistently(() async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
+    await gateway.eraseAll();
+    await _refresh(refreshPresentation);
+  });
 
   Future<void> recoverControlledState({
     Future<void> Function()? refreshPresentation,
