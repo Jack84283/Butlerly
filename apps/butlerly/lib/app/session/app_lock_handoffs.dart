@@ -60,9 +60,8 @@ final class AppLockHandoffs extends ChangeNotifier {
   SelectedCsv? _selection;
   Timer? _expiry;
   bool _disposed = false;
-  Object? _backupRequest;
-  SelectedBackup? _backupSelection;
-  Timer? _backupExpiry;
+  late final _backup = _FileSelection<SelectedBackup>(session);
+  late final _recoveryExport = _FileSelection<String>(session);
 
   TransactionEditorDraft? get transactionDraft => _draft;
 
@@ -126,46 +125,89 @@ final class AppLockHandoffs extends ChangeNotifier {
     if (hadSelection && !_disposed) notifyListeners();
   }
 
-  Object? beginBackupSelection() {
-    if (_disposed || !session.canShowWorkspace) return null;
-    _clearBackupSelection();
-    final request = Object();
-    _backupRequest = request;
-    _backupExpiry = Timer(const Duration(minutes: 5), _clearBackupSelection);
-    return request;
-  }
+  Object? beginBackupSelection() => _disposed ? null : _backup.begin();
 
   void finishBackupSelection(Object request, {SelectedBackup? selection}) {
-    if (_disposed || _backupRequest != request) return;
-    if (selection == null) {
-      _clearBackupSelection();
-      return;
+    if (!_disposed && _backup.finish(request, selection)) notifyListeners();
+  }
+
+  SelectedBackup? get backupSelection => _backup.selection;
+  SelectedBackup? takeBackupSelection() => _backup.take();
+
+  Object? beginRecoveryExport() => _disposed ? null : _recoveryExport.begin();
+
+  void finishRecoveryExport(Object request, {String? directory}) {
+    if (!_disposed && _recoveryExport.finish(request, directory)) {
+      notifyListeners();
     }
-    _backupSelection = selection;
-    notifyListeners();
   }
 
-  SelectedBackup? get backupSelection =>
-      !_disposed && session.canShowWorkspace ? _backupSelection : null;
-
-  SelectedBackup? takeBackupSelection() {
-    final selection = backupSelection;
-    if (selection != null) _clearBackupSelection();
-    return selection;
-  }
-
-  void _clearBackupSelection() {
-    _backupExpiry?.cancel();
-    _backupRequest = null;
-    _backupSelection = null;
-  }
+  String? get recoveryExportDirectory => _recoveryExport.selection;
+  String? takeRecoveryExportDirectory() => _recoveryExport.take();
 
   @override
   void dispose() {
     _disposed = true;
     _draft = null;
     _clearCsvSelection();
-    _clearBackupSelection();
+    _backup.clear();
+    _recoveryExport.clear();
     super.dispose();
+  }
+}
+
+/// Holds only a picker result across lock. Read-time elapsed checks also cover
+/// a suspended app whose expiry timer has not fired yet.
+final class _FileSelection<T extends Object> {
+  _FileSelection(this.session);
+
+  static const _lifetime = Duration(minutes: 5);
+  final AppLockSession session;
+  ({Object token, Duration startedAt})? _request;
+  T? _value;
+  Timer? _expiry;
+
+  Object? begin() {
+    if (!session.canShowWorkspace) return null;
+    clear();
+    final now = session.elapsedTime;
+    if (now == null) return null;
+    final token = Object();
+    _request = (token: token, startedAt: now);
+    _expiry = Timer(_lifetime, clear);
+    return token;
+  }
+
+  bool get _isCurrent {
+    final request = _request;
+    final now = session.elapsedTime;
+    return request != null &&
+        now != null &&
+        now >= request.startedAt &&
+        now - request.startedAt < _lifetime;
+  }
+
+  bool finish(Object token, T? value) {
+    if (_request?.token != token) return false;
+    if (value == null || !_isCurrent) {
+      clear();
+      return false;
+    }
+    _value = value;
+    return true;
+  }
+
+  T? get selection => session.canShowWorkspace && _isCurrent ? _value : null;
+
+  T? take() {
+    final value = selection;
+    if (value != null) clear();
+    return value;
+  }
+
+  void clear() {
+    _expiry?.cancel();
+    _request = null;
+    _value = null;
   }
 }

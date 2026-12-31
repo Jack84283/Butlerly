@@ -262,17 +262,10 @@ final class LocalEvidenceStore {
           'Butlerly Evidence Recovery $timestamp',
         ),
       );
-      final staging = Directory(
-        path.join(
-          destinationRoot.path,
-          '.butlerly-evidence-recovery-$timestamp',
-        ),
+      final staging = await data.createExportStaging(
+        destinationRoot,
+        '.butlerly-evidence-recovery-$timestamp',
       );
-      await rejectSymlinkedPath(
-        staging.path,
-        message: 'Unsafe recovery export path.',
-      );
-      await staging.create(recursive: true);
       try {
         final files = <Map<String, Object?>>[];
         await for (final entity in deleting.list(
@@ -317,6 +310,16 @@ final class LocalEvidenceStore {
           const JsonEncoder.withIndent('  ').convert(manifest),
           flush: true,
         );
+        await _validateExternalRecoveryExportRoot(destinationRoot);
+        if (await FileSystemEntity.type(destination.path, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+          throw const FormatException('Recovery export already exists.');
+        }
+        if (authorize?.call() == false) {
+          throw const WorkspaceActionInterrupted();
+        }
+        // A cross-volume failure must not fall back to copying a candidate
+        // into shared storage before publication.
         await staging.rename(destination.path);
         return destination;
       } catch (_) {

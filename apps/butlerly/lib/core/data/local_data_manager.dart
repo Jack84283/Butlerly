@@ -229,6 +229,21 @@ final class LocalDataManager {
     ),
   );
 
+  /// Both export workflows keep pending mobile data in the private directory
+  /// swept by startup maintenance. Desktop candidates stay on the selected
+  /// destination filesystem so publication can use an atomic rename.
+  Future<Directory> createExportStaging(
+    Directory destinationRoot,
+    String candidateName,
+  ) async {
+    final usePrivateStaging =
+        _privateExportStaging ?? (Platform.isIOS || Platform.isAndroid);
+    final root = usePrivateStaging ? _exportStagingRoot : destinationRoot;
+    final staging = Directory(path.join(root.path, candidateName));
+    await _ensureFreshExportPath(staging);
+    return staging.create(recursive: true);
+  }
+
   Future<void> cleanupInterruptedExports() =>
       EvidenceMutationLock.runExclusive(() async {
         final root = _exportStagingRoot;
@@ -248,21 +263,11 @@ final class LocalDataManager {
       final destination = Directory(
         path.join(documents.path, 'Butlerly Export $timestamp'),
       );
-      final usePrivateStaging =
-          _privateExportStaging ?? (Platform.isIOS || Platform.isAndroid);
-      // Mobile Documents can be user-shared. Desktop stages beside the
-      // destination so the final rename also works with redirected Documents.
-      final staging = Directory(
-        usePrivateStaging
-            ? path.join(_exportStagingRoot.path, timestamp)
-            : path.join(
-                documents.path,
-                '.butlerly-export-$timestamp.candidate',
-              ),
-      );
       await _ensureFreshExportPath(destination);
-      await _ensureFreshExportPath(staging);
-      await staging.create(recursive: true);
+      final staging = await createExportStaging(
+        documents,
+        '.butlerly-export-$timestamp.candidate',
+      );
 
       final data = <String, Object?>{
         'format': 'butlerly-finance-export',

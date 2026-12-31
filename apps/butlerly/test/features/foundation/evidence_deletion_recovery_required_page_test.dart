@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/core/evidence/evidence_deletion_recovery_state.dart';
 import 'package:butlerly/features/foundation/presentation/evidence_deletion_recovery_required_page.dart';
@@ -29,7 +33,17 @@ void main() {
 
   tearDown(() => services.reset());
 
-  Widget app() => MaterialApp(
+  Widget app({
+    AppLockSession? session,
+    Future<String?> Function()? selectRecoveryLocation,
+  }) => MaterialApp(
+    builder: session == null
+        ? null
+        : (context, child) => ButlerlyAppLockGate(
+            session: session,
+            unenrolledChild: child!,
+            child: child,
+          ),
     localizationsDelegates: const [
       AppLocalizations.delegate,
       GlobalMaterialLocalizations.delegate,
@@ -38,6 +52,7 @@ void main() {
     ],
     supportedLocales: AppLocalizations.supportedLocales,
     home: EvidenceDeletionRecoveryRequiredPage(
+      selectRecoveryLocation: selectRecoveryLocation,
       retryRecovery: () async {
         retries++;
         throw StateError('still unresolved');
@@ -57,6 +72,44 @@ void main() {
     expect(retries, 1);
     expect(find.text('Evidence deletion needs review'), findsOneWidget);
     expect(recoveryState.isRecoveryRequired, isTrue);
+  });
+
+  testWidgets('a destination returned while locked needs a new confirmation', (
+    tester,
+  ) async {
+    final picked = Completer<String?>();
+    final session = AppLockSession(
+      readPolicy: () async => const AppLockPolicy(),
+      authenticate: () =>
+          AppLockChallenge(result: Future.value(true), cancel: () async {}),
+      elapsedTime: () => Duration.zero,
+    );
+    addTearDown(session.dispose);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      app(session: session, selectRecoveryLocation: () => picked.future),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unlock Butlerly'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Export preserved evidence'));
+    await tester.pump();
+    session.lock();
+    await tester.pump();
+    picked.complete('/selected-recovery-folder');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('selected-recovery-folder'), findsNothing);
+
+    await tester.tap(find.text('Unlock Butlerly'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('selected-recovery-folder'), findsOneWidget);
+    expect(find.text('Evidence recovery copy created'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('selected-recovery-folder'), findsNothing);
+    expect(find.text('Export preserved evidence'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('offers an explicit destructive reset after recovery fails', (

@@ -289,13 +289,12 @@ class _ReviewPageState extends State<ReviewPage> {
         selectedTransactionId: selectedTransactionId,
       ),
     );
+    if (result is ApplicationSuccess) notifyTransactionChanged();
     if (!mounted || !authorized() || result == null) return;
     if (result is ApplicationFailure<void>) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
-    notifyTransactionChanged();
-    _refresh();
   }
 
   Future<void> _resolveStatementDuplicate(
@@ -341,16 +340,12 @@ class _ReviewPageState extends State<ReviewPage> {
       finance?.consistencyGate,
       command,
     );
+    if (result is ApplicationSuccess) notifyTransactionChanged();
     if (!mounted || !authorized() || result == null) return;
     if (result is ApplicationFailure) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
-    if (resolution != _StatementDuplicateResolution.defer &&
-        resolution != _StatementDuplicateResolution.skip) {
-      notifyTransactionChanged();
-    }
-    await _refresh();
   }
 
   Future<void> _repairStatementDuplicateGroup(
@@ -365,18 +360,13 @@ class _ReviewPageState extends State<ReviewPage> {
       finance?.consistencyGate,
       () => repair(group.id),
     );
+    if (result is ApplicationSuccess) notifyTransactionChanged();
     if (!mounted || !authorized() || result == null) return;
     if (result is ApplicationFailure) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
-    await _refresh();
-    if (mounted) {
-      ButlerlyToast.success(
-        context,
-        context.l10n.text('repairCompletedSuccess'),
-      );
-    }
+    ButlerlyToast.success(context, context.l10n.text('repairCompletedSuccess'));
   }
 
   Future<bool> _close(ReviewItemDto item, {required bool dismiss}) async {
@@ -406,13 +396,12 @@ class _ReviewPageState extends State<ReviewPage> {
       finance.consistencyGate,
       command,
     );
+    if (result is ApplicationSuccess) notifyTransactionChanged();
     if (!mounted || !authorized() || result == null) return false;
     if (result is ApplicationFailure) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return false;
     }
-    notifyTransactionChanged();
-    _refresh();
     return true;
   }
 
@@ -1873,7 +1862,7 @@ class _NormalizationReviewCardState extends State<_NormalizationReviewCard> {
     if (result is ApplicationSuccess) notifyTransactionChanged();
     if (!mounted) return;
     setState(() => _saving = false);
-    if (result is ApplicationSuccess) {
+    if (result is ApplicationSuccess && authorized()) {
       widget.onDone();
     }
   }

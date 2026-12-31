@@ -288,6 +288,64 @@ void main() {
   });
 
   test(
+    'mobile recovery stage stays private until authorized publication',
+    () async {
+      final data = LocalDataManager(
+        database,
+        documentsDirectory: Directory(path.join(root.path, 'documents')),
+        localEvidenceDirectory: evidenceDirectory,
+        privateExportStaging: true,
+      );
+      final store = LocalEvidenceStore(data, services<FinanceServices>());
+      final deleting = Directory('${evidenceDirectory.path}.deleting')
+        ..createSync();
+      final evidence = File(path.join(deleting.path, 'private.bin'));
+      await evidence.writeAsBytes([1, 2, 3]);
+      final destination = await Directory.systemTemp.createTemp(
+        'recovery-export-',
+      );
+      addTearDown(() => destination.delete(recursive: true));
+      final privateRoot = Directory(path.join(root.path, '.export-staging'));
+      var checks = 0;
+
+      await expectLater(
+        store.exportStagedEvidenceRecovery(
+          destination,
+          authorize: () {
+            expect(destination.listSync(), isEmpty);
+            if (++checks == 1) return true;
+            final candidate = privateRoot.listSync().single;
+            expect(
+              File(
+                path.join(candidate.path, 'staged', 'private.bin'),
+              ).readAsBytesSync(),
+              [1, 2, 3],
+            );
+            return false;
+          },
+        ),
+        throwsA(isA<WorkspaceActionInterrupted>()),
+      );
+      expect(checks, 2);
+      expect(await destination.list().toList(), isEmpty);
+      expect(await privateRoot.list().toList(), isEmpty);
+      expect(await evidence.readAsBytes(), [1, 2, 3]);
+
+      final exported = await store.exportStagedEvidenceRecovery(
+        destination,
+        authorize: () => true,
+      );
+      expect(
+        await File(
+          path.join(exported.path, 'staged', 'private.bin'),
+        ).readAsBytes(),
+        [1, 2, 3],
+      );
+      expect(await privateRoot.list().toList(), isEmpty);
+    },
+  );
+
+  test(
     'partial preserved integrity metadata fails closed before publication',
     () async {
       final now = DateTime.utc(2026, 8, 9, 20);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:butlerly/app/session/app_lock_workspace.dart';
@@ -105,6 +106,10 @@ class _EvidenceDeletionRecoveryRequiredPageState
   Future<void> _exportRecoveryArtifacts() async {
     final authorized = AppLockWorkspace.authorizeCommand(context);
     if (!authorized()) return;
+    final handoffs = AppLockWorkspace.handoffsOf(context);
+    final request = handoffs?.beginRecoveryExport();
+    final generation = handoffs?.session.workspaceGeneration;
+    var deferred = false;
     setState(() => _busy = true);
     try {
       final selectedPath = widget.selectRecoveryLocation != null
@@ -114,7 +119,48 @@ class _EvidenceDeletionRecoveryRequiredPageState
                 'recoveryEvidenceChooseLocation',
               ),
             );
-      if (selectedPath == null || !mounted || !authorized()) return;
+      if (selectedPath == null) return;
+      if (!authorized()) {
+        if (request != null &&
+            (handoffs!.session.workspaceGeneration != generation ||
+                !handoffs.session.canShowWorkspace)) {
+          deferred = true;
+          handoffs.finishRecoveryExport(request, directory: selectedPath);
+        }
+        return;
+      }
+      await _publishRecoveryExport(selectedPath, authorized);
+    } catch (error) {
+      services<EvidenceDeletionRecoveryState>().markRequired(error);
+      if (mounted && authorized()) setState(() => _failed = true);
+    } finally {
+      if (request != null && !deferred) handoffs!.finishRecoveryExport(request);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirmRecoveryExport(
+    String selectedPath,
+    bool Function() authorized,
+  ) async {
+    final confirmed = await showButlerlyConfirmationSheet(
+      context: context,
+      title: context.l10n.backupText('recoveryEvidenceExport'),
+      message:
+          '${context.l10n.backupText('recoveryEvidenceResumeExport')}\n\n$selectedPath',
+      cancelLabel: context.l10n.text('cancel'),
+      confirmLabel: context.l10n.backupText('recoveryEvidenceExport'),
+    );
+    if (confirmed != true || !mounted || !authorized()) return;
+    setState(() => _busy = true);
+    await _publishRecoveryExport(selectedPath, authorized);
+  }
+
+  Future<void> _publishRecoveryExport(
+    String selectedPath,
+    bool Function() authorized,
+  ) async {
+    try {
       final directory = await services<LocalEvidenceStore>()
           .exportStagedEvidenceRecovery(
             Directory(selectedPath),
@@ -148,6 +194,21 @@ class _EvidenceDeletionRecoveryRequiredPageState
 
   @override
   Widget build(BuildContext context) {
+    final handoffs = AppLockWorkspace.handoffsOf(context, listen: true);
+    if (handoffs?.recoveryExportDirectory != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _busy || ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        final authorized = AppLockWorkspace.authorizeCommand(context);
+        if (!authorized()) return;
+        final selectedPath = handoffs!.takeRecoveryExportDirectory();
+        if (selectedPath != null) {
+          unawaited(_confirmRecoveryExport(selectedPath, authorized));
+        }
+      });
+    }
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,

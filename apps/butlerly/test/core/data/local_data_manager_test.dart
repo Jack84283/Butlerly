@@ -615,7 +615,11 @@ void main() {
       );
       final timestamp = now.toIso8601String().replaceAll(':', '-');
       final staging = Directory(
-        path.join(root.path, '.export-staging', timestamp),
+        path.join(
+          root.path,
+          '.export-staging',
+          '.butlerly-export-$timestamp.candidate',
+        ),
       );
       await staging.parent.create();
       final stagingTarget = Directory(path.join(root.path, 'staging-target'))
