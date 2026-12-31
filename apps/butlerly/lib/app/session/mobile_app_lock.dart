@@ -43,17 +43,34 @@ final class MobileAppLock {
   bool _changingPolicy = false;
   String unlockReason = 'Unlock Butlerly';
 
-  Future<({int epoch, int deviceLockEpoch})?> foregroundState() async {
+  int _nextForegroundAttempt = 0;
+
+  int beginForegroundAttempt() => ++_nextForegroundAttempt;
+
+  void setForegroundHandler(Future<dynamic> Function(MethodCall)? handler) {
+    _channel.setMethodCallHandler(handler);
+  }
+
+  Future<({int epoch, int deviceLockEpoch, bool covered})?> foregroundState(
+    int attempt,
+  ) async {
     try {
       final state = await _channel
-          .invokeMapMethod<String, int>('foregroundState')
+          .invokeMapMethod<String, Object?>('foregroundState', {
+            'attempt': attempt,
+          })
           .timeout(const Duration(seconds: 1));
       final privacy = state?['privacy'];
       final lock = state?['deviceLock'];
-      if (privacy == null || lock == null || privacy < 0 || lock < 0) {
+      final covered = state?['covered'];
+      if (privacy is! int ||
+          lock is! int ||
+          covered is! bool ||
+          privacy < 0 ||
+          lock < 0) {
         return null;
       }
-      return (epoch: privacy, deviceLockEpoch: lock);
+      return (epoch: privacy, deviceLockEpoch: lock, covered: covered);
     } on TimeoutException {
       return null;
     } on PlatformException {
@@ -63,18 +80,21 @@ final class MobileAppLock {
     }
   }
 
-  Future<bool> revealForeground(int epoch) async {
+  Future<void> configurePrivacyCover({
+    required int background,
+    required int foreground,
+    required String retry,
+  }) async {
     try {
-      return await _channel
-              .invokeMethod<bool>('revealForeground', {'epoch': epoch})
-              .timeout(const Duration(seconds: 1)) ==
-          true;
-    } on TimeoutException {
-      return false;
+      await _channel.invokeMethod<void>('configurePrivacyCover', {
+        'background': background,
+        'foreground': foreground,
+        'retry': retry,
+      });
     } on PlatformException {
-      return false;
+      // Native defaults remain opaque and readable.
     } on MissingPluginException {
-      return false;
+      // Native defaults remain opaque and readable.
     }
   }
 

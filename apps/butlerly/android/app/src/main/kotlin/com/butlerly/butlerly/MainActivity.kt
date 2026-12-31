@@ -37,7 +37,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) appLock.conceal()
+        appLock.focusChanged(hasFocus)
         super.onWindowFocusChanged(hasFocus)
     }
 
@@ -53,8 +53,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "butlerly/app_lock")
-            .setMethodCallHandler(appLock::handle)
+        appLock.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

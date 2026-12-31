@@ -5,11 +5,15 @@ import 'package:butlerly/app/session/app_lock_handoffs.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
+import 'package:butlerly/design_system/components/butlerly_brand_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
+import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 
 /// Covers the workspace and the routerless recovery screens at the same root.
@@ -40,69 +44,60 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   final _workspacePointers = <int>{};
   late bool _offerColdUnlock = widget.autoUnlockOnColdLaunch;
   bool _coldUnlockScheduled = false;
-  Object? _foregroundAttempt;
+  int? _foregroundAttempt;
   int _deviceLockEpoch = 0;
-  ({int timestamp, Completer<void> rasterized})? _frameToReveal;
+  ({int epoch, int attempt})? _safeFrame;
+  bool _resumed = false;
 
-  bool _isCurrentForeground(Object attempt) =>
-      mounted && _foregroundAttempt == attempt;
-
-  Future<void> _reconcileForeground(
-    MobileAppLock mobileLock,
-    Object attempt,
-  ) async {
+  Future<void> _reconcileForeground(MobileAppLock mobileLock) async {
     for (var retry = 0; retry < 3; retry++) {
-      final state = await mobileLock.foregroundState();
-      if (!_isCurrentForeground(attempt)) return;
+      final attempt = mobileLock.beginForegroundAttempt();
+      _foregroundAttempt = attempt;
+      final state = await mobileLock.foregroundState(attempt);
+      if (!mounted || !_resumed || _foregroundAttempt != attempt) return;
       if (state == null || state.deviceLockEpoch != _deviceLockEpoch) {
         widget.session.lock();
       }
-      if (state != null) {
-        _deviceLockEpoch = state.deviceLockEpoch;
-        widget.session.setVisibility(AppLockVisibility.active);
-        final rasterized = Completer<void>();
-        final binding = WidgetsBinding.instance;
-        binding.addPostFrameCallback((_) {
-          if (!_isCurrentForeground(attempt) || rasterized.isCompleted) return;
-          _frameToReveal = (
-            timestamp: binding.currentSystemFrameTimeStamp.inMicroseconds,
-            rasterized: rasterized,
-          );
-        });
-        binding.ensureVisualUpdate();
-        try {
-          await rasterized.future.timeout(const Duration(seconds: 2));
-          if (!_isCurrentForeground(attempt)) return;
-          final revealed = await mobileLock.revealForeground(state.epoch);
-          if (!_isCurrentForeground(attempt) || revealed) return;
-        } on TimeoutException {
-          if (!_isCurrentForeground(attempt)) return;
-          if (!rasterized.isCompleted) rasterized.complete();
-          _frameToReveal = null;
-        }
-        // A rejected epoch or unavailable frame is inconclusive. Draw the
-        // locked workspace before making another attempt to lift the cover.
-        widget.session.lock();
-      }
+      if (state == null) continue;
+      _deviceLockEpoch = state.deviceLockEpoch;
+      widget.session.setVisibility(AppLockVisibility.active);
+      setState(() {
+        _safeFrame = state.covered
+            ? (epoch: state.epoch, attempt: attempt)
+            : null;
+      });
+      return;
     }
   }
 
-  void _onRasterized(List<ui.FrameTiming> timings) {
-    final frame = _frameToReveal;
-    if (frame == null ||
-        !timings.any(
-          (timing) =>
-              timing.timestampInMicroseconds(ui.FramePhase.vsyncStart) >=
-              frame.timestamp,
-        )) {
-      return;
+  Future<void> _onNativeForegroundEvent(MethodCall call) async {
+    final mobileLock = widget.mobileLock;
+    if (!mounted || !_resumed || mobileLock == null) return;
+    if (call.method == 'retryForeground') {
+      setState(() => _safeFrame = null);
+      unawaited(_reconcileForeground(mobileLock));
+    } else if (call.method == 'safeFramePresented' &&
+        call.arguments == _safeFrame?.attempt) {
+      setState(() => _safeFrame = null);
     }
-    _frameToReveal = null;
-    frame.rasterized.complete();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final mobileLock = widget.mobileLock;
+    if (mobileLock == null) return;
+    unawaited(
+      mobileLock.configurePrivacyCover(
+        background: context.colors.background.toARGB32(),
+        foreground: context.colors.primaryText.toARGB32(),
+        retry: context.l10n.text('tryAgain'),
+      ),
+    );
   }
 
   void _scheduleColdUnlock(AppLockSession session) {
-    if (!_offerColdUnlock || _coldUnlockScheduled) return;
+    if (!_offerColdUnlock || _coldUnlockScheduled || _safeFrame != null) return;
     if (session.status != AppLockStatus.loading &&
         session.status != AppLockStatus.locked) {
       _offerColdUnlock = false;
@@ -124,7 +119,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     super.initState();
     final binding = WidgetsBinding.instance;
     binding.addObserver(this);
-    if (widget.mobileLock != null) binding.addTimingsCallback(_onRasterized);
+    widget.mobileLock?.setForegroundHandler(_onNativeForegroundEvent);
     binding.addSemanticsActionListener(_handleSemantics);
     HardwareKeyboard.instance.addHandler(_handleKey);
     didChangeAppLifecycleState(
@@ -144,13 +139,12 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resumed = state == AppLifecycleState.resumed;
     _foregroundAttempt = null;
-    _frameToReveal = null;
+    _safeFrame = null;
     final mobileLock = widget.mobileLock;
-    if (state == AppLifecycleState.resumed && mobileLock != null) {
-      final attempt = Object();
-      _foregroundAttempt = attempt;
-      unawaited(_reconcileForeground(mobileLock, attempt));
+    if (_resumed && mobileLock != null) {
+      unawaited(_reconcileForeground(mobileLock));
       return;
     }
     widget.session.setVisibility(switch (state) {
@@ -176,7 +170,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   void dispose() {
     final binding = WidgetsBinding.instance;
     binding.removeObserver(this);
-    if (widget.mobileLock != null) binding.removeTimingsCallback(_onRasterized);
+    widget.mobileLock?.setForegroundHandler(null);
     binding.removeSemanticsActionListener(_handleSemantics);
     HardwareKeyboard.instance.removeHandler(_handleKey);
     unawaited(_subscription.cancel());
@@ -189,16 +183,16 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   Widget build(BuildContext context) {
     final session = widget.session;
     _scheduleColdUnlock(session);
-    if (session.status == AppLockStatus.unenrolled) {
-      return widget.unenrolledChild;
-    }
+    final unenrolled = session.status == AppLockStatus.unenrolled;
+    final frame = _safeFrame;
     final visible = session.canShowWorkspace;
     return Stack(
       fit: StackFit.expand,
       children: [
         // A covered, still-authorized workspace can resume in place. An
         // actual lock removes it and invalidates pending confirmations.
-        if (session.status == AppLockStatus.unlocked)
+        if (unenrolled) widget.unenrolledChild,
+        if (!unenrolled && session.status == AppLockStatus.unlocked)
           Offstage(
             key: ObjectKey(session.workspaceGeneration),
             offstage: !visible,
@@ -229,7 +223,19 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
               ),
             ),
           ),
-        if (!visible) _buildCover(context, session),
+        if (!unenrolled && !visible) _buildCover(context, session),
+        if (frame != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            width: 1,
+            height: 1,
+            child: _SafeForegroundFrame(
+              key: ValueKey(frame),
+              epoch: frame.epoch,
+              attempt: frame.attempt,
+            ),
+          ),
       ],
     );
   }
@@ -245,6 +251,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
       _ => 'appLockTitle',
     };
     return Scaffold(
+      backgroundColor: context.colors.background,
       body: ButlerlyResponsiveBody(
         child: SafeArea(
           child: Center(
@@ -253,6 +260,8 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const ButlerlyBrandIcon(size: 80),
+                  const SizedBox(height: ButlerlySpacing.section),
                   Semantics(
                     header: true,
                     liveRegion: authenticating,
@@ -286,6 +295,56 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The native platform view only acknowledges the frame in which the engine
+/// composites it. Creating the widget or finishing Flutter layout cannot lift
+/// the cover. The marker is transparent, noninteractive, and scoped to one
+/// foreground attempt.
+class _SafeForegroundFrame extends StatelessWidget {
+  const _SafeForegroundFrame({
+    required this.epoch,
+    required this.attempt,
+    super.key,
+  });
+
+  final int epoch;
+  final int attempt;
+  static const _type = 'butlerly/app_lock_frame';
+
+  @override
+  Widget build(BuildContext context) {
+    final args = {'epoch': epoch, 'attempt': attempt};
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return ExcludeSemantics(
+        child: UiKitView(
+          viewType: _type,
+          creationParams: args,
+          creationParamsCodec: const StandardMessageCodec(),
+        ),
+      );
+    }
+    return ExcludeSemantics(
+      child: PlatformViewLink(
+        viewType: _type,
+        surfaceFactory: (context, controller) => AndroidViewSurface(
+          controller: controller as AndroidViewController,
+          gestureRecognizers: const {},
+          hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+        ),
+        onCreatePlatformView: (params) =>
+            PlatformViewsService.initExpensiveAndroidView(
+                id: params.id,
+                viewType: _type,
+                layoutDirection: Directionality.of(context),
+                creationParams: args,
+                creationParamsCodec: const StandardMessageCodec(),
+              )
+              ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
+              ..create(),
       ),
     );
   }

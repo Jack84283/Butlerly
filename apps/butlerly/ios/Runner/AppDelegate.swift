@@ -21,6 +21,14 @@ import Vision
       name: "butlerly/app_lock",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
+    appLock.channel = appLockChannel
+    let launchMark = FlutterDartProject.lookupKey(
+      forAsset: "assets/branding/butlerly_258_abacus_transparent.png"
+    )
+    appLock.coverLogo = UIImage(contentsOfFile: Bundle.main.bundlePath + "/" + launchMark)
+    engineBridge.applicationRegistrar.register(
+      AppLockFrameFactory(lock: appLock), withId: "butlerly/app_lock_frame"
+    )
     appLockChannel.setMethodCallHandler { [appLock] call, result in
       appLock.handle(call, result: result)
     }
@@ -468,6 +476,56 @@ import Vision
   }
 }
 
+private final class AppLockFrameFactory: NSObject, FlutterPlatformViewFactory {
+  private weak var lock: MobileAppLock?
+
+  init(lock: MobileAppLock) {
+    self.lock = lock
+  }
+
+  func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
+    FlutterStandardMessageCodec.sharedInstance()
+  }
+
+  func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?) -> FlutterPlatformView {
+    let values = args as? [String: Int]
+    return AppLockFrame(
+      frame: frame, lock: lock, epoch: values?["epoch"], attempt: values?["attempt"]
+    )
+  }
+}
+
+private final class AppLockFrame: UIView, FlutterPlatformView {
+  private weak var lock: MobileAppLock?
+  private let epoch: Int?
+  private let attempt: Int?
+
+  init(frame: CGRect, lock: MobileAppLock?, epoch: Int?, attempt: Int?) {
+    self.lock = lock
+    self.epoch = epoch
+    self.attempt = attempt
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    isAccessibilityElement = false
+    accessibilityElementsHidden = true
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  func view() -> UIView { self }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    guard window != nil else { return }
+    // Flutter attaches this hybrid view in the Core Animation transaction
+    // that submits its frame. Run after the engine has left that transaction.
+    DispatchQueue.main.async { [weak self] in
+      guard let self, let window = self.window else { return }
+      self.lock?.presentFrame(epoch: self.epoch, attempt: self.attempt, window: window)
+    }
+  }
+}
+
 private final class MobileAppLock: NSObject {
   private final class Challenge {
     let id: Int
@@ -501,6 +559,16 @@ private final class MobileAppLock: NSObject {
   private var privacyEpoch = 0
   private var deviceLockEpoch = 0
   private var privacyCover: UIView?
+  private var expectedAttempt: Int?
+  private var retryButton: UIButton?
+  private var coverBackground = UIColor.systemBackground
+  private var coverForeground = UIColor.label
+  private var retryLabel = "Try again"
+  private weak var workspaceView: UIView?
+  private var workspaceAccessibilityHidden = false
+  private var resumedAt = ProcessInfo.processInfo.systemUptime
+  var channel: FlutterMethodChannel?
+  var coverLogo: UIImage?
 
   override init() {
     super.init()
@@ -511,6 +579,10 @@ private final class MobileAppLock: NSObject {
     NotificationCenter.default.addObserver(
       self, selector: #selector(concealScene(_:)),
       name: UIScene.willDeactivateNotification, object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(sceneActivated(_:)),
+      name: UIScene.didActivateNotification, object: nil
     )
     NotificationCenter.default.addObserver(
       self, selector: #selector(deviceLocked),
@@ -527,9 +599,18 @@ private final class MobileAppLock: NSObject {
     switch call.method {
     case "foregroundState":
       privacyAttached = true
-      result(["privacy": privacyEpoch, "deviceLock": deviceLockEpoch])
-    case "revealForeground":
-      result(revealForeground(epoch: arguments?["epoch"] as? Int))
+      expectedAttempt = arguments?["attempt"] as? Int
+      trace("workspace state read")
+      result(["privacy": privacyEpoch, "deviceLock": deviceLockEpoch, "covered": privacyCover != nil])
+    case "configurePrivacyCover":
+      if let value = arguments?["background"] as? NSNumber {
+        coverBackground = color(value)
+      }
+      if let value = arguments?["foreground"] as? NSNumber {
+        coverForeground = color(value)
+      }
+      retryLabel = arguments?["retry"] as? String ?? retryLabel
+      result(nil)
     case "readPolicy":
       do {
         result(try readPolicy())
@@ -573,16 +654,60 @@ private final class MobileAppLock: NSObject {
 
   @objc private func concealScene(_ notification: Notification) {
     privacyEpoch += 1
+    expectedAttempt = nil
+    retryButton?.isHidden = true
     guard privacyAttached, privacyCover == nil,
           let scene = notification.object as? UIWindowScene,
           let window = (scene.delegate as? SceneDelegate)?.window ?? scene.windows.first(where: \.isKeyWindow)
     else { return }
+
+    workspaceView = window.rootViewController?.viewIfLoaded
+    workspaceAccessibilityHidden = workspaceView?.accessibilityElementsHidden ?? false
+    workspaceView?.accessibilityElementsHidden = true
+
     let cover = UIView(frame: window.bounds)
-    cover.backgroundColor = .black
+    cover.backgroundColor = coverBackground
     cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     cover.accessibilityViewIsModal = true
+
+    let logo = UIImageView(image: coverLogo ?? UIImage(named: "LaunchImage"))
+    logo.contentMode = .scaleAspectFit
+    logo.isAccessibilityElement = false
+    let title = UILabel()
+    title.text = "Butlerly"
+    title.textColor = coverForeground
+    title.font = .preferredFont(forTextStyle: .title2)
+    title.adjustsFontForContentSizeCategory = true
+
+    let identity = UIStackView(arrangedSubviews: [logo, title])
+    identity.axis = .vertical
+    identity.spacing = 24
+    identity.alignment = .center
+    identity.translatesAutoresizingMaskIntoConstraints = false
+    cover.addSubview(identity)
+
+    let retry = UIButton(type: .system)
+    retry.setTitle(retryLabel, for: .normal)
+    retry.setTitleColor(coverForeground, for: .normal)
+    retry.titleLabel?.font = .preferredFont(forTextStyle: .body)
+    retry.titleLabel?.adjustsFontForContentSizeCategory = true
+    retry.isHidden = true
+    retry.translatesAutoresizingMaskIntoConstraints = false
+    retry.addTarget(self, action: #selector(retryForeground), for: .touchUpInside)
+    cover.addSubview(retry)
+    NSLayoutConstraint.activate([
+      identity.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+      identity.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+      logo.widthAnchor.constraint(equalToConstant: 80),
+      logo.heightAnchor.constraint(equalToConstant: 80),
+      retry.centerXAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.centerXAnchor),
+      retry.bottomAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+      retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+    ])
     window.addSubview(cover)
     privacyCover = cover
+    retryButton = retry
+    trace("cover installed")
   }
 
   @objc private func sceneBackgrounded(_ notification: Notification) {
@@ -590,18 +715,53 @@ private final class MobileAppLock: NSObject {
     concealScene(notification)
   }
 
+  @objc private func sceneActivated(_ notification: Notification) {
+    guard privacyCover?.window?.windowScene === notification.object as? UIWindowScene else { return }
+    resumedAt = ProcessInfo.processInfo.systemUptime
+    trace("scene activated")
+    retryButton?.isHidden = false
+  }
+
+  @objc private func retryForeground() {
+    guard privacyCover?.window?.windowScene?.activationState == .foregroundActive else { return }
+    channel?.invokeMethod("retryForeground", arguments: nil)
+  }
+
   @objc private func deviceLocked() {
     deviceLockEpoch += 1
     invalidateActive()
   }
 
-  private func revealForeground(epoch: Int?) -> Bool {
-    guard epoch == privacyEpoch else { return false }
-    guard let cover = privacyCover else { return true }
-    guard cover.window?.windowScene?.activationState == .foregroundActive else { return false }
+  func presentFrame(epoch: Int?, attempt: Int?, window: UIWindow) {
+    guard epoch == privacyEpoch, let attempt, attempt == expectedAttempt,
+          let cover = privacyCover, cover.window === window,
+          window.windowScene?.activationState == .foregroundActive else { return }
+    trace("safe frame accepted")
     cover.removeFromSuperview()
     privacyCover = nil
-    return true
+    retryButton = nil
+    expectedAttempt = nil
+    workspaceView?.accessibilityElementsHidden = workspaceAccessibilityHidden
+    workspaceView = nil
+    channel?.invokeMethod("safeFramePresented", arguments: attempt)
+  }
+
+  private func color(_ value: NSNumber) -> UIColor {
+    let rgb = UInt32(truncatingIfNeeded: value.int64Value)
+    return UIColor(
+      red: CGFloat((rgb >> 16) & 255) / 255,
+      green: CGFloat((rgb >> 8) & 255) / 255,
+      blue: CGFloat(rgb & 255) / 255,
+      alpha: 1
+    )
+  }
+
+  private func trace(_ event: String) {
+    #if DEBUG
+    let now = ProcessInfo.processInfo.systemUptime
+    NSLog("ButlerlyAppLock %@ epoch=%d elapsedMs=%.0f sinceResumeMs=%.0f",
+          event, privacyEpoch, now * 1000, (now - resumedAt) * 1000)
+    #endif
   }
 
   private var debugEnrollment: Bool {

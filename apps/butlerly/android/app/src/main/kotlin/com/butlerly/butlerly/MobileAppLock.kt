@@ -1,16 +1,35 @@
 package com.butlerly.butlerly
 
 import android.app.KeyguardManager
+import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import android.util.AtomicFile
+import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import io.flutter.FlutterInjector
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMessageCodec
+import io.flutter.plugin.platform.PlatformView
+import io.flutter.plugin.platform.PlatformViewFactory
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -25,6 +44,15 @@ internal class MobileAppLock(private val activity: MainActivity) {
     private var cover: View? = null
     private var privacyEpoch = 0
     private var deviceLockEpoch = 0
+    private var expectedAttempt: Int? = null
+    private var retryButton: Button? = null
+    private var coverLogo: Bitmap? = null
+    private var coverBackground: Int? = null
+    private var coverForeground: Int? = null
+    private var retryLabel = "Try again"
+    private var contentAccessibility: Int? = null
+    private var resumedAt = 0L
+    private lateinit var channel: MethodChannel
 
     private class Challenge(val id: Int, val reply: MethodChannel.Result) {
         val signal = CancellationSignal()
@@ -32,9 +60,55 @@ internal class MobileAppLock(private val activity: MainActivity) {
         val cancelReplies = mutableListOf<MethodChannel.Result>()
     }
 
+    fun register(engine: FlutterEngine) {
+        val launchMark = FlutterInjector.instance().flutterLoader()
+            .getLookupKeyForAsset("assets/branding/butlerly_258_abacus_transparent.png")
+        coverLogo = try {
+            activity.assets.open(launchMark).use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
+            }
+        } catch (_: IOException) {
+            null
+        }
+        channel = MethodChannel(engine.dartExecutor.binaryMessenger, "butlerly/app_lock")
+        channel.setMethodCallHandler(::handle)
+        engine.platformViewsController.registry.registerViewFactory(
+            "butlerly/app_lock_frame",
+            object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+                override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
+                    val values = args as? Map<*, *>
+                    val epoch = values?.get("epoch") as? Int
+                    val attempt = values?.get("attempt") as? Int
+                    val marker = object : View(context) {
+                        init {
+                            setWillNotDraw(false)
+                            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }
+
+                        override fun onDraw(canvas: Canvas) {
+                            super.onDraw(canvas)
+                            // With hybrid composition this view is drawn only
+                            // after Flutter has acquired the submitted frame.
+                            post {
+                                if (isAttachedToWindow) presentFrame(epoch, attempt)
+                            }
+                        }
+                    }
+                    return object : PlatformView {
+                        override fun getView(): View = marker
+                        override fun dispose() {}
+                    }
+                }
+            },
+        )
+    }
+
     fun resumed() {
         foreground = true
+        resumedAt = SystemClock.elapsedRealtime()
+        trace("activity resumed")
         if (activity.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) deviceLocked()
+        updateRetry()
     }
 
     fun stopped() {
@@ -49,33 +123,87 @@ internal class MobileAppLock(private val activity: MainActivity) {
         conceal()
     }
 
-    fun conceal() {
-        privacyEpoch++
-        if (!privacyAttached || cover != null) return
-        val decor = activity.window.decorView as? ViewGroup ?: return
-        cover = View(activity).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            isClickable = true
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }.also { decor.addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+    fun focusChanged(hasFocus: Boolean) {
+        if (!hasFocus) {
+            conceal()
+        } else {
+            trace("window focused")
+            updateRetry()
+        }
     }
 
-    private fun reveal(epoch: Int?, result: MethodChannel.Result) {
-        val shield = cover
-        if (shield == null) {
-            result.success(foreground && activity.hasWindowFocus() && privacyEpoch == epoch)
-            return
+    private fun updateRetry() {
+        retryButton?.visibility =
+            if (foreground && activity.hasWindowFocus()) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun conceal() {
+        privacyEpoch++
+        expectedAttempt = null
+        retryButton?.visibility = View.INVISIBLE
+        if (!privacyAttached || cover != null) return
+        val decor = activity.window.decorView as? ViewGroup ?: return
+        val content = decor.findViewById<View>(android.R.id.content)
+        contentAccessibility = content?.importantForAccessibility
+        content?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val night = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        val background = coverBackground ?: if (night) Color.rgb(20, 24, 31) else Color.WHITE
+        val foregroundColor = coverForeground ?: if (night) Color.WHITE else Color.rgb(21, 30, 43)
+        val density = activity.resources.displayMetrics.density
+        val stack = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(ImageView(activity).apply {
+                coverLogo?.let(::setImageBitmap) ?: setImageResource(R.mipmap.ic_launcher)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams((80 * density).toInt(), (80 * density).toInt()))
+            addView(TextView(activity).apply {
+                text = "Butlerly"
+                textSize = 26f
+                setTextColor(foregroundColor)
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (24 * density).toInt() })
         }
-        shield.postOnAnimation {
-            shield.postOnAnimation {
-                val canReveal = foreground && activity.hasWindowFocus() &&
-                    privacyEpoch == epoch && cover === shield
-                if (canReveal) {
-                    (shield.parent as? ViewGroup)?.removeView(shield)
-                    cover = null
+        retryButton = Button(activity).apply {
+            text = retryLabel
+            visibility = View.INVISIBLE
+            setOnClickListener {
+                if (this@MobileAppLock.foreground && activity.hasWindowFocus() && cover != null) {
+                    channel.invokeMethod("retryForeground", null)
                 }
-                result.success(canReveal)
             }
+        }
+        cover = FrameLayout(activity).apply {
+            setBackgroundColor(background)
+            isClickable = true
+            addView(stack, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(retryButton, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = (64 * density).toInt()
+            })
+        }.also { decor.addView(it, ViewGroup.LayoutParams(-1, -1)) }
+        trace("cover installed")
+    }
+
+    private fun presentFrame(epoch: Int?, attempt: Int?) {
+        val shield = cover ?: return
+        if (!foreground || !activity.hasWindowFocus() ||
+            epoch != privacyEpoch || attempt == null || attempt != expectedAttempt) return
+        trace("safe frame accepted")
+        (shield.parent as? ViewGroup)?.removeView(shield)
+        cover = null
+        retryButton = null
+        expectedAttempt = null
+        contentAccessibility?.let { previous ->
+            activity.findViewById<View>(android.R.id.content)?.importantForAccessibility = previous
+        }
+        contentAccessibility = null
+        channel.invokeMethod("safeFramePresented", attempt)
+    }
+
+    private fun trace(event: String) {
+        if (debuggable()) {
+            val now = SystemClock.elapsedRealtime()
+            Log.d("ButlerlyAppLock", "$event epoch=$privacyEpoch elapsedMs=$now sinceResumeMs=${now - resumedAt}")
         }
     }
 
@@ -83,9 +211,20 @@ internal class MobileAppLock(private val activity: MainActivity) {
         when (call.method) {
             "foregroundState" -> {
                 privacyAttached = true
-                result.success(mapOf("privacy" to privacyEpoch, "deviceLock" to deviceLockEpoch))
+                expectedAttempt = call.argument<Int>("attempt")
+                trace("workspace state read")
+                result.success(mapOf(
+                    "privacy" to privacyEpoch,
+                    "deviceLock" to deviceLockEpoch,
+                    "covered" to (cover != null),
+                ))
             }
-            "revealForeground" -> reveal(call.argument<Int>("epoch"), result)
+            "configurePrivacyCover" -> {
+                coverBackground = call.argument<Number>("background")?.toInt()
+                coverForeground = call.argument<Number>("foreground")?.toInt()
+                retryLabel = call.argument<String>("retry") ?: retryLabel
+                result.success(null)
+            }
             "readPolicy" -> try {
                 result.success(readPolicy())
             } catch (_: IOException) {
