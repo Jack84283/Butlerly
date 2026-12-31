@@ -1,3 +1,4 @@
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
@@ -37,6 +38,8 @@ class _PortableBackupRecoveryRequiredPageState
   bool _failed = false;
 
   Future<void> _selectLocation() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final selectedPath = widget.selectLocation != null
         ? (await widget.selectLocation!.call())?.path
         : (await getSaveLocation(
@@ -44,7 +47,7 @@ class _PortableBackupRecoveryRequiredPageState
                 'Butlerly Recovery.${PortableBackupPolicy.extension}',
             acceptedTypeGroups: const [_backupType],
           ))?.path;
-    if (selectedPath == null || !mounted) return;
+    if (selectedPath == null || !mounted || !authorized()) return;
 
     setState(() {
       _busy = true;
@@ -53,7 +56,10 @@ class _PortableBackupRecoveryRequiredPageState
     try {
       await services<WorkspaceDataService>().recoverPortableBackupPublication(
         selectedPath,
+        authorize: authorized,
       );
+    } on WorkspaceActionInterrupted {
+      // Authorization expired before the queued command started.
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -62,6 +68,8 @@ class _PortableBackupRecoveryRequiredPageState
   }
 
   Future<void> _eraseLocalData() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final confirmed = await showButlerlyBottomSheet<bool>(
       context: context,
       builder: (context) => ButlerlySheet(
@@ -80,7 +88,7 @@ class _PortableBackupRecoveryRequiredPageState
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !authorized()) return;
 
     setState(() {
       _busy = true;
@@ -90,7 +98,9 @@ class _PortableBackupRecoveryRequiredPageState
       // This is the explicit fail-closed escape hatch for a missing or
       // unavailable publication artifact. It removes local data and all
       // private recovery material, but never touches the selected destination.
-      await services<WorkspaceDataService>().eraseAll();
+      await services<WorkspaceDataService>().eraseAll(authorize: authorized);
+    } on WorkspaceActionInterrupted {
+      // Authorization expired before the queued command started.
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {

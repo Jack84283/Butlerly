@@ -80,10 +80,13 @@ final class LocalWorkspaceDataGateway implements LocalDataGateway {
   }) => _createRawBackup(File(destination), password);
 
   @override
-  Future<void> recoverPortableBackupPublication(String destination) =>
-      backups.recoverInterruptedPortableBackupPublications(
-        authorizedDestinationPath: destination,
-      );
+  Future<void> recoverPortableBackupPublication(
+    String destination, {
+    bool Function()? authorize,
+  }) => backups.recoverInterruptedPortableBackupPublications(
+    authorizedDestinationPath: destination,
+    authorize: authorize,
+  );
 
   static final _shareDirectoryName = RegExp(
     r'^\.butlerly-backup-share-([0-9]{13,20})(?:-[A-Za-z0-9_-]+)?$',
@@ -375,11 +378,15 @@ final class LocalWorkspaceDataGateway implements LocalDataGateway {
 
   @override
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     required Future<void> Function() postActivationRefresh,
   }) async {
     if (backups.recoveryState.incident?.reason ==
         'raw-restore-rollback-incomplete') {
       await EvidenceMutationLock.runExclusive(() async {
+        if (authorize?.call() == false) {
+          throw const WorkspaceActionInterrupted();
+        }
         final persistence = data.database.persistenceDatabase;
         final live = File(persistence.path);
         // A prior rollback may have left the connection open or partially
@@ -411,12 +418,17 @@ final class LocalWorkspaceDataGateway implements LocalDataGateway {
       return;
     }
     await backups.recoverControlledState(
+      authorize: authorize,
       postActivationRefresh: postActivationRefresh,
     );
   }
 
   @override
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     required Future<void> Function() postResetRefresh,
-  }) => backups.resetControlledRecovery(postResetRefresh: postResetRefresh);
+  }) => backups.resetControlledRecovery(
+    postResetRefresh: postResetRefresh,
+    authorize: authorize,
+  );
 }

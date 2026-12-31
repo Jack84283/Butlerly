@@ -1,4 +1,5 @@
 import 'package:butlerly/app/locale/locale_provider.dart';
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
@@ -27,11 +28,13 @@ class _RestoreRecoveryRequiredPageState
   bool _failed = false;
 
   Future<void> _refreshRuntime() async {
-    ref.invalidate(userPreferenceProvider);
+    if (mounted) ref.invalidate(userPreferenceProvider);
     notifyTransactionChanged();
   }
 
   Future<void> _recover() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     setState(() {
       _busy = true;
       _failed = false;
@@ -39,7 +42,10 @@ class _RestoreRecoveryRequiredPageState
     try {
       await services<WorkspaceDataService>().recoverControlledState(
         refreshPresentation: _refreshRuntime,
+        authorize: authorized,
       );
+    } on WorkspaceActionInterrupted {
+      // Authorization expired before the queued command started.
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -48,6 +54,8 @@ class _RestoreRecoveryRequiredPageState
   }
 
   Future<void> _resetLocalData() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final confirmed = await showButlerlyConfirmationSheet(
       context: context,
       title: context.l10n.backupText('recoveryResetTitle'),
@@ -56,7 +64,7 @@ class _RestoreRecoveryRequiredPageState
       confirmLabel: context.l10n.backupText('recoveryResetConfirm'),
       destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !authorized()) return;
 
     setState(() {
       _busy = true;
@@ -65,7 +73,10 @@ class _RestoreRecoveryRequiredPageState
     try {
       await services<WorkspaceDataService>().resetControlledRecovery(
         refreshPresentation: _refreshRuntime,
+        authorize: authorized,
       );
+    } on WorkspaceActionInterrupted {
+      // Authorization expired before the queued command started.
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {

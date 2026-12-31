@@ -44,6 +44,7 @@ final class TransactionSaveHandoff {
 }
 
 typedef SelectedCsv = ({XFile file, ButlerlyCsvKind kind, String languageCode});
+typedef SelectedBackup = ({String path, LocalRestoreMode mode});
 typedef CsvSelectionRequest = ({Object identity, Duration startedAt});
 
 /// Process-local data for recreating interrupted workflows. No widget,
@@ -59,6 +60,9 @@ final class AppLockHandoffs extends ChangeNotifier {
   SelectedCsv? _selection;
   Timer? _expiry;
   bool _disposed = false;
+  Object? _backupRequest;
+  SelectedBackup? _backupSelection;
+  Timer? _backupExpiry;
 
   TransactionEditorDraft? get transactionDraft => _draft;
 
@@ -122,11 +126,46 @@ final class AppLockHandoffs extends ChangeNotifier {
     if (hadSelection && !_disposed) notifyListeners();
   }
 
+  Object? beginBackupSelection() {
+    if (_disposed || !session.canShowWorkspace) return null;
+    _clearBackupSelection();
+    final request = Object();
+    _backupRequest = request;
+    _backupExpiry = Timer(const Duration(minutes: 5), _clearBackupSelection);
+    return request;
+  }
+
+  void finishBackupSelection(Object request, {SelectedBackup? selection}) {
+    if (_disposed || _backupRequest != request) return;
+    if (selection == null) {
+      _clearBackupSelection();
+      return;
+    }
+    _backupSelection = selection;
+    notifyListeners();
+  }
+
+  SelectedBackup? get backupSelection =>
+      !_disposed && session.canShowWorkspace ? _backupSelection : null;
+
+  SelectedBackup? takeBackupSelection() {
+    final selection = backupSelection;
+    if (selection != null) _clearBackupSelection();
+    return selection;
+  }
+
+  void _clearBackupSelection() {
+    _backupExpiry?.cancel();
+    _backupRequest = null;
+    _backupSelection = null;
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _draft = null;
     _clearCsvSelection();
+    _clearBackupSelection();
     super.dispose();
   }
 }

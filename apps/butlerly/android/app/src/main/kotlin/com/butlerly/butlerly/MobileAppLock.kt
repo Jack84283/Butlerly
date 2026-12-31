@@ -94,6 +94,19 @@ internal class MobileAppLock(private val activity: MainActivity) {
                 result.error("policy_unavailable", null, null)
             }
             "canEnroll" -> result.success(debuggable() && deviceOwnerAvailable())
+            "claimEnrollmentOffer" -> try {
+                if (foreground && active == null && debuggable() &&
+                    deviceOwnerAvailable() && readPolicy() == "unenrolled") {
+                    savePolicy("disabled-v2")
+                    result.success(true)
+                } else {
+                    result.success(false)
+                }
+            } catch (_: IOException) {
+                result.success(false)
+            } catch (_: SecurityException) {
+                result.success(false)
+            }
             "enroll", "authenticate", "changePolicy" -> authorize(call, result)
             "cancel" -> {
                 val challenge = active

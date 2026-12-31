@@ -21,7 +21,6 @@ import 'package:butlerly/features/foundation/presentation/portable_backup_recove
 import 'package:butlerly/features/foundation/presentation/restore_recovery_required_page.dart';
 import 'package:butlerly/features/foundation/presentation/transactions_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
-import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -138,10 +137,7 @@ class ButlerlyApp extends ConsumerWidget {
                           key: const ValueKey(
                             'evidence-deletion-recovery-host',
                           ),
-                          child: EvidenceDeletionRecoveryRequiredPage(
-                            resetRecovery: () =>
-                                services<WorkspaceDataService>().eraseAll(),
-                          ),
+                          child: const EvidenceDeletionRecoveryRequiredPage(),
                         )
                       : normalContent(),
                 );

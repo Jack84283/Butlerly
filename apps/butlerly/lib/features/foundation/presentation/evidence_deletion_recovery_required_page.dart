@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/core/evidence/evidence_deletion_recovery_state.dart';
 import 'package:butlerly/core/evidence/local_evidence_store.dart';
@@ -8,6 +9,7 @@ import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:butlerly/l10n/app_localizations_backup.dart';
+import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
@@ -19,7 +21,7 @@ class EvidenceDeletionRecoveryRequiredPage extends StatefulWidget {
     super.key,
     this.retryRecovery,
     this.selectRecoveryLocation,
-    required this.resetRecovery,
+    this.resetRecovery,
   });
 
   @visibleForTesting
@@ -31,7 +33,7 @@ class EvidenceDeletionRecoveryRequiredPage extends StatefulWidget {
   /// Explicitly erases all local data when evidence recovery cannot be
   /// completed. This is intentionally destructive and is only offered after
   /// confirmation; uncertain evidence is never silently discarded.
-  final Future<void> Function() resetRecovery;
+  final Future<void> Function()? resetRecovery;
 
   @override
   State<EvidenceDeletionRecoveryRequiredPage> createState() =>
@@ -44,13 +46,20 @@ class _EvidenceDeletionRecoveryRequiredPageState
   bool _failed = false;
 
   Future<void> _retry() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     setState(() => _busy = true);
     try {
-      final retryRecovery =
-          widget.retryRecovery ??
-          services<LocalEvidenceStore>().recoverStagedEvidenceDeletions;
-      await retryRecovery();
+      if (widget.retryRecovery case final retry?) {
+        await retry();
+      } else {
+        await services<LocalEvidenceStore>().recoverStagedEvidenceDeletions(
+          authorize: authorized,
+        );
+      }
       services<EvidenceDeletionRecoveryState>().clear();
+    } on WorkspaceActionInterrupted {
+      // Authorization expired before the queued command started.
     } catch (error) {
       services<EvidenceDeletionRecoveryState>().markRequired(error);
       if (mounted) setState(() => _failed = true);
@@ -60,6 +69,8 @@ class _EvidenceDeletionRecoveryRequiredPageState
   }
 
   Future<void> _resetLocalData() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final confirmed = await showButlerlyConfirmationSheet(
       context: context,
       title: context.l10n.backupText('recoveryResetTitle'),
@@ -68,15 +79,21 @@ class _EvidenceDeletionRecoveryRequiredPageState
       confirmLabel: context.l10n.backupText('recoveryResetConfirm'),
       destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !authorized()) return;
 
     setState(() {
       _busy = true;
       _failed = false;
     });
     try {
-      await widget.resetRecovery();
+      if (widget.resetRecovery case final reset?) {
+        await reset();
+      } else {
+        await services<WorkspaceDataService>().eraseAll(authorize: authorized);
+      }
       services<EvidenceDeletionRecoveryState>().clear();
+    } on WorkspaceActionInterrupted {
+      // Authorization expired before the queued command started.
     } catch (error) {
       services<EvidenceDeletionRecoveryState>().markRequired(error);
       if (mounted) setState(() => _failed = true);
@@ -86,6 +103,8 @@ class _EvidenceDeletionRecoveryRequiredPageState
   }
 
   Future<void> _exportRecoveryArtifacts() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     setState(() => _busy = true);
     try {
       final selectedPath = widget.selectRecoveryLocation != null
@@ -95,10 +114,13 @@ class _EvidenceDeletionRecoveryRequiredPageState
                 'recoveryEvidenceChooseLocation',
               ),
             );
-      if (selectedPath == null || !mounted) return;
+      if (selectedPath == null || !mounted || !authorized()) return;
       final directory = await services<LocalEvidenceStore>()
-          .exportStagedEvidenceRecovery(Directory(selectedPath));
-      if (!mounted) return;
+          .exportStagedEvidenceRecovery(
+            Directory(selectedPath),
+            authorize: authorized,
+          );
+      if (!mounted || !authorized()) return;
       await showButlerlyBottomSheet<void>(
         context: context,
         builder: (sheetContext) => ButlerlySheet(
@@ -114,6 +136,8 @@ class _EvidenceDeletionRecoveryRequiredPageState
           ],
         ),
       );
+    } on WorkspaceActionInterrupted {
+      // Authorization expired before the queued command started.
     } catch (error) {
       services<EvidenceDeletionRecoveryState>().markRequired(error);
       if (mounted) setState(() => _failed = true);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
@@ -824,15 +825,48 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   Future<void> _restore(LocalRestoreMode mode) async {
     final authorized = AppLockWorkspace.authorizeCommand(context);
     if (!authorized()) return;
-    final selected = await openFile(acceptedTypeGroups: const [_backupType]);
-    if (selected == null || !authorized()) return;
+    final handoffs = AppLockWorkspace.handoffsOf(context);
+    final request = handoffs?.beginBackupSelection();
+    final generation = handoffs?.session.workspaceGeneration;
+    var deferred = false;
+    setState(() => _busy = true);
+    try {
+      final selected = await openFile(acceptedTypeGroups: const [_backupType]);
+      if (selected == null) return;
+      if (!authorized()) {
+        if (request != null &&
+            (handoffs!.session.workspaceGeneration != generation ||
+                !handoffs.session.canShowWorkspace)) {
+          deferred = true;
+          handoffs.finishBackupSelection(
+            request,
+            selection: (path: selected.path, mode: mode),
+          );
+        }
+        return;
+      }
+      await _restoreSelected(selected.path, mode, authorized);
+    } catch (error) {
+      if (mounted && authorized()) _restoreErrorToast(error);
+    } finally {
+      if (request != null && !deferred) {
+        handoffs!.finishBackupSelection(request);
+      }
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
-    final file = selected.path;
+  Future<void> _restoreSelected(
+    String file,
+    LocalRestoreMode mode,
+    bool Function() authorized,
+  ) async {
     final manager = services<WorkspaceDataService>();
     String? password;
+    setState(() => _busy = true);
     try {
       if (!await manager.isEncryptedBackup(file)) {
-        if (mounted) {
+        if (mounted && authorized()) {
           _restoreErrorToast(
             const FormatException('Not an encrypted Butlerly backup.'),
           );
@@ -840,6 +874,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
         return;
       }
       if (!mounted || !authorized()) return;
+      setState(() => _busy = false);
       password = await _requestRestorePassword();
       if (password == null || !authorized()) return;
 
@@ -1320,6 +1355,21 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
 
   @override
   Widget build(BuildContext context) {
+    final handoffs = AppLockWorkspace.handoffsOf(context, listen: true);
+    if (widget.section != PrivacyDataSection.manage &&
+        handoffs?.backupSelection != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _busy || ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        final authorized = AppLockWorkspace.authorizeCommand(context);
+        if (!authorized()) return;
+        final selection = handoffs!.takeBackupSelection();
+        if (selection == null) return;
+        unawaited(_restoreSelected(selection.path, selection.mode, authorized));
+      });
+    }
+
     if (effectiveButlerlyLayoutMode(
           context,
           MediaQuery.sizeOf(context).width,

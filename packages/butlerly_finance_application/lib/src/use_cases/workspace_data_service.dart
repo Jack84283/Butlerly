@@ -9,7 +9,10 @@ abstract interface class LocalDataGateway {
     String destination, {
     required String password,
   });
-  Future<void> recoverPortableBackupPublication(String destination);
+  Future<void> recoverPortableBackupPublication(
+    String destination, {
+    bool Function()? authorize,
+  });
   Future<TemporaryBackupCreationResult> createTemporaryBackup(
     String fileName, {
     required String password,
@@ -27,9 +30,11 @@ abstract interface class LocalDataGateway {
   Future<LocalDataExportResult> exportAll({bool Function()? authorize});
   Future<void> eraseAll({bool Function()? authorize});
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     required Future<void> Function() postActivationRefresh,
   });
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     required Future<void> Function() postResetRefresh,
   });
 }
@@ -57,8 +62,13 @@ final class WorkspaceDataService {
     String destination, {
     required String password,
   }) => gateway.createPortableBackup(destination, password: password);
-  Future<void> recoverPortableBackupPublication(String destination) =>
-      gateway.recoverPortableBackupPublication(destination);
+  Future<void> recoverPortableBackupPublication(
+    String destination, {
+    bool Function()? authorize,
+  }) => gateway.recoverPortableBackupPublication(
+    destination,
+    authorize: authorize,
+  );
   Future<TemporaryBackupCreationResult> createTemporaryBackup(
     String fileName, {
     required String password,
@@ -120,17 +130,21 @@ final class WorkspaceDataService {
   });
 
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     Future<void> Function()? refreshPresentation,
   }) => _runConsistently(
     () => gateway.recoverControlledState(
+      authorize: authorize,
       postActivationRefresh: () => _refresh(refreshPresentation),
     ),
   );
 
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     Future<void> Function()? refreshPresentation,
   }) => _runConsistently(
     () => gateway.resetControlledRecovery(
+      authorize: authorize,
       postResetRefresh: () => _refresh(refreshPresentation),
     ),
   );

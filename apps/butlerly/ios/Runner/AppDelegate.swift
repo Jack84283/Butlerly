@@ -538,6 +538,20 @@ private final class MobileAppLock: NSObject {
       }
     case "canEnroll":
       result(debugEnrollment && LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))
+    case "claimEnrollmentOffer":
+      do {
+        guard debugEnrollment, active == nil,
+              UIApplication.shared.applicationState == .active,
+              LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil),
+              try readPolicy() == "unenrolled" else {
+          result(false)
+          return
+        }
+        try savePolicy("disabled-v2")
+        result(try readPolicy() == "disabled-v2")
+      } catch {
+        result(false)
+      }
     case "enroll", "authenticate", "changePolicy":
       guard let id = arguments?["id"] as? Int,
             let reason = arguments?["reason"] as? String, !reason.isEmpty else {

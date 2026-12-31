@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/app/shell/compact/compact_primary_shell.dart';
 import 'package:butlerly/app/shell/medium/medium_primary_shell.dart';
+import 'package:butlerly/core/di/service_locator.dart';
+import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/desktop/presentation/desktop_primary_shell.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
@@ -101,11 +106,13 @@ class AdaptiveShell extends StatefulWidget {
 
 class _AdaptiveShellState extends State<AdaptiveShell> {
   late int _wideParentIndex;
+  bool _checkingAppLockOffer = false;
 
   @override
   void initState() {
     super.initState();
     _wideParentIndex = _parentIndexForLocation(widget.location);
+    _scheduleAppLockOffer();
   }
 
   @override
@@ -116,6 +123,53 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         widget.location,
         fallback: _wideParentIndex,
       );
+      _scheduleAppLockOffer();
+    }
+  }
+
+  void _scheduleAppLockOffer() {
+    if (widget.location != '/' ||
+        _checkingAppLockOffer ||
+        !services.isRegistered<MobileAppLock>()) {
+      return;
+    }
+    final mobileLock = services<MobileAppLock>();
+    if (!mobileLock.deviceTestEnrollment) return;
+    _checkingAppLockOffer = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_offerAppLock(mobileLock));
+    });
+  }
+
+  Future<void> _offerAppLock(MobileAppLock mobileLock) async {
+    try {
+      if (widget.location != '/' || !await mobileLock.claimEnrollmentOffer()) {
+        return;
+      }
+      if (!mounted || widget.location != '/') return;
+      final reason = context.l10n.text('appLockDeviceTestReason');
+      final enable = await showButlerlyBottomSheet<bool>(
+        context: context,
+        builder: (sheetContext) => ButlerlySheet(
+          title: Text(sheetContext.l10n.text('appLockDeviceTestSetup')),
+          content: Text(sheetContext.l10n.text('appLockDeviceTestSetupBody')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(sheetContext, false),
+              child: Text(sheetContext.l10n.text('appLockNotNow')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(sheetContext, true),
+              child: Text(sheetContext.l10n.text('appLockEnableAction')),
+            ),
+          ],
+        ),
+      );
+      if (mounted && enable == true) {
+        await mobileLock.enrollForDeviceTest(reason);
+      }
+    } finally {
+      _checkingAppLockOffer = false;
     }
   }
 

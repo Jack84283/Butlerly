@@ -10,6 +10,7 @@ import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart'
     show RepositoryException, RepositoryFailureCode;
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -541,6 +542,63 @@ void main() {
     });
   }
 
+  testWidgets(
+    'restore picker continues after unlock with a fresh password prompt',
+    (tester) async {
+      final picker = _RestorePicker();
+      final originalPicker = FileSelectorPlatform.instance;
+      FileSelectorPlatform.instance = picker;
+      addTearDown(() => FileSelectorPlatform.instance = originalPicker);
+      final root = Directory.systemTemp.createTempSync(
+        'butlerly-lock-restore-',
+      );
+      addTearDown(() async {
+        await services.reset();
+        root.deleteSync(recursive: true);
+      });
+      final gateway = _ShareGateway(root);
+      services.registerSingleton(
+        WorkspaceDataService(gateway, refreshSystemData: () async {}),
+      );
+      final session = AppLockSession(
+        readPolicy: () async => const AppLockPolicy(),
+        authenticate: () =>
+            AppLockChallenge(result: Future.value(true), cancel: () async {}),
+        elapsedTime: () => Duration.zero,
+      );
+      addTearDown(session.dispose);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(app(session: session));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unlock Butlerly'));
+      await tester.pumpAndSettle();
+
+      final merge = find.text('Merge backup');
+      await tester.ensureVisible(merge);
+      await tester.tap(merge);
+      await tester.pump();
+      expect(picker.opens, 1);
+      session.lock();
+      await tester.pump();
+      picker.result.complete(XFile('/selected.butlerly'));
+      await tester.pumpAndSettle();
+      expect(gateway.inspectedSelection, isNull);
+      await tester.tap(find.text('Unlock Butlerly'));
+      await tester.pumpAndSettle();
+      expect(gateway.inspectedSelection, '/selected.butlerly');
+      expect(picker.opens, 1);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        isEmpty,
+      );
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+    },
+  );
+
   testWidgets('a locked workspace drops a pending native backup share', (
     tester,
   ) async {
@@ -875,6 +933,21 @@ final class _SharePlatform extends share_platform.SharePlatform {
   }
 }
 
+final class _RestorePicker extends FileSelectorPlatform {
+  final result = Completer<XFile?>();
+  var opens = 0;
+
+  @override
+  Future<XFile?> openFile({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) {
+    opens++;
+    return result.future;
+  }
+}
+
 final class _ShareGateway implements LocalDataGateway {
   _ShareGateway(this.root, {this.waitForCreation});
 
@@ -882,6 +955,13 @@ final class _ShareGateway implements LocalDataGateway {
   final Future<void>? waitForCreation;
   bool creationStarted = false;
   String? discardedPath;
+  String? inspectedSelection;
+
+  @override
+  Future<bool> isEncryptedBackup(String filePath) async {
+    inspectedSelection = filePath;
+    return true;
+  }
 
   @override
   Future<TemporaryBackupCreationResult> createTemporaryBackup(

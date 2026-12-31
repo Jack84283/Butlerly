@@ -50,10 +50,36 @@ void main() {
       expect(services<MobileAppLock>(), same(adapter));
       expect(services<AppLockSession>().status, AppLockStatus.unenrolled);
       expect(await adapter.canEnrollForDeviceTest(), isFalse);
+      expect(await adapter.claimEnrollmentOffer(), isFalse);
       expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
       expect(calls.map((call) => call.method), ['readPolicy']);
     },
   );
+
+  test('the one-time offer leaves enrollment off until verified', () async {
+    var policy = 'unenrolled';
+    final adapter = await register(
+      (call) => switch (call.method) {
+        'readPolicy' => policy,
+        'canEnroll' => true,
+        'claimEnrollmentOffer' when policy == 'unenrolled' => (() {
+          policy = 'disabled-v2';
+          return true;
+        })(),
+        'claimEnrollmentOffer' => false,
+        'enroll' => false,
+        _ => throw StateError('Unexpected method'),
+      },
+      deviceTestEnrollment: true,
+    );
+
+    expect(await adapter.claimEnrollmentOffer(), isTrue);
+    expect(await adapter.claimEnrollmentOffer(), isFalse);
+    expect(adapter.session.status, AppLockStatus.unenrolled);
+    expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
+    expect(policy, 'disabled-v2');
+    expect(await adapter.canEnrollForDeviceTest(), isTrue);
+  });
 
   test(
     'enrollment persists through a fresh session and requires a new challenge',

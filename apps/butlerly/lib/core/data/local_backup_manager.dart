@@ -270,7 +270,9 @@ final class LocalBackupManager {
 
   Future<void> recoverInterruptedPortableBackupPublications({
     String? authorizedDestinationPath,
+    bool Function()? authorize,
   }) async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
     try {
       await _publicationRecovery.recover(
         Directory(path.dirname(database.persistenceDatabase.path)),
@@ -678,12 +680,14 @@ final class LocalBackupManager {
   }
 
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     Future<void> Function()? postActivationRefresh,
   }) => _runConsistently(() async {
     final incident = recoveryState.incident;
     if (incident == null) return;
 
     await EvidenceMutationLock.runExclusive(() async {
+      if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
       if (incident.retryCurrentState) {
         var currentStateValid = false;
         try {
@@ -739,12 +743,16 @@ final class LocalBackupManager {
   }
 
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     Future<void> Function()? postResetRefresh,
   }) => _runConsistently(() async {
     final incident = recoveryState.incident;
     if (incident == null) return;
 
-    await localDataManager.eraseAll(preserveRecoveryMarker: true);
+    await localDataManager.eraseAll(
+      preserveRecoveryMarker: true,
+      authorize: authorize,
+    );
     publicationRecoveryState.clear();
     try {
       if (postResetRefresh != null) await postResetRefresh();

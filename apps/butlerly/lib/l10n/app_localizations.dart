@@ -36,6 +36,8 @@ class AppLocalizations {
 
   static const _strings = <String, Map<String, String>>{
     'en': {
+      'appLockNotNow': 'Not now',
+      'appLockEnableAction': 'Enable App Lock',
       'appLockSettings': 'App Lock',
       'appLockEnabled': 'Require device verification',
       'appLockSettingsBody': 'Manage when Butlerly locks.',
@@ -1427,6 +1429,8 @@ class AppLocalizations {
       'subcategory': 'Subcategory',
     },
     'zh': {
+      'appLockNotNow': '暂不设置',
+      'appLockEnableAction': '启用应用锁',
       'appLockSettings': '应用锁',
       'appLockEnabled': '要求验证设备凭据',
       'appLockSettingsBody': '管理 Butlerly 的锁定时机。',
@@ -2593,6 +2597,8 @@ class AppLocalizations {
       'subcategory': '子类别',
     },
     'es': {
+      'appLockNotNow': 'Ahora no',
+      'appLockEnableAction': 'Activar bloqueo',
       'appLockSettings': 'Bloqueo de la aplicación',
       'appLockEnabled': 'Requerir verificación del dispositivo',
       'appLockSettingsBody': 'Configura cuándo se bloquea Butlerly.',

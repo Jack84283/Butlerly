@@ -175,6 +175,17 @@ final class MobileAppLock {
     }
   }
 
+  Future<bool> claimEnrollmentOffer() async {
+    if (!await canEnrollForDeviceTest()) return false;
+    try {
+      return await _channel.invokeMethod<bool>('claimEnrollmentOffer') == true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<bool> enrollForDeviceTest(String reason) async {
     if (_changingPolicy ||
         !deviceTestEnrollment ||

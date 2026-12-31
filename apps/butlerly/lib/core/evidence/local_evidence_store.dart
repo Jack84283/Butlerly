@@ -232,8 +232,12 @@ final class LocalEvidenceStore {
   /// directory without changing the source tree. This gives the user a
   /// durable safety copy before an optional destructive reset while preserving
   /// the original bytes for a later validated retry.
-  Future<Directory> exportStagedEvidenceRecovery(Directory destinationRoot) {
+  Future<Directory> exportStagedEvidenceRecovery(
+    Directory destinationRoot, {
+    bool Function()? authorize,
+  }) {
     return _runFinancialEvidenceMutation(() async {
+      if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
       final deleting = Directory(
         '${(await data.evidenceDirectory()).path}.deleting',
       );
@@ -1370,8 +1374,13 @@ final class LocalEvidenceStore {
     if (await staged.manifest.exists()) await staged.manifest.delete();
   }
 
-  Future<void> recoverStagedEvidenceDeletions() =>
-      _runFinancialEvidenceMutation(_recoverStagedEvidenceDeletionsUnlocked);
+  Future<void> recoverStagedEvidenceDeletions({bool Function()? authorize}) =>
+      _runFinancialEvidenceMutation(() {
+        if (authorize?.call() == false) {
+          throw const WorkspaceActionInterrupted();
+        }
+        return _recoverStagedEvidenceDeletionsUnlocked();
+      });
 
   /// Recovers staged deletions while the caller already owns the shared
   /// evidence mutation lock. Restore recovery uses this entry point so it can
