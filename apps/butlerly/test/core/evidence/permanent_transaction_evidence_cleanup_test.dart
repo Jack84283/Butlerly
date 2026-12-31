@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,7 @@ import 'package:butlerly/core/data/local_data_manager.dart';
 import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
+import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
 import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly_database/butlerly_database.dart';
@@ -586,6 +588,32 @@ void main() {
         issues.map((issue) => issue.fileName),
         isNot(contains(source.localFileName)),
       );
+      final blocker = Completer<void>();
+      final held = EvidenceMutationLock.runExclusive(() => blocker.future);
+      var authorized = true;
+      final queued = <Future<Object>>[
+        store.dismissPendingCaptureJournalIssue(
+          path.basename(journal.path),
+          captureKind: 'statement',
+          authorize: () => authorized,
+        ),
+        store.resolvePendingCaptureJournalIssue(
+          path.basename(journal.path),
+          captureKind: 'statement',
+          authorize: () => authorized,
+        ),
+        store.discardPendingGenericCapture(source, authorize: () => authorized),
+      ];
+      final assertions = [
+        for (final command in queued)
+          expectLater(command, throwsA(isA<WorkspaceActionInterrupted>())),
+      ];
+      authorized = false;
+      blocker.complete();
+      await held;
+      await Future.wait(assertions);
+      expect(await journal.exists(), isTrue);
+
       expect(
         await store.dismissPendingCaptureJournalIssue(
           path.basename(journal.path),

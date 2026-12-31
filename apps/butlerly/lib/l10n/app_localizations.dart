@@ -36,6 +36,8 @@ class AppLocalizations {
 
   static const _strings = <String, Map<String, String>>{
     'en': {
+      'appLockAppSwitcherPrivacy':
+          'App-switcher privacy stays on when background locking is off.',
       'appLockNotNow': 'Not now',
       'appLockEnableAction': 'Enable App Lock',
       'appLockSettings': 'App Lock',
@@ -1429,6 +1431,7 @@ class AppLocalizations {
       'subcategory': 'Subcategory',
     },
     'zh': {
+      'appLockAppSwitcherPrivacy': '关闭后台锁定后，应用切换器中的隐私保护仍然开启。',
       'appLockNotNow': '暂不设置',
       'appLockEnableAction': '启用应用锁',
       'appLockSettings': '应用锁',
@@ -2597,6 +2600,8 @@ class AppLocalizations {
       'subcategory': '子类别',
     },
     'es': {
+      'appLockAppSwitcherPrivacy':
+          'La privacidad en el selector de apps sigue activa aunque desactives el bloqueo en segundo plano.',
       'appLockNotNow': 'Ahora no',
       'appLockEnableAction': 'Activar bloqueo',
       'appLockSettings': 'Bloqueo de la aplicación',

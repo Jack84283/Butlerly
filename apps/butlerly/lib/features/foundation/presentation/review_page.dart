@@ -278,12 +278,18 @@ class _ReviewPageState extends State<ReviewPage> {
     DuplicateCandidateGroupStatus status, {
     TransactionId? selectedTransactionId,
   }) async {
-    final result = await _finance!.resolveDuplicateCandidateGroup!(
-      group.id,
-      status,
-      selectedTransactionId: selectedTransactionId,
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    final finance = _finance!;
+    final result = await AppLockWorkspace.runAuthorized(
+      authorized,
+      finance.consistencyGate,
+      () => finance.resolveDuplicateCandidateGroup!(
+        group.id,
+        status,
+        selectedTransactionId: selectedTransactionId,
+      ),
     );
-    if (!mounted) return;
+    if (!mounted || !authorized() || result == null) return;
     if (result is ApplicationFailure<void>) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
@@ -297,13 +303,15 @@ class _ReviewPageState extends State<ReviewPage> {
     _StatementDuplicateResolution resolution,
     TransactionId? selectedTransactionId,
   ) async {
-    final service = _finance?.statementServices;
-    if (service == null) return;
-    final ApplicationResult<dynamic> result;
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    final finance = _finance;
+    final service = finance?.statementServices;
+    if (service == null || !authorized()) return;
+    final Future<ApplicationResult<dynamic>> Function() command;
     switch (resolution) {
       case _StatementDuplicateResolution.link:
         if (selectedTransactionId == null) return;
-        result = await service.link(row, selectedTransactionId.value);
+        command = () => service.link(row, selectedTransactionId.value);
       case _StatementDuplicateResolution.create:
         var paymentSourceId = row.paymentSourceId;
         if (paymentSourceId == null) {
@@ -312,22 +320,28 @@ class _ReviewPageState extends State<ReviewPage> {
               ? source.value
               : null;
         }
-        if (paymentSourceId == null) {
-          if (mounted) {
-            ButlerlyToast.warning(
-              context,
-              context.l10n.text('statementPaymentSourceRequired'),
-            );
-          }
+        if (!mounted || !authorized()) return;
+        final sourceId = paymentSourceId;
+        if (sourceId == null) {
+          ButlerlyToast.warning(
+            context,
+            context.l10n.text('statementPaymentSourceRequired'),
+          );
           return;
         }
-        result = await service.save(row, paymentSourceId, allowCreateNew: true);
+        command = () => service.save(row, sourceId, allowCreateNew: true);
       case _StatementDuplicateResolution.defer:
-        result = await service.setDisposition(row, StatementRowStatus.deferred);
+        command = () =>
+            service.setDisposition(row, StatementRowStatus.deferred);
       case _StatementDuplicateResolution.skip:
-        result = await service.setDisposition(row, StatementRowStatus.skipped);
+        command = () => service.setDisposition(row, StatementRowStatus.skipped);
     }
-    if (!mounted) return;
+    final result = await AppLockWorkspace.runAuthorized(
+      authorized,
+      finance?.consistencyGate,
+      command,
+    );
+    if (!mounted || !authorized() || result == null) return;
     if (result is ApplicationFailure) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
@@ -342,10 +356,16 @@ class _ReviewPageState extends State<ReviewPage> {
   Future<void> _repairStatementDuplicateGroup(
     DuplicateCandidateGroup group,
   ) async {
-    final repair = _finance?.repairDuplicateCandidateGroup;
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    final finance = _finance;
+    final repair = finance?.repairDuplicateCandidateGroup;
     if (repair == null) return;
-    final result = await repair(group.id);
-    if (!mounted) return;
+    final result = await AppLockWorkspace.runAuthorized(
+      authorized,
+      finance?.consistencyGate,
+      () => repair(group.id),
+    );
+    if (!mounted || !authorized() || result == null) return;
     if (result is ApplicationFailure) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
@@ -360,9 +380,10 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 
   Future<bool> _close(ReviewItemDto item, {required bool dismiss}) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
     final finance = _finance;
-    if (finance == null) return false;
-    final ApplicationResult<dynamic> result;
+    if (finance == null || !authorized()) return false;
+    final Future<ApplicationResult<dynamic>> Function() command;
     if (item.issueId.startsWith('reconciliation-')) {
       final candidates = await finance.listReconciliationCandidates();
       final candidate =
@@ -372,15 +393,20 @@ class _ReviewPageState extends State<ReviewPage> {
                 .firstOrNull
           : null;
       if (candidate == null) return false;
-      result = dismiss
-          ? await finance.rejectReconciliation(candidate)
-          : await finance.confirmReconciliation(candidate);
+      command = dismiss
+          ? () => finance.rejectReconciliation(candidate)
+          : () => finance.confirmReconciliation(candidate);
     } else {
-      result = dismiss
-          ? await finance.dismissReviewIssue(item.transactionId, item.issueId)
-          : await finance.resolveReviewIssue(item.transactionId, item.issueId);
+      command = dismiss
+          ? () => finance.dismissReviewIssue(item.transactionId, item.issueId)
+          : () => finance.resolveReviewIssue(item.transactionId, item.issueId);
     }
-    if (!mounted) return false;
+    final result = await AppLockWorkspace.runAuthorized(
+      authorized,
+      finance.consistencyGate,
+      command,
+    );
+    if (!mounted || !authorized() || result == null) return false;
     if (result is ApplicationFailure) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return false;
@@ -1818,12 +1844,14 @@ class _NormalizationReviewCardState extends State<_NormalizationReviewCard> {
   }
 
   Future<void> _save() async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final preference = await widget.finance.loadUserPreference();
     if (preference is! ApplicationSuccess<UserPreference?> ||
         preference.value == null) {
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !authorized()) return;
     DecimalValue amount;
     try {
       amount = DecimalValue.parse(_controller.text.trim());
@@ -1831,11 +1859,15 @@ class _NormalizationReviewCardState extends State<_NormalizationReviewCard> {
       return;
     }
     setState(() => _saving = true);
-    final result = await widget.finance.confirmUserNormalizedAmount(
-      id: TransactionId(widget.item.transactionId),
-      normalized: Money(
-        amount: amount,
-        currency: preference.value!.baseCurrency,
+    final result = await AppLockWorkspace.runAuthorized(
+      authorized,
+      widget.finance.consistencyGate,
+      () => widget.finance.confirmUserNormalizedAmount(
+        id: TransactionId(widget.item.transactionId),
+        normalized: Money(
+          amount: amount,
+          currency: preference.value!.baseCurrency,
+        ),
       ),
     );
     if (result is ApplicationSuccess) notifyTransactionChanged();

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
 import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/design_system/components/butlerly_financial_input.dart';
+import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +26,52 @@ void _reportRaster(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('an unlocked command cannot start from the queue after relock', (
+    tester,
+  ) async {
+    final session = AppLockSession(
+      readPolicy: () async => const AppLockPolicy(),
+      authenticate: () =>
+          AppLockChallenge(result: Future.value(true), cancel: () async {}),
+      elapsedTime: () => Duration.zero,
+    );
+    addTearDown(session.dispose);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ButlerlyAppLockGate(
+          session: session,
+          unenrolledChild: const SizedBox.shrink(),
+          child: const Text('Review workspace'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unlock Butlerly'));
+    await tester.pumpAndSettle();
+    final authorized = AppLockWorkspace.authorizeCommand(
+      tester.element(find.text('Review workspace')),
+    );
+    final gate = AnalysisConsistencyGate();
+    final blocker = Completer<void>();
+    final held = gate.runExclusive(() => blocker.future);
+    var wrote = false;
+    final command = AppLockWorkspace.runAuthorized(authorized, gate, () async {
+      wrote = true;
+      return true;
+    });
+
+    session.lock();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unlock Butlerly'));
+    await tester.pumpAndSettle();
+    blocker.complete();
+    await held;
+    expect(await command, isNull);
+    expect(wrote, isFalse);
+  });
+
   testWidgets(
     'a device-lock signal keeps a background opt-out workspace concealed',
     (tester) async {

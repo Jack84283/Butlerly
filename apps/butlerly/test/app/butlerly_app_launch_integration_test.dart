@@ -80,7 +80,7 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
   });
 
-  testWidgets('enrolled app root withholds router pages until unlocked', (
+  testWidgets('enrolled app root withholds deep links until unlocked', (
     tester,
   ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -101,6 +101,15 @@ void main() {
     final launchScreen = find.byKey(const ValueKey('butlerly-launch-screen'));
     expect(launchScreen, findsNothing);
     expect(find.byType(Navigator), findsNothing);
+
+    appRouter.go('/privacy-data?section=backup');
+    await tester.pumpAndSettle();
+    expect(appRouter.routeInformationProvider.value.uri.path, '/privacy-data');
+    expect(find.byType(Navigator, skipOffstage: false), findsNothing);
+    expect(find.text('Unlock Butlerly'), findsOneWidget);
+    appRouter.go('/launch');
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Unlock Butlerly'));
     await tester.pump();
     expect(launchScreen, findsOneWidget);

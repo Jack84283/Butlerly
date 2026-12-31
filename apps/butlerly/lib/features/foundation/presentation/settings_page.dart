@@ -154,6 +154,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   onChanged: (value) => setSheetState(() => background = value),
                 ),
               ],
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ButlerlySpacing.standard,
+                ),
+                child: Text(context.l10n.text('appLockAppSwitcherPrivacy')),
+              ),
             ],
           ),
           actions: [
@@ -1109,22 +1115,25 @@ class _SettingsRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: ButlerlySpacing.standard,
-      vertical: ButlerlySpacing.xxs,
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: ButlerlySpacing.standard,
+        vertical: ButlerlySpacing.xxs,
+      ),
+      leading: _SettingsIcon(icon: _settingsIcon(context, icon)),
+      title: Text(
+        title,
+        style: titleStyle ?? Theme.of(context).textTheme.titleMedium,
+      ),
+      subtitle: Text(subtitle, style: _settingsSubtitleStyle(context)),
+      trailing: Icon(
+        _settingsIcon(context, Icons.chevron_right_rounded),
+        color: context.colors.tertiaryText,
+      ),
+      onTap: onTap,
     ),
-    leading: _SettingsIcon(icon: _settingsIcon(context, icon)),
-    title: Text(
-      title,
-      style: titleStyle ?? Theme.of(context).textTheme.titleMedium,
-    ),
-    subtitle: Text(subtitle, style: _settingsSubtitleStyle(context)),
-    trailing: Icon(
-      _settingsIcon(context, Icons.chevron_right_rounded),
-      color: context.colors.tertiaryText,
-    ),
-    onTap: onTap,
   );
 }
 
