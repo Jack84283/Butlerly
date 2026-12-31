@@ -50,6 +50,7 @@ void main() {
         database,
         documentsDirectory: documents,
         localEvidenceDirectory: evidence,
+        privateExportStaging: true,
       );
 
       final stagingRoot = Directory(path.join(root.path, '.export-staging'));
@@ -82,6 +83,58 @@ void main() {
       await manager.cleanupInterruptedExports();
       expect(await stagingRoot.exists(), isFalse);
       expect(await documents.list().toList(), isEmpty);
+    },
+  );
+
+  test(
+    'desktop export stages beside redirected Documents before publication',
+    () async {
+      final support = await Directory.systemTemp.createTemp(
+        'butlerly-support-',
+      );
+      addTearDown(() => support.delete(recursive: true));
+      final documents = await Directory.systemTemp.createTemp(
+        'butlerly-documents-',
+      );
+      addTearDown(() => documents.delete(recursive: true));
+      final evidence = Directory(path.join(support.path, 'evidence'))
+        ..createSync();
+      final database = LocalDatabase(
+        logger: AppLogger(),
+        factory: databaseFactoryFfi,
+        databaseDirectory: support.path,
+      );
+      await database.initialize();
+      addTearDown(database.close);
+      final manager = LocalDataManager(
+        database,
+        documentsDirectory: documents,
+        localEvidenceDirectory: evidence,
+      );
+
+      var checks = 0;
+      final result = await manager.exportAll(
+        authorize: () {
+          if (++checks == 1) return true;
+          final staged = documents.listSync().single as Directory;
+          expect(path.basename(staged.path), endsWith('.candidate'));
+          expect(
+            File(path.join(staged.path, 'butlerly-export.json')).existsSync(),
+            isTrue,
+          );
+          expect(
+            Directory(path.join(support.path, '.export-staging')).existsSync(),
+            isFalse,
+          );
+          return true;
+        },
+      );
+
+      expect(checks, 2);
+      expect(path.dirname(result.directory.path), documents.path);
+      expect(await documents.list().map((entry) => entry.path).toList(), [
+        result.directory.path,
+      ]);
     },
   );
 
@@ -558,6 +611,7 @@ void main() {
         documentsDirectory: documents,
         localEvidenceDirectory: evidence,
         clock: () => now,
+        privateExportStaging: true,
       );
       final timestamp = now.toIso8601String().replaceAll(':', '-');
       final staging = Directory(

@@ -22,14 +22,17 @@ final class LocalDataManager {
     Directory? localEvidenceDirectory,
     DateTime Function()? clock,
     AnalysisConsistencyGate? consistencyGate,
+    bool? privateExportStaging,
   }) : _documentsDirectory = documentsDirectory,
        _localEvidenceDirectory = localEvidenceDirectory,
        _clock = clock,
-       _consistencyGate = consistencyGate;
+       _consistencyGate = consistencyGate,
+       _privateExportStaging = privateExportStaging;
 
   final LocalDatabase database;
   final Directory? _documentsDirectory;
   final Directory? _localEvidenceDirectory;
+  final bool? _privateExportStaging;
   final DateTime Function()? _clock;
   final AnalysisConsistencyGate? _consistencyGate;
 
@@ -245,8 +248,18 @@ final class LocalDataManager {
       final destination = Directory(
         path.join(documents.path, 'Butlerly Export $timestamp'),
       );
-      final privateRoot = _exportStagingRoot;
-      final staging = Directory(path.join(privateRoot.path, timestamp));
+      final usePrivateStaging =
+          _privateExportStaging ?? (Platform.isIOS || Platform.isAndroid);
+      // Mobile Documents can be user-shared. Desktop stages beside the
+      // destination so the final rename also works with redirected Documents.
+      final staging = Directory(
+        usePrivateStaging
+            ? path.join(_exportStagingRoot.path, timestamp)
+            : path.join(
+                documents.path,
+                '.butlerly-export-$timestamp.candidate',
+              ),
+      );
       await _ensureFreshExportPath(destination);
       await _ensureFreshExportPath(staging);
       await staging.create(recursive: true);
