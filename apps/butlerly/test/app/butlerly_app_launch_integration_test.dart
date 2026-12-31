@@ -29,8 +29,8 @@ void main() {
       switch (call.method) {
         case 'readPolicy':
           return offered ? 'disabled-v2' : 'unenrolled';
-        case 'canEnroll':
-          return true;
+        case 'enrollmentAvailability':
+          return 'available';
         case 'claimEnrollmentOffer':
           if (offered) return false;
           return offered = true;

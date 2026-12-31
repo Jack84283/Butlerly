@@ -215,6 +215,86 @@ void main() {
     },
   );
 
+  for (final covered in [false, true]) {
+    testWidgets(
+      'exhausted foreground reads recover on explicit retry, covered=$covered',
+      (tester) async {
+        const channel = MethodChannel('butlerly/test_foreground_exhausted');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        _mockFrameViews();
+        var reads = 0;
+        var prompts = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'readPolicy':
+              return 'enrolled-v2:5:1';
+            case 'configurePrivacyCover':
+              return null;
+            case 'foregroundState':
+              if (++reads <= 3) throw PlatformException(code: 'not_ready');
+              return {'privacy': 1, 'deviceLock': 0, 'covered': covered};
+            case 'authenticate':
+              prompts++;
+              return false;
+            default:
+              throw StateError('Unexpected method: ${call.method}');
+          }
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final adapter = MobileAppLock(
+          elapsedTime: () => Duration.zero,
+          channel: channel,
+        );
+        addTearDown(adapter.session.dispose);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ButlerlyAppLockGate(
+              session: adapter.session,
+              mobileLock: adapter,
+              autoUnlockOnColdLaunch: true,
+              unenrolledChild: const SizedBox.shrink(),
+              child: const Text('Private workspace'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(reads, 3);
+        expect(prompts, 0);
+        expect(find.text('Try again'), findsOneWidget);
+        expect(
+          find.text('Private workspace', skipOffstage: false),
+          findsNothing,
+        );
+
+        if (covered) {
+          await _nativeForegroundEvent(channel, 'retryForeground');
+        } else {
+          await tester.tap(find.text('Try again'));
+        }
+        await tester.pumpAndSettle();
+        expect(reads, 4);
+        if (covered) {
+          expect(prompts, 0);
+          expect(find.byType(PlatformViewLink), findsOneWidget);
+          await _nativeForegroundEvent(channel, 'safeFramePresented', 4);
+          await tester.pumpAndSettle();
+        }
+        expect(prompts, 1);
+        expect(find.byType(PlatformViewLink), findsNothing);
+        expect(find.text('Try again'), findsNothing);
+        expect(find.text('Unlock Butlerly'), findsOneWidget);
+        expect(
+          find.text('Private workspace', skipOffstage: false),
+          findsNothing,
+        );
+      },
+    );
+  }
+
   testWidgets('native retry ignores stale frame acknowledgments', (
     tester,
   ) async {

@@ -36,13 +36,23 @@ class AppLocalizations {
 
   static const _strings = <String, Map<String, String>>{
     'en': {
+      'appLockOn': 'On',
+      'appLockOff': 'Off',
+      'appLockSetupBody':
+          'Use your device credentials to protect Butlerly when it opens or locks.',
+      'appLockSetDeviceCredential':
+          'Set a passcode, PIN or pattern in your device settings, then try again.',
+      'appLockUnsupportedAndroid': 'App Lock requires Android 11 or later.',
+      'appLockSetupUnavailable':
+          'Device verification is unavailable. Check your credentials in device settings, then try again.',
+      'appLockForegroundUnavailable':
+          'Butlerly could not verify that it is ready to resume.',
       'appLockAppSwitcherPrivacy':
           'App-switcher privacy stays on when background locking is off.',
       'appLockNotNow': 'Not now',
       'appLockEnableAction': 'Enable App Lock',
       'appLockSettings': 'App Lock',
       'appLockEnabled': 'Require device verification',
-      'appLockSettingsBody': 'Manage when Butlerly locks.',
       'appLockLaunchPolicy':
           'When enabled, opening Butlerly requires device verification.',
       'appLockIdleDelay': 'Lock after inactivity',
@@ -57,12 +67,9 @@ class AppLocalizations {
       'appLockNow': 'Lock Butlerly now',
       'appLockNowBody':
           'Verify your device credentials to reopen the workspace.',
-      'appLockDeviceTestSetup': 'Set up App Lock for device testing',
-      'appLockDeviceTestSetupBody':
-          'Use a disposable installation. Setup uses your device credentials.',
-      'appLockDeviceTestReason':
+      'appLockSetupReason':
           'Verify your device credentials to set up App Lock.',
-      'appLockDeviceTestIncomplete': 'App Lock setup was not completed.',
+      'appLockSetupIncomplete': 'App Lock setup was not completed.',
       'appLockResumeCsv': 'Resume file import',
       'appLockReviewCsv': 'Review selected file',
       'appLockDraftTransactionChanged':
@@ -1431,12 +1438,18 @@ class AppLocalizations {
       'subcategory': 'Subcategory',
     },
     'zh': {
+      'appLockOn': '已开启',
+      'appLockOff': '已关闭',
+      'appLockSetupBody': 'Butlerly 打开或锁定时，使用设备凭据保护您的数据。',
+      'appLockSetDeviceCredential': '请在设备设置中设置密码、PIN 码或图案，然后重试。',
+      'appLockUnsupportedAndroid': '应用锁需要 Android 11 或更高版本。',
+      'appLockSetupUnavailable': '无法验证设备。请在设备设置中检查凭据，然后重试。',
+      'appLockForegroundUnavailable': 'Butlerly 无法确认可以安全恢复。',
       'appLockAppSwitcherPrivacy': '关闭后台锁定后，应用切换器中的隐私保护仍然开启。',
       'appLockNotNow': '暂不设置',
       'appLockEnableAction': '启用应用锁',
       'appLockSettings': '应用锁',
       'appLockEnabled': '要求验证设备凭据',
-      'appLockSettingsBody': '管理 Butlerly 的锁定时机。',
       'appLockLaunchPolicy': '开启后，打开 Butlerly 需要验证设备凭据。',
       'appLockIdleDelay': '无操作后锁定',
       'appLockOneMinute': '1 分钟',
@@ -1447,10 +1460,8 @@ class AppLocalizations {
       'appLockUnlockHelp': '请使用设备凭据。如果无法验证，请在设备设置中检查凭据，然后重试。',
       'appLockNow': '立即锁定 Butlerly',
       'appLockNowBody': '验证设备凭据后重新打开工作区。',
-      'appLockDeviceTestSetup': '为设备测试设置应用锁',
-      'appLockDeviceTestSetupBody': '请使用可丢弃的测试安装。设置时将验证设备凭据。',
-      'appLockDeviceTestReason': '验证设备凭据以设置应用锁。',
-      'appLockDeviceTestIncomplete': '应用锁设置未完成。',
+      'appLockSetupReason': '验证设备凭据以设置应用锁。',
+      'appLockSetupIncomplete': '应用锁设置未完成。',
       'appLockResumeCsv': '继续导入文件',
       'appLockReviewCsv': '检查所选文件',
       'appLockDraftTransactionChanged': '此交易已更改。请关闭此草稿并打开最新的交易进行编辑。',
@@ -2600,13 +2611,24 @@ class AppLocalizations {
       'subcategory': '子类别',
     },
     'es': {
+      'appLockOn': 'Activado',
+      'appLockOff': 'Desactivado',
+      'appLockSetupBody':
+          'Usa las credenciales de tu dispositivo para proteger Butlerly al abrirse o bloquearse.',
+      'appLockSetDeviceCredential':
+          'Configura un código, PIN o patrón en los ajustes del dispositivo y vuelve a intentarlo.',
+      'appLockUnsupportedAndroid':
+          'El bloqueo de la app requiere Android 11 o posterior.',
+      'appLockSetupUnavailable':
+          'La verificación del dispositivo no está disponible. Comprueba tus credenciales en los ajustes y vuelve a intentarlo.',
+      'appLockForegroundUnavailable':
+          'Butlerly no pudo comprobar que puede reanudarse de forma segura.',
       'appLockAppSwitcherPrivacy':
           'La privacidad en el selector de apps sigue activa aunque desactives el bloqueo en segundo plano.',
       'appLockNotNow': 'Ahora no',
       'appLockEnableAction': 'Activar bloqueo',
       'appLockSettings': 'Bloqueo de la aplicación',
       'appLockEnabled': 'Requerir verificación del dispositivo',
-      'appLockSettingsBody': 'Configura cuándo se bloquea Butlerly.',
       'appLockLaunchPolicy':
           'Al activarlo, abrir Butlerly requiere verificar el dispositivo.',
       'appLockIdleDelay': 'Bloquear por inactividad',
@@ -2621,13 +2643,9 @@ class AppLocalizations {
       'appLockNow': 'Bloquear Butlerly ahora',
       'appLockNowBody':
           'Verifica las credenciales del dispositivo para volver a abrir el espacio de trabajo.',
-      'appLockDeviceTestSetup': 'Configurar el bloqueo para pruebas',
-      'appLockDeviceTestSetupBody':
-          'Usa una instalación desechable. La configuración verifica las credenciales del dispositivo.',
-      'appLockDeviceTestReason':
+      'appLockSetupReason':
           'Verifica las credenciales del dispositivo para configurar el bloqueo.',
-      'appLockDeviceTestIncomplete':
-          'La configuración del bloqueo no se completó.',
+      'appLockSetupIncomplete': 'La configuración del bloqueo no se completó.',
       'appLockResumeCsv': 'Reanudar importación de archivo',
       'appLockReviewCsv': 'Revisar archivo seleccionado',
       'appLockDraftTransactionChanged':

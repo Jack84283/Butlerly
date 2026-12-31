@@ -38,6 +38,7 @@ import java.nio.file.Files
 internal class MobileAppLock(private val activity: MainActivity) {
     private val policyFile by lazy { File(activity.noBackupFilesDir, "app-lock-policy") }
     private val policyPattern = Regex("enrolled-v2:(1|5|15|30):([01])")
+    private var acceptanceEnrollmentEnabled = false
     private var foreground = false
     private var active: Challenge? = null
     private var privacyAttached = false
@@ -46,6 +47,9 @@ internal class MobileAppLock(private val activity: MainActivity) {
     private var deviceLockEpoch = 0
     private var expectedAttempt: Int? = null
     private var retryButton: Button? = null
+    private val showRetry = Runnable {
+        if (foreground && activity.hasWindowFocus()) retryButton?.visibility = View.VISIBLE
+    }
     private var coverLogo: Bitmap? = null
     private var coverBackground: Int? = null
     private var coverForeground: Int? = null
@@ -133,14 +137,19 @@ internal class MobileAppLock(private val activity: MainActivity) {
     }
 
     private fun updateRetry() {
-        retryButton?.visibility =
-            if (foreground && activity.hasWindowFocus()) View.VISIBLE else View.INVISIBLE
+        val button = retryButton ?: return
+        button.removeCallbacks(showRetry)
+        button.visibility = View.INVISIBLE
+        if (foreground && activity.hasWindowFocus()) {
+            // Recovery affordance only. Never use a timeout to reveal a frame.
+            button.postDelayed(showRetry, 2_000)
+        }
     }
 
     private fun conceal() {
         privacyEpoch++
         expectedAttempt = null
-        retryButton?.visibility = View.INVISIBLE
+        updateRetry()
         if (!privacyAttached || cover != null) return
         val decor = activity.window.decorView as? ViewGroup ?: return
         val content = decor.findViewById<View>(android.R.id.content)
@@ -169,6 +178,7 @@ internal class MobileAppLock(private val activity: MainActivity) {
             visibility = View.INVISIBLE
             setOnClickListener {
                 if (this@MobileAppLock.foreground && activity.hasWindowFocus() && cover != null) {
+                    updateRetry()
                     channel.invokeMethod("retryForeground", null)
                 }
             }
@@ -191,6 +201,7 @@ internal class MobileAppLock(private val activity: MainActivity) {
         trace("safe frame accepted")
         (shield.parent as? ViewGroup)?.removeView(shield)
         cover = null
+        retryButton?.removeCallbacks(showRetry)
         retryButton = null
         expectedAttempt = null
         contentAccessibility?.let { previous ->
@@ -232,9 +243,19 @@ internal class MobileAppLock(private val activity: MainActivity) {
             } catch (_: SecurityException) {
                 result.error("policy_unavailable", null, null)
             }
-            "canEnroll" -> result.success(debuggable() && deviceOwnerAvailable())
+            "enableAcceptanceEnrollment" -> {
+                // The bundled Dart entrypoint opts in from its compile-time define.
+                acceptanceEnrollmentEnabled = true
+                result.success(null)
+            }
+            "enrollmentAvailability" -> result.success(when {
+                !acceptanceEnrollmentEnabled -> "unavailable"
+                Build.VERSION.SDK_INT < 30 -> "unsupported"
+                deviceOwnerAvailable() -> "available"
+                else -> "deviceCredential"
+            })
             "claimEnrollmentOffer" -> try {
-                if (foreground && active == null && debuggable() &&
+                if (foreground && active == null && acceptanceEnrollmentEnabled &&
                     deviceOwnerAvailable() && readPolicy() == "unenrolled") {
                     savePolicy("disabled-v2")
                     result.success(true)
@@ -316,7 +337,7 @@ internal class MobileAppLock(private val activity: MainActivity) {
             val current = readPolicy()
             val old = policyPattern.matchEntire(current)
             val enroll = call.method == "enroll"
-            if ((enroll && (!debuggable() || old != null)) || (!enroll && old == null)) {
+            if ((enroll && (!acceptanceEnrollmentEnabled || old != null)) || (!enroll && old == null)) {
                 result.success(false)
                 return
             }

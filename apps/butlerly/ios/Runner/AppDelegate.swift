@@ -554,6 +554,7 @@ private final class MobileAppLock: NSObject {
       background = parts[2] == "1"
     }
   }
+  private var acceptanceEnrollmentEnabled = false
   private var active: Challenge?
   private var privacyAttached = false
   private var privacyEpoch = 0
@@ -561,6 +562,7 @@ private final class MobileAppLock: NSObject {
   private var privacyCover: UIView?
   private var expectedAttempt: Int?
   private var retryButton: UIButton?
+  private var showRetry: DispatchWorkItem?
   private var coverBackground = UIColor.systemBackground
   private var coverForeground = UIColor.label
   private var retryLabel = "Try again"
@@ -617,11 +619,26 @@ private final class MobileAppLock: NSObject {
       } catch {
         result(FlutterError(code: "policy_unavailable", message: nil, details: nil))
       }
-    case "canEnroll":
-      result(debugEnrollment && LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))
+    case "enableAcceptanceEnrollment":
+      // The bundled Dart entrypoint opts in from its compile-time define.
+      acceptanceEnrollmentEnabled = true
+      result(nil)
+    case "enrollmentAvailability":
+      guard acceptanceEnrollmentEnabled else {
+        result("unavailable")
+        return
+      }
+      var error: NSError?
+      if LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) {
+        result("available")
+      } else if error?.code == LAError.passcodeNotSet.rawValue {
+        result("deviceCredential")
+      } else {
+        result("unavailable")
+      }
     case "claimEnrollmentOffer":
       do {
-        guard debugEnrollment, active == nil,
+        guard acceptanceEnrollmentEnabled, active == nil,
               UIApplication.shared.applicationState == .active,
               LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil),
               try readPolicy() == "unenrolled" else {
@@ -655,6 +672,7 @@ private final class MobileAppLock: NSObject {
   @objc private func concealScene(_ notification: Notification) {
     privacyEpoch += 1
     expectedAttempt = nil
+    showRetry?.cancel()
     retryButton?.isHidden = true
     guard privacyAttached, privacyCover == nil,
           let scene = notification.object as? UIWindowScene,
@@ -719,11 +737,25 @@ private final class MobileAppLock: NSObject {
     guard privacyCover?.window?.windowScene === notification.object as? UIWindowScene else { return }
     resumedAt = ProcessInfo.processInfo.systemUptime
     trace("scene activated")
-    retryButton?.isHidden = false
+    scheduleRetry()
+  }
+
+  private func scheduleRetry() {
+    showRetry?.cancel()
+    retryButton?.isHidden = true
+    let work = DispatchWorkItem { [weak self] in
+      guard let self,
+            self.privacyCover?.window?.windowScene?.activationState == .foregroundActive else { return }
+      self.retryButton?.isHidden = false
+    }
+    showRetry = work
+    // A watchdog only for the recovery action, never a delay before reveal.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
   }
 
   @objc private func retryForeground() {
     guard privacyCover?.window?.windowScene?.activationState == .foregroundActive else { return }
+    scheduleRetry()
     channel?.invokeMethod("retryForeground", arguments: nil)
   }
 
@@ -739,6 +771,7 @@ private final class MobileAppLock: NSObject {
     trace("safe frame accepted")
     cover.removeFromSuperview()
     privacyCover = nil
+    showRetry?.cancel()
     retryButton = nil
     expectedAttempt = nil
     workspaceView?.accessibilityElementsHidden = workspaceAccessibilityHidden
@@ -761,14 +794,6 @@ private final class MobileAppLock: NSObject {
     let now = ProcessInfo.processInfo.systemUptime
     NSLog("ButlerlyAppLock %@ epoch=%d elapsedMs=%.0f sinceResumeMs=%.0f",
           event, privacyEpoch, now * 1000, (now - resumedAt) * 1000)
-    #endif
-  }
-
-  private var debugEnrollment: Bool {
-    #if DEBUG
-    return true
-    #else
-    return false
     #endif
   }
 
@@ -811,7 +836,7 @@ private final class MobileAppLock: NSObject {
   private func authorize(_ method: String, id: Int, reason: String, policy: String?, result: @escaping FlutterResult) {
     let enroll = method == "enroll"
     guard active == nil, UIApplication.shared.applicationState == .active,
-          !enroll || debugEnrollment else {
+          !enroll || acceptanceEnrollmentEnabled else {
       result(false)
       return
     }

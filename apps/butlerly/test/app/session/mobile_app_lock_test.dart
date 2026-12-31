@@ -31,6 +31,7 @@ void main() {
   }) async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
+      if (call.method == 'enableAcceptanceEnrollment') return null;
       return respond(call);
     });
     final adapter = MobileAppLock(
@@ -49,9 +50,12 @@ void main() {
       final adapter = await register((call) => 'unenrolled');
       expect(services<MobileAppLock>(), same(adapter));
       expect(services<AppLockSession>().status, AppLockStatus.unenrolled);
-      expect(await adapter.canEnrollForDeviceTest(), isFalse);
+      expect(
+        await adapter.enrollmentAvailability(),
+        AppLockEnrollmentAvailability.unavailable,
+      );
       expect(await adapter.claimEnrollmentOffer(), isFalse);
-      expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
+      expect(await adapter.enroll('Set up'), isFalse);
       expect(calls.map((call) => call.method), ['readPolicy']);
     },
   );
@@ -61,7 +65,7 @@ void main() {
     final adapter = await register(
       (call) => switch (call.method) {
         'readPolicy' => policy,
-        'canEnroll' => true,
+        'enrollmentAvailability' => 'available',
         'claimEnrollmentOffer' when policy == 'unenrolled' => (() {
           policy = 'disabled-v2';
           return true;
@@ -76,9 +80,12 @@ void main() {
     expect(await adapter.claimEnrollmentOffer(), isTrue);
     expect(await adapter.claimEnrollmentOffer(), isFalse);
     expect(adapter.session.status, AppLockStatus.unenrolled);
-    expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
+    expect(await adapter.enroll('Set up'), isFalse);
     expect(policy, 'disabled-v2');
-    expect(await adapter.canEnrollForDeviceTest(), isTrue);
+    expect(
+      await adapter.enrollmentAvailability(),
+      AppLockEnrollmentAvailability.available,
+    );
   });
 
   test(
@@ -88,7 +95,7 @@ void main() {
       final adapter = await register(
         (call) => switch (call.method) {
           'readPolicy' => policy,
-          'canEnroll' => true,
+          'enrollmentAvailability' => 'available',
           'enroll' => (() {
             policy = 'enrolled-v1';
             return true;
@@ -99,8 +106,11 @@ void main() {
         deviceTestEnrollment: true,
       );
 
-      expect(await adapter.canEnrollForDeviceTest(), isTrue);
-      expect(await adapter.enrollForDeviceTest('Set up test App Lock'), isTrue);
+      expect(
+        await adapter.enrollmentAvailability(),
+        AppLockEnrollmentAvailability.available,
+      );
+      expect(await adapter.enroll('Set up test App Lock'), isTrue);
       expect(adapter.session.canShowWorkspace, isFalse);
       await adapter.session.unlock();
       expect(adapter.session.canShowWorkspace, isTrue);
@@ -112,7 +122,10 @@ void main() {
       await services.reset();
       final restarted = await register((call) => policy);
       expect(restarted.session.status, AppLockStatus.locked);
-      expect(await restarted.canEnrollForDeviceTest(), isFalse);
+      expect(
+        await restarted.enrollmentAvailability(),
+        AppLockEnrollmentAvailability.unavailable,
+      );
     },
   );
 
@@ -125,9 +138,13 @@ void main() {
       },
       deviceTestEnrollment: true,
     );
-    expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
+    expect(await adapter.enroll('Set up'), isFalse);
     expect(adapter.session.status, AppLockStatus.unenrolled);
-    expect(calls.map((call) => call.method), ['readPolicy', 'enroll']);
+    expect(calls.map((call) => call.method), [
+      'enableAcceptanceEnrollment',
+      'readPolicy',
+      'enroll',
+    ]);
   });
 
   test(
@@ -138,9 +155,15 @@ void main() {
         deviceTestEnrollment: true,
         elapsedTime: null,
       );
-      expect(await adapter.canEnrollForDeviceTest(), isFalse);
-      expect(await adapter.enrollForDeviceTest('Set up'), isFalse);
-      expect(calls.map((call) => call.method), ['readPolicy']);
+      expect(
+        await adapter.enrollmentAvailability(),
+        AppLockEnrollmentAvailability.unavailable,
+      );
+      expect(await adapter.enroll('Set up'), isFalse);
+      expect(calls.map((call) => call.method), [
+        'enableAcceptanceEnrollment',
+        'readPolicy',
+      ]);
     },
   );
 

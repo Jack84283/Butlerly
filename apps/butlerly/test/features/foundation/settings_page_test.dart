@@ -33,6 +33,79 @@ void main() {
     ),
   );
 
+  for (final available in [true, false]) {
+    testWidgets(
+      'the opted-in App Lock setting is visible while off, available=$available',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const channel = MethodChannel('test/settings-acceptance-enrollment');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        var verified = false;
+        var optIn = false;
+        var enrollmentRequests = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'enableAcceptanceEnrollment':
+              optIn = true;
+              return null;
+            case 'readPolicy':
+              return verified ? 'enrolled-v2:5:1' : 'unenrolled';
+            case 'enrollmentAvailability':
+              expect(optIn, isTrue);
+              return available ? 'available' : 'deviceCredential';
+            case 'enroll':
+              expect(optIn, isTrue);
+              enrollmentRequests++;
+              return verified = true;
+            default:
+              throw StateError('Unexpected method: ${call.method}');
+          }
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final lock = MobileAppLock(
+          elapsedTime: () => Duration.zero,
+          deviceTestEnrollment: true,
+          channel: channel,
+        );
+        await lock.registerWith(services);
+        lock.session.setVisibility(AppLockVisibility.active);
+        addTearDown(() async {
+          await services.unregister<MobileAppLock>();
+          await services.unregister<AppLockSession>();
+        });
+        await tester.pumpWidget(app());
+        await tester.pumpAndSettle();
+        expect(find.text('Off'), findsOneWidget);
+        final settings = find.text('App Lock');
+        await tester.ensureVisible(settings);
+        await tester.tap(settings);
+        await tester.pumpAndSettle();
+        expect(enrollmentRequests, 0);
+
+        if (available) {
+          await tester.tap(find.text('Enable App Lock'));
+          await tester.pumpAndSettle();
+          expect(enrollmentRequests, 1);
+          expect(lock.session.status, AppLockStatus.locked);
+          expect(lock.session.canShowWorkspace, isFalse);
+        } else {
+          expect(
+            find.textContaining('Set a passcode, PIN or pattern'),
+            findsOneWidget,
+          );
+          expect(find.text('Enable App Lock'), findsNothing);
+          await tester.tap(find.text('Done'));
+          await tester.pumpAndSettle();
+          expect(lock.session.status, AppLockStatus.unenrolled);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'App Lock explains app-switcher privacy with background lock off',
     (tester) async {

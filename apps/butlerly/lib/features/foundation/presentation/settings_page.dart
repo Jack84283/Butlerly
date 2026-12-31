@@ -45,9 +45,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   late final MobileAppLock? _mobileLock = services.isRegistered<MobileAppLock>()
       ? services<MobileAppLock>()
       : null;
-  late final Future<bool>? _canEnrollAppLock = _mobileLock
-      ?.canEnrollForDeviceTest();
-
   Widget? _appLockRow() {
     final mobileLock = _mobileLock;
     if (mobileLock == null) return null;
@@ -58,7 +55,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _SettingsRow(
             icon: Icons.shield_outlined,
             title: context.l10n.text('appLockSettings'),
-            subtitle: context.l10n.text('appLockSettingsBody'),
+            subtitle: context.l10n.text('appLockOn'),
             onTap: () => unawaited(_editAppLock(mobileLock)),
           ),
           _SettingsRow(
@@ -71,33 +68,64 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       );
     }
     if (!mobileLock.deviceTestEnrollment) return null;
-    return FutureBuilder<bool>(
-      future: _canEnrollAppLock,
-      builder: (context, snapshot) => snapshot.data == true
-          ? _SettingsRow(
-              icon: Icons.lock_outline,
-              title: context.l10n.text('appLockDeviceTestSetup'),
-              subtitle: context.l10n.text('appLockDeviceTestSetupBody'),
-              onTap: () async {
-                if (_enrollingAppLock) return;
-                _enrollingAppLock = true;
-                try {
-                  final enrolled = await mobileLock.enrollForDeviceTest(
-                    context.l10n.text('appLockDeviceTestReason'),
-                  );
-                  if (!enrolled && context.mounted) {
-                    ButlerlyToast.transientError(
-                      context,
-                      context.l10n.text('appLockDeviceTestIncomplete'),
-                    );
-                  }
-                } finally {
-                  _enrollingAppLock = false;
-                }
-              },
-            )
-          : const SizedBox.shrink(),
+    return _SettingsRow(
+      icon: Icons.lock_outline,
+      title: context.l10n.text('appLockSettings'),
+      subtitle: context.l10n.text('appLockOff'),
+      onTap: () => unawaited(_enableAppLock(mobileLock)),
     );
+  }
+
+  Future<void> _enableAppLock(MobileAppLock mobileLock) async {
+    if (_enrollingAppLock) return;
+    _enrollingAppLock = true;
+    try {
+      final availability = await mobileLock.enrollmentAvailability();
+      if (!mounted) return;
+      final strings = context.l10n;
+      if (availability != AppLockEnrollmentAvailability.available) {
+        final guidance = switch (availability) {
+          AppLockEnrollmentAvailability.deviceCredential =>
+            'appLockSetDeviceCredential',
+          AppLockEnrollmentAvailability.unsupported =>
+            'appLockUnsupportedAndroid',
+          _ => 'appLockSetupUnavailable',
+        };
+        await showButlerlyBottomSheet<void>(
+          context: context,
+          builder: (sheetContext) => ButlerlySheet(
+            title: Text(strings.text('appLockSettings')),
+            content: Text(strings.text(guidance)),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(sheetContext),
+                child: Text(strings.text('done')),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      final enable = await showButlerlyConfirmationSheet(
+        context: context,
+        title: strings.text('appLockSettings'),
+        message: strings.text('appLockSetupBody'),
+        cancelLabel: strings.text('cancel'),
+        confirmLabel: strings.text('appLockEnableAction'),
+      );
+      if (!mounted || enable != true) return;
+      final enrolled = await mobileLock.enroll(
+        strings.text('appLockSetupReason'),
+      );
+      if (!enrolled && mounted) {
+        ButlerlyToast.transientError(
+          context,
+          strings.text('appLockSetupIncomplete'),
+        );
+      }
+    } finally {
+      _enrollingAppLock = false;
+    }
   }
 
   Future<void> _editAppLock(MobileAppLock mobileLock) async {

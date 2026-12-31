@@ -48,8 +48,27 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   int _deviceLockEpoch = 0;
   ({int epoch, int attempt})? _safeFrame;
   bool _resumed = false;
+  bool _foregroundFailed = false;
+  bool _foregroundRetrying = false;
+
+  void _retryForeground() {
+    final mobileLock = widget.mobileLock;
+    if (mobileLock == null ||
+        !_resumed ||
+        !_foregroundFailed ||
+        _foregroundRetrying) {
+      return;
+    }
+    unawaited(_reconcileForeground(mobileLock));
+  }
 
   Future<void> _reconcileForeground(MobileAppLock mobileLock) async {
+    if (_foregroundFailed || _safeFrame != null) {
+      setState(() {
+        _foregroundRetrying = true;
+        _safeFrame = null;
+      });
+    }
     for (var retry = 0; retry < 3; retry++) {
       final attempt = mobileLock.beginForegroundAttempt();
       _foregroundAttempt = attempt;
@@ -62,11 +81,19 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
       _deviceLockEpoch = state.deviceLockEpoch;
       widget.session.setVisibility(AppLockVisibility.active);
       setState(() {
+        _foregroundFailed = false;
+        _foregroundRetrying = false;
         _safeFrame = state.covered
             ? (epoch: state.epoch, attempt: attempt)
             : null;
       });
       return;
+    }
+    if (mounted && _resumed) {
+      setState(() {
+        _foregroundFailed = true;
+        _foregroundRetrying = false;
+      });
     }
   }
 
@@ -74,7 +101,6 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     final mobileLock = widget.mobileLock;
     if (!mounted || !_resumed || mobileLock == null) return;
     if (call.method == 'retryForeground') {
-      setState(() => _safeFrame = null);
       unawaited(_reconcileForeground(mobileLock));
     } else if (call.method == 'safeFramePresented' &&
         call.arguments == _safeFrame?.attempt) {
@@ -97,7 +123,12 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   }
 
   void _scheduleColdUnlock(AppLockSession session) {
-    if (!_offerColdUnlock || _coldUnlockScheduled || _safeFrame != null) return;
+    if (!_offerColdUnlock ||
+        _coldUnlockScheduled ||
+        _safeFrame != null ||
+        _foregroundFailed) {
+      return;
+    }
     if (session.status != AppLockStatus.loading &&
         session.status != AppLockStatus.locked) {
       _offerColdUnlock = false;
@@ -142,6 +173,8 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     _resumed = state == AppLifecycleState.resumed;
     _foregroundAttempt = null;
     _safeFrame = null;
+    _foregroundFailed = false;
+    _foregroundRetrying = false;
     final mobileLock = widget.mobileLock;
     if (_resumed && mobileLock != null) {
       unawaited(_reconcileForeground(mobileLock));
@@ -191,7 +224,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
       children: [
         // A covered, still-authorized workspace can resume in place. An
         // actual lock removes it and invalidates pending confirmations.
-        if (unenrolled) widget.unenrolledChild,
+        if (unenrolled && !_foregroundFailed) widget.unenrolledChild,
         if (!unenrolled && session.status == AppLockStatus.unlocked)
           Offstage(
             key: ObjectKey(session.workspaceGeneration),
@@ -223,7 +256,8 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
               ),
             ),
           ),
-        if (!unenrolled && !visible) _buildCover(context, session),
+        if (_foregroundFailed || (!unenrolled && !visible))
+          _buildCover(context, session),
         if (frame != null)
           Positioned(
             top: 0,
@@ -242,14 +276,16 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
 
   Widget _buildCover(BuildContext context, AppLockSession session) {
     final strings = AppLocalizations.of(context);
-    final locked = session.status == AppLockStatus.locked;
+    final locked = session.status == AppLockStatus.locked && !_foregroundFailed;
     final authenticating = session.status == AppLockStatus.authenticating;
-    final message = switch (session.status) {
-      AppLockStatus.loading => 'loading',
-      AppLockStatus.unavailable => 'appLockUnavailable',
-      AppLockStatus.authenticating => 'appLockAuthenticating',
-      _ => 'appLockTitle',
-    };
+    final message = _foregroundFailed
+        ? 'appLockForegroundUnavailable'
+        : switch (session.status) {
+            AppLockStatus.loading => 'loading',
+            AppLockStatus.unavailable => 'appLockUnavailable',
+            AppLockStatus.authenticating => 'appLockAuthenticating',
+            _ => 'appLockTitle',
+          };
     return Scaffold(
       backgroundColor: context.colors.background,
       body: ButlerlyResponsiveBody(
@@ -283,10 +319,15 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
                       child: Text(strings.text('appLockUnlock')),
                     ),
                   ],
-                  if (session.status == AppLockStatus.unavailable) ...[
+                  if (_foregroundFailed ||
+                      session.status == AppLockStatus.unavailable) ...[
                     const SizedBox(height: ButlerlySpacing.md),
                     FilledButton(
-                      onPressed: session.retryPolicyLoad,
+                      onPressed: _foregroundRetrying
+                          ? null
+                          : (_foregroundFailed
+                                ? _retryForeground
+                                : session.retryPolicyLoad),
                       child: Text(strings.text('tryAgain')),
                     ),
                   ],

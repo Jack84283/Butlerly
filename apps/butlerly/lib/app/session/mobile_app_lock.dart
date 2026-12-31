@@ -7,6 +7,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 
+enum AppLockEnrollmentAvailability {
+  available,
+  deviceCredential,
+  unsupported,
+  unavailable,
+}
+
 /// Bridges the registered mobile app session to installation-local policy and
 /// native device-owner authentication.
 final class MobileAppLock {
@@ -30,9 +37,9 @@ final class MobileAppLock {
     }
     return MobileAppLock(
       elapsedTime: mobileAppLockClock(platform),
-      deviceTestEnrollment:
-          kDebugMode &&
-          const bool.fromEnvironment('BUTLERLY_APP_LOCK_DEVICE_TEST'),
+      deviceTestEnrollment: const bool.fromEnvironment(
+        'BUTLERLY_APP_LOCK_DEVICE_TEST',
+      ),
     );
   }
 
@@ -99,6 +106,18 @@ final class MobileAppLock {
   }
 
   Future<void> registerWith(GetIt services) async {
+    if (deviceTestEnrollment) {
+      // This decision comes from the compiled Dart entry point, never from
+      // local preferences, a route, or an external intent. Native enrollment
+      // defaults off until the trusted engine explicitly opts in.
+      try {
+        await _channel.invokeMethod<void>('enableAcceptanceEnrollment');
+      } on PlatformException {
+        // The native capability check remains unavailable.
+      } on MissingPluginException {
+        // An incompatible native binary cannot enroll.
+      }
+    }
     await session.initialize();
     services.registerSingleton(this);
     services.registerSingleton<AppLockSession>(
@@ -180,23 +199,33 @@ final class MobileAppLock {
     );
   }
 
-  Future<bool> canEnrollForDeviceTest() async {
+  Future<AppLockEnrollmentAvailability> enrollmentAvailability() async {
     if (!deviceTestEnrollment ||
         session.status != AppLockStatus.unenrolled ||
         session.elapsedTime == null) {
-      return false;
+      return AppLockEnrollmentAvailability.unavailable;
     }
     try {
-      return await _channel.invokeMethod<bool>('canEnroll') == true;
+      final status = await _channel.invokeMethod<String>(
+        'enrollmentAvailability',
+      );
+      return AppLockEnrollmentAvailability.values.byName(
+        status ?? 'unavailable',
+      );
     } on PlatformException {
-      return false;
+      return AppLockEnrollmentAvailability.unavailable;
     } on MissingPluginException {
-      return false;
+      return AppLockEnrollmentAvailability.unavailable;
+    } on ArgumentError {
+      return AppLockEnrollmentAvailability.unavailable;
     }
   }
 
   Future<bool> claimEnrollmentOffer() async {
-    if (!await canEnrollForDeviceTest()) return false;
+    if (await enrollmentAvailability() !=
+        AppLockEnrollmentAvailability.available) {
+      return false;
+    }
     try {
       return await _channel.invokeMethod<bool>('claimEnrollmentOffer') == true;
     } on PlatformException {
@@ -206,7 +235,7 @@ final class MobileAppLock {
     }
   }
 
-  Future<bool> enrollForDeviceTest(String reason) async {
+  Future<bool> enroll(String reason) async {
     if (_changingPolicy ||
         !deviceTestEnrollment ||
         session.status != AppLockStatus.unenrolled ||

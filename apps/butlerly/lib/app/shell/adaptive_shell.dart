@@ -147,12 +147,12 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         return;
       }
       if (!mounted || widget.location != '/') return;
-      final reason = context.l10n.text('appLockDeviceTestReason');
+      final reason = context.l10n.text('appLockSetupReason');
       final enable = await showButlerlyBottomSheet<bool>(
         context: context,
         builder: (sheetContext) => ButlerlySheet(
-          title: Text(sheetContext.l10n.text('appLockDeviceTestSetup')),
-          content: Text(sheetContext.l10n.text('appLockDeviceTestSetupBody')),
+          title: Text(sheetContext.l10n.text('appLockSettings')),
+          content: Text(sheetContext.l10n.text('appLockSetupBody')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(sheetContext, false),
@@ -166,7 +166,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         ),
       );
       if (mounted && enable == true) {
-        await mobileLock.enrollForDeviceTest(reason);
+        await mobileLock.enroll(reason);
       }
     } finally {
       _checkingAppLockOffer = false;
