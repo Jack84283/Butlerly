@@ -306,6 +306,7 @@ final class LocalWorkspaceDataGateway implements LocalDataGateway {
     required LocalRestoreMode mode,
     String? password,
     required Future<void> Function() postActivationRefresh,
+    bool Function()? authorize,
   }) async {
     if (password == null || password.isEmpty) {
       throw const BackupPasswordRequiredException();
@@ -316,11 +317,13 @@ final class LocalWorkspaceDataGateway implements LocalDataGateway {
           ? await _rawMerges.restoreMerge(
               File(filePath),
               password: password,
+              authorize: authorize,
               onStage: restoreDiagnosticStage,
             )
           : await _rawRestores.restoreReplace(
               File(filePath),
               password: password,
+              authorize: authorize,
               onStage: restoreDiagnosticStage,
             );
     } on RestoreRecoveryRequiredException {
@@ -363,8 +366,8 @@ final class LocalWorkspaceDataGateway implements LocalDataGateway {
   }
 
   @override
-  Future<void> eraseAll() async {
-    await data.eraseAll();
+  Future<void> eraseAll({bool Function()? authorize}) async {
+    await data.eraseAll(authorize: authorize);
     // Erase All supersedes any in-memory publication-recovery warning because
     // the private source/previous artifacts and their markers were deleted.
     backups.publicationRecoveryState.clear();

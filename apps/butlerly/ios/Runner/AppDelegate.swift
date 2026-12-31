@@ -529,8 +529,7 @@ private final class MobileAppLock: NSObject {
       privacyAttached = true
       result(["privacy": privacyEpoch, "deviceLock": deviceLockEpoch])
     case "revealForeground":
-      revealForeground(epoch: arguments?["epoch"] as? Int)
-      result(nil)
+      result(revealForeground(epoch: arguments?["epoch"] as? Int))
     case "readPolicy":
       do {
         result(try readPolicy())
@@ -582,11 +581,13 @@ private final class MobileAppLock: NSObject {
     invalidateActive()
   }
 
-  private func revealForeground(epoch: Int?) {
-    guard epoch == privacyEpoch,
-          privacyCover?.window?.windowScene?.activationState == .foregroundActive else { return }
-    privacyCover?.removeFromSuperview()
+  private func revealForeground(epoch: Int?) -> Bool {
+    guard epoch == privacyEpoch else { return false }
+    guard let cover = privacyCover else { return true }
+    guard cover.window?.windowScene?.activationState == .foregroundActive else { return false }
+    cover.removeFromSuperview()
     privacyCover = nil
+    return true
   }
 
   private var debugEnrollment: Bool {

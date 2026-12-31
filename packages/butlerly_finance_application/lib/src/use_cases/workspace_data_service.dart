@@ -22,9 +22,10 @@ abstract interface class LocalDataGateway {
     required LocalRestoreMode mode,
     String? password,
     required Future<void> Function() postActivationRefresh,
+    bool Function()? authorize,
   });
   Future<LocalDataExportResult> exportAll({bool Function()? authorize});
-  Future<void> eraseAll();
+  Future<void> eraseAll({bool Function()? authorize});
   Future<void> recoverControlledState({
     required Future<void> Function() postActivationRefresh,
   });
@@ -88,6 +89,7 @@ final class WorkspaceDataService {
       filePath,
       mode: mode,
       password: password,
+      authorize: authorize,
       // Keep validation/reseeding inside the restore safety gate, but do not
       // invalidate mounted screens while activation/cleanup is still running.
       postActivationRefresh: () => _refresh(null),
@@ -113,7 +115,7 @@ final class WorkspaceDataService {
     bool Function()? authorize,
   }) => _runConsistently(() async {
     if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
-    await gateway.eraseAll();
+    await gateway.eraseAll(authorize: authorize);
     await _refresh(refreshPresentation);
   });
 

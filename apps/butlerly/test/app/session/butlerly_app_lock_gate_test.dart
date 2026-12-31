@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
 import 'package:butlerly/app/session/mobile_app_lock.dart';
@@ -7,6 +8,20 @@ import 'package:butlerly/design_system/components/butlerly_financial_input.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+void _reportRaster(WidgetTester tester) {
+  final now = tester.binding.currentSystemFrameTimeStamp.inMicroseconds;
+  ui.PlatformDispatcher.instance.onReportTimings?.call([
+    ui.FrameTiming(
+      vsyncStart: now,
+      buildStart: now,
+      buildFinish: now,
+      rasterStart: now,
+      rasterFinish: now,
+      rasterFinishWallTime: now,
+    ),
+  ]);
+}
 
 void main() {
   testWidgets(
@@ -26,7 +41,7 @@ void main() {
             ++checks == 1
                 ? {'privacy': 0, 'deviceLock': 0}
                 : await resumed.future,
-          'revealForeground' => null,
+          'revealForeground' => true,
           _ => throw StateError('Unexpected method'),
         },
       );
@@ -48,6 +63,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      _reportRaster(tester);
+      await tester.pump();
       await tester.tap(find.text('Unlock Butlerly'));
       await tester.pumpAndSettle();
       expect(find.text('Private workspace'), findsOneWidget);
@@ -62,9 +79,60 @@ void main() {
       resumed.complete({'privacy': 1, 'deviceLock': 1});
       await tester.pumpAndSettle();
       expect(find.text('Private workspace', skipOffstage: false), findsNothing);
+      _reportRaster(tester);
+      await tester.pump();
       expect(find.text('Unlock Butlerly'), findsOneWidget);
     },
   );
+  testWidgets('reconciles a failed state read and a stale reveal epoch', (
+    tester,
+  ) async {
+    const channel = MethodChannel('butlerly/test_foreground_retry');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var checks = 0;
+    final reveals = <int>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'readPolicy':
+          return 'enrolled-v2:5:0';
+        case 'foregroundState':
+          if (++checks == 1) throw PlatformException(code: 'temporary');
+          return {'privacy': checks, 'deviceLock': 0};
+        case 'revealForeground':
+          reveals.add(call.arguments['epoch'] as int);
+          return reveals.length > 1;
+        default:
+          throw StateError('Unexpected method');
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final adapter = MobileAppLock(
+      elapsedTime: () => Duration.zero,
+      channel: channel,
+    );
+    addTearDown(adapter.session.dispose);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ButlerlyAppLockGate(
+          session: adapter.session,
+          mobileLock: adapter,
+          unenrolledChild: const SizedBox.shrink(),
+          child: const Text('Private workspace'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    _reportRaster(tester);
+    await tester.pumpAndSettle();
+    _reportRaster(tester);
+    await tester.pumpAndSettle();
+    expect(reveals, [2, 3]);
+    expect(find.text('Private workspace'), findsNothing);
+    expect(find.text('Unlock Butlerly'), findsOneWidget);
+  });
+
   testWidgets(
     'foreground cold launch prompts once and cancellation requires explicit retry',
     (tester) async {

@@ -283,8 +283,10 @@ final class LocalBackupManager {
     }
   }
 
-  Future<void> cleanupOrphanedPrivateArtifacts() =>
-      EvidenceMutationLock.runExclusive(_cleanupOrphanedPrivateArtifacts);
+  Future<void> cleanupOrphanedPrivateArtifacts() async {
+    await localDataManager.cleanupInterruptedExports();
+    await EvidenceMutationLock.runExclusive(_cleanupOrphanedPrivateArtifacts);
+  }
 
   Future<void> _cleanupOrphanedPrivateArtifacts() async {
     // Even legacy staging files may still be forensic/recovery material when

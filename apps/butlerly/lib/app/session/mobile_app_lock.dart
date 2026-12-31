@@ -45,15 +45,17 @@ final class MobileAppLock {
 
   Future<({int epoch, int deviceLockEpoch})?> foregroundState() async {
     try {
-      final state = await _channel.invokeMapMethod<String, int>(
-        'foregroundState',
-      );
+      final state = await _channel
+          .invokeMapMethod<String, int>('foregroundState')
+          .timeout(const Duration(seconds: 1));
       final privacy = state?['privacy'];
       final lock = state?['deviceLock'];
       if (privacy == null || lock == null || privacy < 0 || lock < 0) {
         return null;
       }
       return (epoch: privacy, deviceLockEpoch: lock);
+    } on TimeoutException {
+      return null;
     } on PlatformException {
       return null;
     } on MissingPluginException {
@@ -61,13 +63,18 @@ final class MobileAppLock {
     }
   }
 
-  Future<void> revealForeground(int epoch) async {
+  Future<bool> revealForeground(int epoch) async {
     try {
-      await _channel.invokeMethod<void>('revealForeground', {'epoch': epoch});
+      return await _channel
+              .invokeMethod<bool>('revealForeground', {'epoch': epoch})
+              .timeout(const Duration(seconds: 1)) ==
+          true;
+    } on TimeoutException {
+      return false;
     } on PlatformException {
-      // Keep the existing native cover if its state cannot be verified.
+      return false;
     } on MissingPluginException {
-      // The platform may already be tearing down the activity.
+      return false;
     }
   }
 

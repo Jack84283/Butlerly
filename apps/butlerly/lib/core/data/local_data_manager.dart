@@ -219,6 +219,20 @@ final class LocalDataManager {
     }
   }
 
+  Directory get _exportStagingRoot => Directory(
+    path.join(
+      path.dirname(database.persistenceDatabase.path),
+      '.export-staging',
+    ),
+  );
+
+  Future<void> cleanupInterruptedExports() =>
+      EvidenceMutationLock.runExclusive(() async {
+        final root = _exportStagingRoot;
+        await rejectSymlinkedPath(root.path);
+        if (await root.exists()) await root.delete(recursive: true);
+      });
+
   Future<LocalDataExport> exportAll({bool Function()? authorize}) {
     return EvidenceMutationLock.runExclusive(() async {
       if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
@@ -231,9 +245,8 @@ final class LocalDataManager {
       final destination = Directory(
         path.join(documents.path, 'Butlerly Export $timestamp'),
       );
-      final staging = Directory(
-        path.join(documents.path, '.butlerly-export-$timestamp.candidate'),
-      );
+      final privateRoot = _exportStagingRoot;
+      final staging = Directory(path.join(privateRoot.path, timestamp));
       await _ensureFreshExportPath(destination);
       await _ensureFreshExportPath(staging);
       await staging.create(recursive: true);
@@ -360,6 +373,8 @@ final class LocalDataManager {
         if (authorize?.call() == false) {
           throw const WorkspaceActionInterrupted();
         }
+        // Publish through a single rename. A cross-volume failure must not
+        // fall back to copying plaintext into the shared directory.
         await staging.rename(destination.path);
         return LocalDataExport(
           directory: destination,
@@ -384,8 +399,10 @@ final class LocalDataManager {
 
   Future<void> eraseAll({
     bool preserveRecoveryMarker = false,
+    bool Function()? authorize,
   }) => _runConsistently(
     () => EvidenceMutationLock.runExclusive(() async {
+      if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
       // Validate every recursive deletion target before touching SQLite. If a
       // caller or a corrupted recovery artifact has introduced a symlink, fail
       // closed while all financial data is still intact.

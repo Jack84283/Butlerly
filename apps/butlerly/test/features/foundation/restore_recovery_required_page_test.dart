@@ -73,6 +73,7 @@ class _RecoveryGateway implements LocalDataGateway {
   @override
   Future<void> recoverControlledState({
     required Future<void> Function() postActivationRefresh,
+    bool Function()? authorize,
   }) async {
     recoveries++;
     throw StateError('recovery remains required');

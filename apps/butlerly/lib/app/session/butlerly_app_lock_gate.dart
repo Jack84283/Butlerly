@@ -42,29 +42,49 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   bool _coldUnlockScheduled = false;
   Object? _foregroundAttempt;
   int _deviceLockEpoch = 0;
-  ({int epoch, int timestamp})? _frameToReveal;
+  ({int timestamp, Completer<void> rasterized})? _frameToReveal;
+
+  bool _isCurrentForeground(Object attempt) =>
+      mounted && _foregroundAttempt == attempt;
 
   Future<void> _reconcileForeground(
     MobileAppLock mobileLock,
     Object attempt,
   ) async {
-    final state = await mobileLock.foregroundState();
-    if (!mounted || _foregroundAttempt != attempt) return;
-    if (state == null || state.deviceLockEpoch != _deviceLockEpoch) {
-      widget.session.lock();
+    for (var retry = 0; retry < 3; retry++) {
+      final state = await mobileLock.foregroundState();
+      if (!_isCurrentForeground(attempt)) return;
+      if (state == null || state.deviceLockEpoch != _deviceLockEpoch) {
+        widget.session.lock();
+      }
+      if (state != null) {
+        _deviceLockEpoch = state.deviceLockEpoch;
+        widget.session.setVisibility(AppLockVisibility.active);
+        final rasterized = Completer<void>();
+        final binding = WidgetsBinding.instance;
+        binding.addPostFrameCallback((_) {
+          if (!_isCurrentForeground(attempt) || rasterized.isCompleted) return;
+          _frameToReveal = (
+            timestamp: binding.currentSystemFrameTimeStamp.inMicroseconds,
+            rasterized: rasterized,
+          );
+        });
+        binding.ensureVisualUpdate();
+        try {
+          await rasterized.future.timeout(const Duration(seconds: 2));
+          if (!_isCurrentForeground(attempt)) return;
+          final revealed = await mobileLock.revealForeground(state.epoch);
+          if (!_isCurrentForeground(attempt) || revealed) return;
+        } on TimeoutException {
+          if (!_isCurrentForeground(attempt)) return;
+          if (!rasterized.isCompleted) rasterized.complete();
+          _frameToReveal = null;
+        }
+        // A rejected epoch or unavailable frame is inconclusive. Draw the
+        // locked workspace before making another attempt to lift the cover.
+        widget.session.lock();
+      }
     }
-    if (state != null) _deviceLockEpoch = state.deviceLockEpoch;
-    widget.session.setVisibility(AppLockVisibility.active);
-    if (state == null) return;
-    final binding = WidgetsBinding.instance;
-    binding.addPostFrameCallback((_) {
-      if (!mounted || _foregroundAttempt != attempt) return;
-      _frameToReveal = (
-        epoch: state.epoch,
-        timestamp: binding.currentSystemFrameTimeStamp.inMicroseconds,
-      );
-    });
-    binding.ensureVisualUpdate();
   }
 
   void _onRasterized(List<ui.FrameTiming> timings) {
@@ -78,7 +98,7 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
       return;
     }
     _frameToReveal = null;
-    unawaited(widget.mobileLock!.revealForeground(frame.epoch));
+    frame.rasterized.complete();
   }
 
   void _scheduleColdUnlock(AppLockSession session) {

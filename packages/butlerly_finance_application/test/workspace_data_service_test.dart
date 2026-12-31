@@ -160,6 +160,7 @@ class _Gateway implements LocalDataGateway {
     required LocalRestoreMode mode,
     String? password,
     required Future<void> Function() postActivationRefresh,
+    bool Function()? authorize,
   }) async {
     this.password = password;
     await _activate(postActivationRefresh);
@@ -180,7 +181,7 @@ class _Gateway implements LocalDataGateway {
     required Future<void> Function() postResetRefresh,
   }) => _activate(postResetRefresh);
   @override
-  Future<void> eraseAll() async {
+  Future<void> eraseAll({bool Function()? authorize}) async {
     events.add('erase');
     if (failErase) throw StateError('storage failed');
   }

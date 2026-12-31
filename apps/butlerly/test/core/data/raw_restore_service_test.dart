@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,10 +11,16 @@ import 'package:butlerly/core/data/raw_backup_service.dart';
 import 'package:butlerly/core/data/raw_merge_service.dart';
 import 'package:butlerly/core/data/raw_restore_service.dart';
 import 'package:butlerly/core/database/local_database.dart';
+import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly_database/butlerly_database.dart' show ButlerlyDatabase;
 import 'package:butlerly_finance_application/butlerly_finance_application.dart'
-    show NewerBackupSchemaException, RestoreRecoveryRequiredException;
+    show
+        LocalRestoreMode,
+        NewerBackupSchemaException,
+        RestoreRecoveryRequiredException,
+        WorkspaceActionInterrupted,
+        WorkspaceDataService;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
@@ -153,6 +160,42 @@ void main() {
     await database.close();
     if (await root.exists()) await root.delete(recursive: true);
   });
+
+  test(
+    'restore and erase recheck after waiting for the evidence queue',
+    () async {
+      final data = LocalDataManager(database, localEvidenceDirectory: evidence);
+      final gateway = LocalWorkspaceDataGateway(
+        LocalBackupManager(database, data),
+        data,
+      );
+      final blocker = Completer<void>();
+      final held = EvidenceMutationLock.runExclusive(() => blocker.future);
+      var authorized = true;
+      final service = WorkspaceDataService(
+        gateway,
+        refreshSystemData: () async {},
+      );
+      final actions = [
+        for (final mode in LocalRestoreMode.values)
+          service.restore(
+            path.join(databaseDirectory.path, 'unused.butlerly'),
+            mode: mode,
+            password: 'unused',
+            authorize: () => authorized,
+          ),
+        service.eraseAll(authorize: () => authorized),
+      ];
+      final assertions = [
+        for (final action in actions)
+          expectLater(action, throwsA(isA<WorkspaceActionInterrupted>())),
+      ];
+      authorized = false;
+      blocker.complete();
+      await held;
+      await Future.wait(assertions);
+    },
+  );
 
   test(
     'Replace rejects a WAL reader without hanging or modifying local data',

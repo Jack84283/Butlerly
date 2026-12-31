@@ -52,10 +52,35 @@ void main() {
         localEvidenceDirectory: evidence,
       );
 
+      final stagingRoot = Directory(path.join(root.path, '.export-staging'));
+      var checks = 0;
       await expectLater(
-        manager.exportAll(authorize: () => documents.listSync().isEmpty),
+        manager.exportAll(
+          authorize: () {
+            expect(documents.listSync(), isEmpty);
+            if (++checks == 1) return true;
+            final staged = stagingRoot.listSync().single as Directory;
+            expect(
+              File(path.join(staged.path, 'butlerly-export.json')).existsSync(),
+              isTrue,
+            );
+            return false;
+          },
+        ),
         throwsA(isA<WorkspaceActionInterrupted>()),
       );
+      expect(checks, 2);
+      expect(await documents.list().toList(), isEmpty);
+      expect(await stagingRoot.list().toList(), isEmpty);
+
+      // Simulate a process terminated while a candidate contains plaintext.
+      final abandoned = Directory(path.join(stagingRoot.path, 'interrupted'));
+      await abandoned.create();
+      await File(
+        path.join(abandoned.path, 'butlerly-export.json'),
+      ).writeAsString('{}');
+      await manager.cleanupInterruptedExports();
+      expect(await stagingRoot.exists(), isFalse);
       expect(await documents.list().toList(), isEmpty);
     },
   );
@@ -536,8 +561,9 @@ void main() {
       );
       final timestamp = now.toIso8601String().replaceAll(':', '-');
       final staging = Directory(
-        path.join(documents.path, '.butlerly-export-$timestamp.candidate'),
+        path.join(root.path, '.export-staging', timestamp),
       );
+      await staging.parent.create();
       final stagingTarget = Directory(path.join(root.path, 'staging-target'))
         ..createSync();
       await Link(staging.path).create(stagingTarget.path);

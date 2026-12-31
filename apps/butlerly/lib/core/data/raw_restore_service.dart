@@ -10,7 +10,7 @@ import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
 import 'package:butlerly_database/butlerly_database.dart'
     show ButlerlyDatabase, sha256FileRange, sha256OpenFile;
 import 'package:butlerly_finance_application/butlerly_finance_application.dart'
-    show RestoreRecoveryRequiredException;
+    show RestoreRecoveryRequiredException, WorkspaceActionInterrupted;
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -122,6 +122,7 @@ final class RawRestoreService {
   Future<RawBackupInspection> restoreReplace(
     File encryptedArchive, {
     required String password,
+    bool Function()? authorize,
     Future<void> Function(String stage)? onStage,
     // A disposable Merge snapshot must be revalidated before live activation.
     // A failed guard leaves original files, journal and connections untouched.
@@ -132,6 +133,7 @@ final class RawRestoreService {
     )?
     prepareStaging,
   }) => EvidenceMutationLock.runExclusive(() async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
     await onStage?.call('restore lock acquired');
     // Fail closed for any callers of the retired physical-Merge entry point.
     // Only RawMergeService's in-place SQLite transaction can Merge safely

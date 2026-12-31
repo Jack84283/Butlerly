@@ -60,14 +60,21 @@ internal class MobileAppLock(private val activity: MainActivity) {
         }.also { decor.addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
     }
 
-    private fun reveal(epoch: Int?) {
-        val shield = cover ?: return
+    private fun reveal(epoch: Int?, result: MethodChannel.Result) {
+        val shield = cover
+        if (shield == null) {
+            result.success(foreground && activity.hasWindowFocus() && privacyEpoch == epoch)
+            return
+        }
         shield.postOnAnimation {
             shield.postOnAnimation {
-                if (foreground && activity.hasWindowFocus() && privacyEpoch == epoch && cover === shield) {
+                val canReveal = foreground && activity.hasWindowFocus() &&
+                    privacyEpoch == epoch && cover === shield
+                if (canReveal) {
                     (shield.parent as? ViewGroup)?.removeView(shield)
                     cover = null
                 }
+                result.success(canReveal)
             }
         }
     }
@@ -78,10 +85,7 @@ internal class MobileAppLock(private val activity: MainActivity) {
                 privacyAttached = true
                 result.success(mapOf("privacy" to privacyEpoch, "deviceLock" to deviceLockEpoch))
             }
-            "revealForeground" -> {
-                reveal(call.argument<Int>("epoch"))
-                result.success(null)
-            }
+            "revealForeground" -> reveal(call.argument<Int>("epoch"), result)
             "readPolicy" -> try {
                 result.success(readPolicy())
             } catch (_: IOException) {

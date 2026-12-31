@@ -10,6 +10,8 @@ import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
 import 'package:butlerly_database/butlerly_database.dart'
     show SqliteStatementRepository, sha256FileRange;
+import 'package:butlerly_finance_application/butlerly_finance_application.dart'
+    show WorkspaceActionInterrupted;
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -52,8 +54,10 @@ final class RawMergeService {
   Future<RawBackupInspection> restoreMerge(
     File encryptedArchive, {
     required String password,
+    bool Function()? authorize,
     Future<void> Function(String stage)? onStage,
   }) => EvidenceMutationLock.runExclusive(() async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
     final liveFile = File(database.persistenceDatabase.path);
     final parent = liveFile.parent;
     final liveEvidence = await backup.data.evidenceDirectory();

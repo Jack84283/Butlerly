@@ -90,7 +90,7 @@ final class _RecoveryGateway implements LocalDataGateway {
   bool get hasRecoverySafetyCopy => false;
 
   @override
-  Future<void> eraseAll() async {
+  Future<void> eraseAll({bool Function()? authorize}) async {
     eraseCalls++;
     events.add('erase');
   }
