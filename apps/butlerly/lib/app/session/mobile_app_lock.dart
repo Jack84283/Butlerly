@@ -90,12 +90,22 @@ final class MobileAppLock {
   Future<void> configurePrivacyCover({
     required int background,
     required int foreground,
+    required String title,
+    required double titleSize,
+    required String tagline,
+    required int taglineColor,
+    required double taglineSize,
     required String retry,
   }) async {
     try {
       await _channel.invokeMethod<void>('configurePrivacyCover', {
         'background': background,
         'foreground': foreground,
+        'title': title,
+        'titleSize': titleSize,
+        'tagline': tagline,
+        'taglineColor': taglineColor,
+        'taglineSize': taglineSize,
         'retry': retry,
       });
     } on PlatformException {

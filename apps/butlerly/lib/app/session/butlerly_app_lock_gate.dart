@@ -112,10 +112,16 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
     super.didChangeDependencies();
     final mobileLock = widget.mobileLock;
     if (mobileLock == null) return;
+    final taglineStyle = ButlerlyLaunchSurface.taglineStyle(context);
     unawaited(
       mobileLock.configurePrivacyCover(
         background: context.colors.background.toARGB32(),
         foreground: context.colors.primaryText.toARGB32(),
+        title: context.l10n.text('appName'),
+        titleSize: Theme.of(context).textTheme.displaySmall?.fontSize ?? 36,
+        tagline: context.l10n.text('brandTagline'),
+        taglineColor: taglineStyle.color!.toARGB32(),
+        taglineSize: taglineStyle.fontSize!,
         retry: context.l10n.text('tryAgain'),
       ),
     );
@@ -274,6 +280,9 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
   }
 
   Widget _buildCover(BuildContext context, AppLockSession session) {
+    if (!_foregroundFailed && session.status == AppLockStatus.unlocked) {
+      return const ButlerlyLaunchSurface();
+    }
     final strings = AppLocalizations.of(context);
     final locked = session.status == AppLockStatus.locked && !_foregroundFailed;
     final authenticating = session.status == AppLockStatus.authenticating;

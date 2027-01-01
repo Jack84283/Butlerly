@@ -565,6 +565,11 @@ private final class MobileAppLock: NSObject {
   private var showRetry: DispatchWorkItem?
   private var coverBackground = UIColor.systemBackground
   private var coverForeground = UIColor.label
+  private var coverTitle = "Butlerly"
+  private var coverTitleSize: CGFloat = 36
+  private var coverTagline = "YOUR MONEY. YOUR DEVICE. YOUR CONTROL."
+  private var coverTaglineColor: UIColor?
+  private var coverTaglineSize: CGFloat = 14
   private var retryLabel = "Try again"
   private weak var workspaceView: UIView?
   private var workspaceAccessibilityHidden = false
@@ -611,6 +616,11 @@ private final class MobileAppLock: NSObject {
       if let value = arguments?["foreground"] as? NSNumber {
         coverForeground = color(value)
       }
+      coverTitle = arguments?["title"] as? String ?? coverTitle
+      coverTitleSize = (arguments?["titleSize"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? coverTitleSize
+      coverTagline = arguments?["tagline"] as? String ?? coverTagline
+      coverTaglineColor = (arguments?["taglineColor"] as? NSNumber).map { color($0) }
+      coverTaglineSize = (arguments?["taglineSize"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? coverTaglineSize
       retryLabel = arguments?["retry"] as? String ?? retryLabel
       result(nil)
     case "readPolicy":
@@ -692,14 +702,24 @@ private final class MobileAppLock: NSObject {
     logo.contentMode = .scaleAspectFit
     logo.isAccessibilityElement = false
     let title = UILabel()
-    title.text = "Butlerly"
+    title.text = coverTitle
     title.textColor = coverForeground
-    title.font = .preferredFont(forTextStyle: .title2)
+    title.textAlignment = .center
+    title.font = editorialCoverFont(size: coverTitleSize, style: .largeTitle)
     title.adjustsFontForContentSizeCategory = true
 
-    let identity = UIStackView(arrangedSubviews: [logo, title])
+    let tagline = UILabel()
+    tagline.text = coverTagline
+    tagline.textColor = coverTaglineColor ?? coverForeground
+    tagline.textAlignment = .center
+    tagline.numberOfLines = 0
+    tagline.font = editorialCoverFont(size: coverTaglineSize, style: .footnote)
+    tagline.adjustsFontForContentSizeCategory = true
+
+    let identity = UIStackView(arrangedSubviews: [logo, title, tagline])
     identity.axis = .vertical
     identity.spacing = 24
+    identity.setCustomSpacing(8, after: title)
     identity.alignment = .center
     identity.translatesAutoresizingMaskIntoConstraints = false
     cover.addSubview(identity)
@@ -716,6 +736,9 @@ private final class MobileAppLock: NSObject {
     NSLayoutConstraint.activate([
       identity.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
       identity.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+      identity.leadingAnchor.constraint(greaterThanOrEqualTo: cover.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+      identity.trailingAnchor.constraint(lessThanOrEqualTo: cover.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+      tagline.widthAnchor.constraint(lessThanOrEqualTo: identity.widthAnchor),
       logo.widthAnchor.constraint(equalToConstant: 80),
       logo.heightAnchor.constraint(equalToConstant: 80),
       retry.centerXAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.centerXAnchor),
@@ -726,6 +749,11 @@ private final class MobileAppLock: NSObject {
     privacyCover = cover
     retryButton = retry
     trace("cover installed")
+  }
+
+  private func editorialCoverFont(size: CGFloat, style: UIFont.TextStyle) -> UIFont {
+    let font = UIFont(name: "TimesNewRomanPSMT", size: size) ?? .systemFont(ofSize: size)
+    return UIFontMetrics(forTextStyle: style).scaledFont(for: font)
   }
 
   @objc private func sceneBackgrounded(_ notification: Notification) {

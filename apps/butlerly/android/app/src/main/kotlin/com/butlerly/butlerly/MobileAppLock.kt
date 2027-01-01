@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Typeface
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
@@ -53,6 +54,11 @@ internal class MobileAppLock(private val activity: MainActivity) {
     private var coverLogo: Bitmap? = null
     private var coverBackground: Int? = null
     private var coverForeground: Int? = null
+    private var coverTitle = "Butlerly"
+    private var coverTitleSize = 36f
+    private var coverTagline = "YOUR MONEY. YOUR DEVICE. YOUR CONTROL."
+    private var coverTaglineColor: Int? = null
+    private var coverTaglineSize = 14f
     private var retryLabel = "Try again"
     private var contentAccessibility: Int? = null
     private var resumedAt = 0L
@@ -168,10 +174,21 @@ internal class MobileAppLock(private val activity: MainActivity) {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams((80 * density).toInt(), (80 * density).toInt()))
             addView(TextView(activity).apply {
-                text = "Butlerly"
-                textSize = 26f
+                text = coverTitle
+                textSize = coverTitleSize
+                typeface = Typeface.SERIF
+                gravity = Gravity.CENTER
                 setTextColor(foregroundColor)
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (24 * density).toInt() })
+            addView(TextView(activity).apply {
+                text = coverTagline
+                textSize = coverTaglineSize
+                typeface = Typeface.SERIF
+                gravity = Gravity.CENTER
+                setTextColor(coverTaglineColor ?: foregroundColor)
+                val inset = (24 * density).toInt()
+                setPadding(inset, 0, inset, 0)
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (8 * density).toInt() })
         }
         retryButton = Button(activity).apply {
             text = retryLabel
@@ -233,6 +250,11 @@ internal class MobileAppLock(private val activity: MainActivity) {
             "configurePrivacyCover" -> {
                 coverBackground = call.argument<Number>("background")?.toInt()
                 coverForeground = call.argument<Number>("foreground")?.toInt()
+                coverTitle = call.argument<String>("title") ?: coverTitle
+                coverTitleSize = call.argument<Number>("titleSize")?.toFloat() ?: coverTitleSize
+                coverTagline = call.argument<String>("tagline") ?: coverTagline
+                coverTaglineColor = call.argument<Number>("taglineColor")?.toInt()
+                coverTaglineSize = call.argument<Number>("taglineSize")?.toFloat() ?: coverTaglineSize
                 retryLabel = call.argument<String>("retry") ?: retryLabel
                 result.success(null)
             }

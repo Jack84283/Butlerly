@@ -162,20 +162,23 @@ void main() {
       _mockFrameViews();
       var attempts = 0;
       var prompts = 0;
-      messenger.setMockMethodCallHandler(
-        channel,
-        (call) async => switch (call.method) {
+      Map<Object?, Object?>? coverAppearance;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'configurePrivacyCover') {
+          coverAppearance = call.arguments as Map<Object?, Object?>;
+          return null;
+        }
+        return switch (call.method) {
           'readPolicy' => 'enrolled-v2:5:0',
           'authenticate' => ++prompts == 1,
-          'configurePrivacyCover' => null,
           'foregroundState' => {
             'privacy': attempts,
             'deviceLock': 0,
             'covered': attempts++ > 0,
           },
           _ => throw StateError('Unexpected method: ${call.method}'),
-        },
-      );
+        };
+      });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final adapter = MobileAppLock(
         elapsedTime: () => Duration.zero,
@@ -196,12 +199,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Unlock Butlerly'));
       await tester.pumpAndSettle();
+      final tagline = find.byKey(const ValueKey('butlerly-launch-tagline'));
+      expect(coverAppearance?['title'], 'Butlerly');
+      expect(
+        coverAppearance?['tagline'],
+        'YOUR MONEY. YOUR DEVICE. YOUR CONTROL.',
+      );
+      expect(coverAppearance?['taglineColor'], isA<int>());
       final workspace = tester.element(find.text('Private workspace'));
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
       expect(find.text('Private workspace'), findsNothing);
+      expect(tagline, findsOneWidget);
+      expect(find.text('Butlerly is locked'), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
@@ -211,6 +223,7 @@ void main() {
 
       expect(tester.element(find.text('Private workspace')), same(workspace));
       expect(find.byType(PlatformViewLink), findsNothing);
+      expect(tagline, findsNothing);
       expect(prompts, 1);
     },
   );

@@ -21,6 +21,13 @@ class ButlerlyLaunchSurface extends StatelessWidget {
   final Widget? footer;
   final Key screenKey;
 
+  static TextStyle taglineStyle(BuildContext context) =>
+      ButlerlyTypography.editorialText(
+        context.designTokens.homeTypography.subtitle(
+          Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+        ),
+      ).copyWith(color: context.colors.warning);
+
   @override
   Widget build(BuildContext context) {
     final branding = Column(
@@ -42,11 +49,7 @@ class ButlerlyLaunchSurface extends StatelessWidget {
             key: const ValueKey('butlerly-launch-tagline'),
             textAlign: TextAlign.center,
             softWrap: true,
-            style: ButlerlyTypography.editorialText(
-              context.designTokens.homeTypography.subtitle(
-                Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
-              ),
-            ).copyWith(color: context.colors.warning),
+            style: taglineStyle(context),
           ),
         ),
         if (footer != null) ...[
