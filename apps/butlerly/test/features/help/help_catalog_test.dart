@@ -21,7 +21,7 @@ void main() {
         'guide.appendix',
       ];
       expect(catalog.guide.length, 51);
-      expect(catalog.faqs.length, 30);
+      expect(catalog.faqs.length, 33);
       final englishIds = catalog.guide.map((article) => article.id).toList();
       expect(englishIds.toSet().length, englishIds.length);
       expect(englishIds.where((id) => id.startsWith('ch-')), isEmpty);
@@ -227,6 +227,36 @@ void main() {
     );
     expect(catalog.search('如何', languageCode: 'zh'), isEmpty);
     expect(catalog.search('¿Cómo?', languageCode: 'es'), isEmpty);
+  });
+
+  test('App Lock help is searchable offline in each locale', () async {
+    final catalog = await HelpCatalog.load();
+    const queries = {
+      'en': ['enable app lock', 'idle', 'cannot unlock'],
+      'zh': ['如何开启应用锁', '无操作', '无法解锁'],
+      'es': ['activar bloqueo', 'inactividad', 'desbloquear'],
+    };
+    const ids = ['FAQ-031', 'FAQ-032', 'FAQ-033'];
+    for (final entry in queries.entries) {
+      for (var index = 0; index < ids.length; index++) {
+        final results = catalog.search(
+          entry.value[index],
+          languageCode: entry.key,
+        );
+        expect(
+          results.map((hit) => hit.id),
+          contains(ids[index]),
+          reason: '${entry.key}: ${entry.value[index]}',
+        );
+        expect(catalog.faqById(ids[index])!.guideId, 'more.privacy');
+      }
+      final article = catalog.articleById(
+        'more.privacy',
+        languageCode: entry.key,
+      )!;
+      expect(article.body, contains('15'));
+      expect(article.body, contains('30'));
+    }
   });
 
   test('repeated offline queries remain stable', () async {
