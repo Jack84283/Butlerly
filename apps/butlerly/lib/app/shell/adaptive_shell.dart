@@ -134,7 +134,6 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
       return;
     }
     final mobileLock = services<MobileAppLock>();
-    if (!mobileLock.deviceTestEnrollment) return;
     _checkingAppLockOffer = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_offerAppLock(mobileLock));

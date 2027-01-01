@@ -26,18 +26,15 @@ void main() {
 
   Future<MobileAppLock> register(
     FutureOr<Object?> Function(MethodCall call) respond, {
-    bool deviceTestEnrollment = false,
     Duration? elapsedTime = Duration.zero,
   }) async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
-      if (call.method == 'enableAcceptanceEnrollment') return null;
       return respond(call);
     });
     final adapter = MobileAppLock(
       channel: channel,
       elapsedTime: () => elapsedTime,
-      deviceTestEnrollment: deviceTestEnrollment,
     );
     await adapter.registerWith(services);
     adapter.session.setVisibility(AppLockVisibility.active);
@@ -45,18 +42,22 @@ void main() {
   }
 
   test(
-    'standard mobile startup reads the policy without exposing enrollment',
+    'standard mobile startup leaves App Lock off and setup available',
     () async {
-      final adapter = await register((call) => 'unenrolled');
+      final adapter = await register(
+        (call) => switch (call.method) {
+          'readPolicy' => 'unenrolled',
+          'enrollmentAvailability' => 'available',
+          _ => throw StateError('Unexpected method'),
+        },
+      );
       expect(services<MobileAppLock>(), same(adapter));
       expect(services<AppLockSession>().status, AppLockStatus.unenrolled);
+      expect(calls.map((call) => call.method), ['readPolicy']);
       expect(
         await adapter.enrollmentAvailability(),
-        AppLockEnrollmentAvailability.unavailable,
+        AppLockEnrollmentAvailability.available,
       );
-      expect(await adapter.claimEnrollmentOffer(), isFalse);
-      expect(await adapter.enroll('Set up'), isFalse);
-      expect(calls.map((call) => call.method), ['readPolicy']);
     },
   );
 
@@ -74,7 +75,6 @@ void main() {
         'enroll' => false,
         _ => throw StateError('Unexpected method'),
       },
-      deviceTestEnrollment: true,
     );
 
     expect(await adapter.claimEnrollmentOffer(), isTrue);
@@ -103,14 +103,13 @@ void main() {
           'authenticate' => true,
           _ => throw StateError('Unexpected method'),
         },
-        deviceTestEnrollment: true,
       );
 
       expect(
         await adapter.enrollmentAvailability(),
         AppLockEnrollmentAvailability.available,
       );
-      expect(await adapter.enroll('Set up test App Lock'), isTrue);
+      expect(await adapter.enroll('Set up App Lock'), isTrue);
       expect(adapter.session.canShowWorkspace, isFalse);
       await adapter.session.unlock();
       expect(adapter.session.canShowWorkspace, isTrue);
@@ -136,36 +135,21 @@ void main() {
         'enroll' => false,
         _ => throw StateError('Unexpected method'),
       },
-      deviceTestEnrollment: true,
     );
     expect(await adapter.enroll('Set up'), isFalse);
     expect(adapter.session.status, AppLockStatus.unenrolled);
-    expect(calls.map((call) => call.method), [
-      'enableAcceptanceEnrollment',
-      'readPolicy',
-      'enroll',
-    ]);
+    expect(calls.map((call) => call.method), ['readPolicy', 'enroll']);
   });
 
-  test(
-    'preview enrollment is withheld when the device clock is unavailable',
-    () async {
-      final adapter = await register(
-        (_) => 'unenrolled',
-        deviceTestEnrollment: true,
-        elapsedTime: null,
-      );
-      expect(
-        await adapter.enrollmentAvailability(),
-        AppLockEnrollmentAvailability.unavailable,
-      );
-      expect(await adapter.enroll('Set up'), isFalse);
-      expect(calls.map((call) => call.method), [
-        'enableAcceptanceEnrollment',
-        'readPolicy',
-      ]);
-    },
-  );
+  test('enrollment is withheld when the device clock is unavailable', () async {
+    final adapter = await register((_) => 'unenrolled', elapsedTime: null);
+    expect(
+      await adapter.enrollmentAvailability(),
+      AppLockEnrollmentAvailability.unavailable,
+    );
+    expect(await adapter.enroll('Set up'), isFalse);
+    expect(calls.map((call) => call.method), ['readPolicy']);
+  });
 
   test(
     'policy changes use the native result and persist across startup',
@@ -207,6 +191,9 @@ void main() {
 
       final restarted = await register((call) {
         if (call.method == 'readPolicy') return wire;
+        if (call.method == 'enrollmentAvailability') return 'available';
+        if (call.method == 'claimEnrollmentOffer') return false;
+        if (call.method == 'enroll') wire = 'enrolled-v2:5:1';
         if (call.method == 'changePolicy') {
           wire = call.arguments['policy'] as String;
         }
@@ -221,10 +208,14 @@ void main() {
       expect(await restarted.changePolicy(null, 'Verify'), isTrue);
       expect(wire, 'disabled-v2');
       expect(restarted.session.status, AppLockStatus.unenrolled);
+      expect(await restarted.claimEnrollmentOffer(), isFalse);
+      expect(await restarted.enroll('Set up App Lock again'), isTrue);
+      expect(restarted.session.canShowWorkspace, isFalse);
+      expect(wire, 'enrolled-v2:5:1');
       await services.reset();
       expect(
         (await register((_) => wire)).session.status,
-        AppLockStatus.unenrolled,
+        AppLockStatus.locked,
       );
     },
   );

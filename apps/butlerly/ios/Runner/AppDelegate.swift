@@ -554,7 +554,6 @@ private final class MobileAppLock: NSObject {
       background = parts[2] == "1"
     }
   }
-  private var acceptanceEnrollmentEnabled = false
   private var active: Challenge?
   private var privacyAttached = false
   private var privacyEpoch = 0
@@ -629,15 +628,7 @@ private final class MobileAppLock: NSObject {
       } catch {
         result(FlutterError(code: "policy_unavailable", message: nil, details: nil))
       }
-    case "enableAcceptanceEnrollment":
-      // The bundled Dart entrypoint opts in from its compile-time define.
-      acceptanceEnrollmentEnabled = true
-      result(nil)
     case "enrollmentAvailability":
-      guard acceptanceEnrollmentEnabled else {
-        result("unavailable")
-        return
-      }
       var error: NSError?
       if LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) {
         result("available")
@@ -648,7 +639,7 @@ private final class MobileAppLock: NSObject {
       }
     case "claimEnrollmentOffer":
       do {
-        guard acceptanceEnrollmentEnabled, active == nil,
+        guard active == nil,
               UIApplication.shared.applicationState == .active,
               LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil),
               try readPolicy() == "unenrolled" else {
@@ -863,8 +854,7 @@ private final class MobileAppLock: NSObject {
 
   private func authorize(_ method: String, id: Int, reason: String, policy: String?, result: @escaping FlutterResult) {
     let enroll = method == "enroll"
-    guard active == nil, UIApplication.shared.applicationState == .active,
-          !enroll || acceptanceEnrollmentEnabled else {
+    guard active == nil, UIApplication.shared.applicationState == .active else {
       result(false)
       return
     }

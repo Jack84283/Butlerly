@@ -377,7 +377,7 @@ These patterns describe production behavior. They do not require pages to become
 
 More omits the Optional features group in device layouts and the equivalent
 Operation features card in desktop mode while Assistant is unavailable.
-On supported mobile builds, App Lock belongs in the Privacy & data group in More. Use the shared sheet, switches, and selector for the on/off setting, idle delay (1, 5, 15, or 30 minutes), and background lock. Keep Lock Butlerly now in the same group. An enrolled cold launch covers the workspace and makes one foreground system authentication request. A failed or cancelled request leaves the neutral lock screen with an explicit retry. The lock screen does not present financial content.
+On supported iOS and Android devices, App Lock belongs in the Privacy & data group in More. It starts Off in regular builds and remains available there after users decline the first-use offer or turn it off. Use the shared sheet, switches, and selector for the on/off setting, idle delay (1, 5, 15, or 30 minutes), and background lock. Keep Lock Butlerly now in the same group. An enrolled cold launch covers the workspace and makes one foreground system authentication request. A failed or cancelled request leaves the neutral lock screen with an explicit retry. The lock screen does not present financial content.
 
 Show the current App Lock state in More. When device credentials are missing, explain how to configure them and retry. When foreground verification is unavailable, keep the workspace covered and offer Try again on the lock surface. A normal foreground transition needs no recovery control.
 

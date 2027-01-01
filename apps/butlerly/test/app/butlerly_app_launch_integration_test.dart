@@ -43,7 +43,6 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final lock = MobileAppLock(
       elapsedTime: () => Duration.zero,
-      deviceTestEnrollment: true,
       channel: channel,
     );
     await lock.session.initialize();

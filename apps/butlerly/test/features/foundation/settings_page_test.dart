@@ -41,24 +41,18 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        const channel = MethodChannel('test/settings-acceptance-enrollment');
+        const channel = MethodChannel('test/settings-enrollment');
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         var verified = false;
-        var optIn = false;
         var enrollmentRequests = 0;
         messenger.setMockMethodCallHandler(channel, (call) async {
           switch (call.method) {
-            case 'enableAcceptanceEnrollment':
-              optIn = true;
-              return null;
             case 'readPolicy':
               return verified ? 'enrolled-v2:5:1' : 'unenrolled';
             case 'enrollmentAvailability':
-              expect(optIn, isTrue);
               return available ? 'available' : 'deviceCredential';
             case 'enroll':
-              expect(optIn, isTrue);
               enrollmentRequests++;
               return verified = true;
             default:
@@ -68,7 +62,6 @@ void main() {
         addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
         final lock = MobileAppLock(
           elapsedTime: () => Duration.zero,
-          deviceTestEnrollment: true,
           channel: channel,
         );
         await lock.registerWith(services);

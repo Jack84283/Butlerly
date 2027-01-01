@@ -20,7 +20,6 @@ final class MobileAppLock {
   MobileAppLock({
     required AppLockElapsedTime elapsedTime,
     MethodChannel channel = const MethodChannel('butlerly/app_lock'),
-    this.deviceTestEnrollment = false,
   }) : _channel = channel {
     session = AppLockSession(
       readPolicy: _readPolicy,
@@ -35,16 +34,10 @@ final class MobileAppLock {
     if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {
       return null;
     }
-    return MobileAppLock(
-      elapsedTime: mobileAppLockClock(platform),
-      deviceTestEnrollment: const bool.fromEnvironment(
-        'BUTLERLY_APP_LOCK_DEVICE_TEST',
-      ),
-    );
+    return MobileAppLock(elapsedTime: mobileAppLockClock(platform));
   }
 
   final MethodChannel _channel;
-  final bool deviceTestEnrollment;
   late final AppLockSession session;
   int _nextChallenge = 0;
   bool _changingPolicy = false;
@@ -116,18 +109,6 @@ final class MobileAppLock {
   }
 
   Future<void> registerWith(GetIt services) async {
-    if (deviceTestEnrollment) {
-      // This decision comes from the compiled Dart entry point, never from
-      // local preferences, a route, or an external intent. Native enrollment
-      // defaults off until the trusted engine explicitly opts in.
-      try {
-        await _channel.invokeMethod<void>('enableAcceptanceEnrollment');
-      } on PlatformException {
-        // The native capability check remains unavailable.
-      } on MissingPluginException {
-        // An incompatible native binary cannot enroll.
-      }
-    }
     await session.initialize();
     services.registerSingleton(this);
     services.registerSingleton<AppLockSession>(
@@ -210,8 +191,7 @@ final class MobileAppLock {
   }
 
   Future<AppLockEnrollmentAvailability> enrollmentAvailability() async {
-    if (!deviceTestEnrollment ||
-        session.status != AppLockStatus.unenrolled ||
+    if (session.status != AppLockStatus.unenrolled ||
         session.elapsedTime == null) {
       return AppLockEnrollmentAvailability.unavailable;
     }
@@ -247,7 +227,6 @@ final class MobileAppLock {
 
   Future<bool> enroll(String reason) async {
     if (_changingPolicy ||
-        !deviceTestEnrollment ||
         session.status != AppLockStatus.unenrolled ||
         session.elapsedTime == null) {
       return false;

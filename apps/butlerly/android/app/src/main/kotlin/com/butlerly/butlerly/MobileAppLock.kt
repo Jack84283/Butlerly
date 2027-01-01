@@ -39,7 +39,6 @@ import java.nio.file.Files
 internal class MobileAppLock(private val activity: MainActivity) {
     private val policyFile by lazy { File(activity.noBackupFilesDir, "app-lock-policy") }
     private val policyPattern = Regex("enrolled-v2:(1|5|15|30):([01])")
-    private var acceptanceEnrollmentEnabled = false
     private var foreground = false
     private var active: Challenge? = null
     private var privacyAttached = false
@@ -265,19 +264,13 @@ internal class MobileAppLock(private val activity: MainActivity) {
             } catch (_: SecurityException) {
                 result.error("policy_unavailable", null, null)
             }
-            "enableAcceptanceEnrollment" -> {
-                // The bundled Dart entrypoint opts in from its compile-time define.
-                acceptanceEnrollmentEnabled = true
-                result.success(null)
-            }
             "enrollmentAvailability" -> result.success(when {
-                !acceptanceEnrollmentEnabled -> "unavailable"
                 Build.VERSION.SDK_INT < 30 -> "unsupported"
                 deviceOwnerAvailable() -> "available"
                 else -> "deviceCredential"
             })
             "claimEnrollmentOffer" -> try {
-                if (foreground && active == null && acceptanceEnrollmentEnabled &&
+                if (foreground && active == null &&
                     deviceOwnerAvailable() && readPolicy() == "unenrolled") {
                     savePolicy("disabled-v2")
                     result.success(true)
@@ -359,7 +352,7 @@ internal class MobileAppLock(private val activity: MainActivity) {
             val current = readPolicy()
             val old = policyPattern.matchEntire(current)
             val enroll = call.method == "enroll"
-            if ((enroll && (!acceptanceEnrollmentEnabled || old != null)) || (!enroll && old == null)) {
+            if ((old == null) != enroll) {
                 result.success(false)
                 return
             }

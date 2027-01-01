@@ -67,7 +67,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ],
       );
     }
-    if (!mobileLock.deviceTestEnrollment) return null;
+    if (session.status != AppLockStatus.unenrolled) return null;
     return _SettingsRow(
       icon: Icons.lock_outline,
       title: context.l10n.text('appLockSettings'),
