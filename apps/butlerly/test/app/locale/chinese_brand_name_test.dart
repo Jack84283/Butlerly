@@ -31,6 +31,14 @@ void main() {
       'eraseAllTitle',
       'eraseComplete',
       'evidenceDeletionRecoveryBody',
+      'appLockSetupBody',
+      'appLockForegroundUnavailable',
+      'appLockLaunchPolicy',
+      'appLockBackground',
+      'appLockNow',
+      'appLockTitle',
+      'appLockUnlock',
+      'appLockUnavailable',
     ]) {
       final value = zh.text(key);
       expect(value, contains(quotedBrand), reason: 'Untranslated $key');

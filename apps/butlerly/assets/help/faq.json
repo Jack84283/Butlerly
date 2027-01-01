@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-14",
+  "version": "2027-01-01",
   "faqs": [
     {
       "id": "FAQ-001",
@@ -775,6 +775,126 @@
         "es": {
           "question": "¿Cómo informo de un problema de Alpha sin revelar datos?",
           "answer": "Anota versión, plataforma, pantalla, pasos y error. Oculta información financiera privada y nunca compartas contraseñas de copias. Usa solo el canal oficial de Alpha."
+        }
+      }
+    },
+    {
+      "id": "FAQ-031",
+      "category": "Privacy",
+      "keywords": [
+        "app lock",
+        "security",
+        "authentication",
+        "face id",
+        "touch id",
+        "fingerprint",
+        "enable",
+        "enroll",
+        "应用锁",
+        "开启应用锁",
+        "启用应用锁",
+        "设备验证",
+        "面容",
+        "指纹",
+        "bloqueo",
+        "activar",
+        "autenticación",
+        "huella"
+      ],
+      "guideId": "more.privacy",
+      "translations": {
+        "en": {
+          "question": "How do I enable App Lock?",
+          "answer": "On a supported iPhone, iPad or Android 11+ device with a screen-lock credential, open More → Privacy & data → App Lock (Off), choose Enable App Lock and complete the native device verification. App Lock starts Off; you can decline the first-use offer and enable it later. No Butlerly account or separate password is needed."
+        },
+        "zh": {
+          "question": "如何开启应用锁？",
+          "answer": "在已设置屏幕锁定凭据的 iPhone、iPad 或受支持的 Android 11 及以上设备中，打开“更多 → 隐私与数据 → 应用锁”（已关闭），选择“启用应用锁”并完成设备系统验证。应用锁默认关闭，可在首次提示时选择“暂不设置”，之后再开启。无需“账房先生”账户或独立的应用密码。"
+        },
+        "es": {
+          "question": "¿Cómo activo el bloqueo de la aplicación?",
+          "answer": "En un iPhone, iPad o dispositivo Android 11 o posterior compatible con un método de bloqueo de pantalla, abre Más → Privacidad y datos → Bloqueo de la aplicación (Desactivado), elige Activar bloqueo y completa la verificación del sistema. Está desactivado inicialmente; puedes elegir Ahora no y activarlo después. No necesitas una cuenta ni una contraseña propia de Butlerly."
+        }
+      }
+    },
+    {
+      "id": "FAQ-032",
+      "category": "Privacy",
+      "keywords": [
+        "app lock",
+        "idle",
+        "inactivity",
+        "five minutes",
+        "background",
+        "launch",
+        "disable",
+        "turn off",
+        "lock now",
+        "应用锁",
+        "自动锁定",
+        "无操作",
+        "后台",
+        "关闭应用锁",
+        "锁定时间",
+        "bloqueo",
+        "inactividad",
+        "segundo plano",
+        "desactivar"
+      ],
+      "guideId": "more.privacy",
+      "translations": {
+        "en": {
+          "question": "When does App Lock activate, and can I change it?",
+          "answer": "When enabled, Butlerly requires verification on a fresh launch, after five idle minutes by default, and when you leave the app by default. In More → Privacy & data → App Lock, change the idle delay to 1, 5, 15 or 30 minutes or the background lock setting. To disable it, switch Require device verification off and Save. Weaker settings require fresh device verification. Lock Butlerly now locks immediately."
+        },
+        "zh": {
+          "question": "应用锁何时启动？可以更改或关闭应用锁吗？",
+          "answer": "启用后，每次重新启动应用都需验证，默认无操作满 5 分钟或离开应用时也会锁定。在“更多 → 隐私与数据 → 应用锁”中可设置 1、5、15 或 30 分钟的无操作时限，或调整后台锁定。关闭“要求验证设备凭据”并保存可停用应用锁。降低保护程度需要重新验证设备凭据。选择「立即锁定“账房先生”」可即时锁定。"
+        },
+        "es": {
+          "question": "¿Cuándo se activa el bloqueo y cómo lo cambio?",
+          "answer": "Cuando está activado, Butlerly pide verificación al iniciar de nuevo, tras cinco minutos de inactividad y, de forma predeterminada, al salir de la app. En Más → Privacidad y datos → Bloqueo de la aplicación, ajusta el plazo a 1, 5, 15 o 30 minutos o el bloqueo en segundo plano. Para desactivarlo, apaga Requerir verificación del dispositivo y elige Guardar. Reducir la protección exige volver a verificarte. Bloquear Butlerly ahora bloquea de inmediato."
+        }
+      }
+    },
+    {
+      "id": "FAQ-033",
+      "category": "Privacy",
+      "keywords": [
+        "app lock",
+        "unlock",
+        "locked",
+        "face id",
+        "passcode",
+        "pin",
+        "retry",
+        "privacy cover",
+        "cannot unlock",
+        "应用锁",
+        "解锁",
+        "无法解锁",
+        "重试",
+        "密码",
+        "面容",
+        "bloqueo",
+        "desbloquear",
+        "código",
+        "reintentar",
+        "pantalla de privacidad"
+      ],
+      "guideId": "more.privacy",
+      "translations": {
+        "en": {
+          "question": "What if I cannot unlock Butlerly?",
+          "answer": "Tap Unlock Butlerly to retry the device's verification. Check the device's passcode or biometric settings and follow system recovery guidance if needed. Tap Try again if Butlerly cannot verify its settings or safely resume. An enrolled workspace stays locked until verification succeeds; there is no separate Butlerly password or bypass. Do not uninstall or erase data just to troubleshoot. The app-switcher privacy cover is not a password prompt."
+        },
+        "zh": {
+          "question": "无法解锁应用锁怎么办？",
+          "answer": "点按「解锁“账房先生”」重新进行设备验证。如有需要，到设备设置中检查设备密码或生物识别，并按照系统恢复指引操作。如果无法验证应用锁设置或安全恢复，请在出现“重试”时点按。已启用应用锁的工作区在验证成功之前保持锁定，没有独立的应用密码或绕过方式。不要仅为排查问题而卸载应用或清除数据。应用切换器中的隐私保护界面不是密码提示。"
+        },
+        "es": {
+          "question": "¿Qué hago si no puedo desbloquear Butlerly?",
+          "answer": "Toca Desbloquear Butlerly para volver a intentar la verificación del dispositivo. Revisa el código o las opciones biométricas del dispositivo y sigue las indicaciones de recuperación del sistema si hace falta. Toca Reintentar si Butlerly no puede verificar los ajustes o reanudarse de forma segura. El espacio permanece bloqueado hasta completar la verificación; no hay una contraseña propia ni una forma de omitirla. No desinstales ni borres datos solo para solucionar el problema. La pantalla de privacidad del selector de apps no solicita contraseña."
         }
       }
     }
