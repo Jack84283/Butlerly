@@ -5,10 +5,9 @@ import 'package:butlerly/app/session/app_lock_handoffs.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
-import 'package:butlerly/design_system/components/butlerly_brand_icon.dart';
-import 'package:butlerly/design_system/components/butlerly_responsive_body.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
+import 'package:butlerly/features/foundation/presentation/butlerly_launch_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -286,55 +285,47 @@ class _ButlerlyAppLockGateState extends State<ButlerlyAppLockGate>
             AppLockStatus.authenticating => 'appLockAuthenticating',
             _ => 'appLockTitle',
           };
-    return Scaffold(
-      backgroundColor: context.colors.background,
-      body: ButlerlyResponsiveBody(
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(ButlerlySpacing.lg),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const ButlerlyBrandIcon(size: 80),
-                  const SizedBox(height: ButlerlySpacing.section),
-                  Semantics(
-                    header: true,
-                    liveRegion: authenticating,
-                    child: Text(
-                      strings.text(message),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (locked) ...[
-                    const SizedBox(height: ButlerlySpacing.md),
-                    Text(
-                      strings.text('appLockUnlockHelp'),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: ButlerlySpacing.md),
-                    FilledButton(
-                      onPressed: session.canUnlock ? session.unlock : null,
-                      child: Text(strings.text('appLockUnlock')),
-                    ),
-                  ],
-                  if (_foregroundFailed ||
-                      session.status == AppLockStatus.unavailable) ...[
-                    const SizedBox(height: ButlerlySpacing.md),
-                    FilledButton(
-                      onPressed: _foregroundRetrying
-                          ? null
-                          : (_foregroundFailed
-                                ? _retryForeground
-                                : session.retryPolicyLoad),
-                      child: Text(strings.text('tryAgain')),
-                    ),
-                  ],
-                ],
+    return ButlerlyLaunchSurface(
+      screenKey: const ValueKey('butlerly-app-lock-screen'),
+      footer: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: ButlerlySpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              header: true,
+              liveRegion: authenticating,
+              child: Text(
+                strings.text(message),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-          ),
+            if (locked) ...[
+              const SizedBox(height: ButlerlySpacing.md),
+              Text(
+                strings.text('appLockUnlockHelp'),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: ButlerlySpacing.md),
+              FilledButton(
+                onPressed: session.canUnlock ? session.unlock : null,
+                child: Text(strings.text('appLockUnlock')),
+              ),
+            ],
+            if (_foregroundFailed ||
+                session.status == AppLockStatus.unavailable) ...[
+              const SizedBox(height: ButlerlySpacing.md),
+              FilledButton(
+                onPressed: _foregroundRetrying
+                    ? null
+                    : (_foregroundFailed
+                          ? _retryForeground
+                          : session.retryPolicyLoad),
+                child: Text(strings.text('tryAgain')),
+              ),
+            ],
+          ],
         ),
       ),
     );

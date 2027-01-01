@@ -423,7 +423,21 @@ void main() {
     policy.complete(const AppLockPolicy());
     await tester.pumpAndSettle();
     expect(mountedWorkspace, isFalse);
-    await tester.tap(find.text('Unlock Butlerly'));
+    final lockScreen = find.byKey(const ValueKey('butlerly-app-lock-screen'));
+    final tagline = find.descendant(
+      of: lockScreen,
+      matching: find.text('YOUR MONEY. YOUR DEVICE. YOUR CONTROL.'),
+    );
+    final unlock = find.descendant(
+      of: lockScreen,
+      matching: find.widgetWithText(FilledButton, 'Unlock Butlerly'),
+    );
+    expect(tagline, findsOneWidget);
+    expect(
+      tester.getBottomLeft(tagline).dy,
+      lessThan(tester.getTopLeft(unlock).dy),
+    );
+    await tester.tap(unlock);
     await tester.pumpAndSettle();
     expect(mountedWorkspace, isFalse);
     verification.complete(true);
