@@ -49,102 +49,124 @@ void main() {
     expect(subtitle, contains('11'));
   });
 
-  testWidgets('Home View all actions match the Spending trend header rhythm', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1500, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+    final isIPad = platform == TargetPlatform.iOS;
+    testWidgets('Home View all actions match Spending trend on $platform', (
+      tester,
+    ) async {
+      tester.view.physicalSize = isIPad
+          ? const Size(1366, 1024)
+          : const Size(1500, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: AppTheme.dark.copyWith(platform: TargetPlatform.macOS),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: const Scaffold(body: DesktopHomePage()),
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.dark.copyWith(platform: platform),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const Scaffold(body: DesktopHomePage()),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final trendCard = find.byKey(const ValueKey('desktop-home-trend-card'));
-    final categoryCard = find.byKey(
-      const ValueKey('desktop-home-category-card'),
-    );
-    final recentCard = find.byKey(const ValueKey('desktop-home-recent-card'));
-    final month = find.byKey(const ValueKey('desktop-home-trend-months'));
-    final viewAll = find.byKey(
-      const ValueKey('desktop-home-category-view-all'),
-    );
-    final recentViewAll = find.byKey(
-      const ValueKey('desktop-home-recent-view-all'),
-    );
-    expect(trendCard, findsOneWidget);
-    expect(categoryCard, findsOneWidget);
-    expect(month, findsOneWidget);
-    expect(viewAll, findsOneWidget);
+      final trendCard = find.byKey(const ValueKey('desktop-home-trend-card'));
+      final categoryCard = find.byKey(
+        const ValueKey('desktop-home-category-card'),
+      );
+      final recentCard = find.byKey(const ValueKey('desktop-home-recent-card'));
+      final month = find.byKey(const ValueKey('desktop-home-trend-months'));
+      final viewAll = find.byKey(
+        const ValueKey('desktop-home-category-view-all'),
+      );
+      final recentViewAll = find.byKey(
+        const ValueKey('desktop-home-recent-view-all'),
+      );
+      expect(trendCard, findsOneWidget);
+      expect(categoryCard, findsOneWidget);
+      expect(month, findsOneWidget);
+      expect(viewAll, findsOneWidget);
 
-    final expense = find.byKey(const ValueKey('desktop-home-summary-expenses'));
-    expect(expense, findsOneWidget);
-    final comparison = find.descendant(of: expense, matching: find.text('N/A'));
-    expect(comparison, findsOneWidget);
-    expect(tester.widget<Text>(comparison).maxLines, 1);
-    expect(
-      find.descendant(
+      final expense = find.byKey(
+        const ValueKey('desktop-home-summary-expenses'),
+      );
+      expect(expense, findsOneWidget);
+      final comparison = find.descendant(
         of: expense,
-        matching: find.textContaining('Previous period:'),
-      ),
-      findsNothing,
-    );
-
-    expect(
-      tester.widget<DropdownButton<int>>(month).alignment,
-      AlignmentDirectional.centerEnd,
-    );
-    double contentInset(Finder card) {
-      final inner = find.descendant(
-        of: card,
-        matching: find.byType(ButlerlyDesktopInnerCard),
+        matching: find.text('N/A'),
       );
-      return tester.getTopLeft(inner.first).dy - tester.getTopLeft(card).dy;
-    }
-
-    final trendHeader = contentInset(trendCard);
-    for (final (card, button) in [
-      (categoryCard, viewAll),
-      (recentCard, recentViewAll),
-    ]) {
-      expect(contentInset(card), closeTo(trendHeader, 0.5));
-      final action = tester.getRect(button);
-      expect(action.height, closeTo(ButlerlyButtonTokens.height, 0.5));
+      expect(comparison, findsOneWidget);
+      expect(tester.widget<Text>(comparison).maxLines, 1);
       expect(
-        action.center.dy - tester.getTopLeft(card).dy,
-        closeTo(
-          tester.getCenter(month).dy - tester.getTopLeft(trendCard).dy,
-          0.5,
+        find.descendant(
+          of: expense,
+          matching: find.textContaining('Previous period:'),
         ),
+        findsNothing,
       );
-    }
 
-    final trendRight = tester.getRect(trendCard).right;
-    final categoryRight = tester.getRect(categoryCard).right;
-    expect(
-      trendRight - tester.getRect(month).right,
-      closeTo(ButlerlyDesktopInnerCard.outerGutter, 1),
-    );
-    expect(
-      categoryRight - tester.getRect(viewAll).right,
-      closeTo(ButlerlyDesktopInnerCard.outerGutter, 1),
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(
+        tester.widget<DropdownButton<int>>(month).alignment,
+        AlignmentDirectional.centerEnd,
+      );
+      double contentInset(Finder card) {
+        final inner = find.descendant(
+          of: card,
+          matching: find.byType(ButlerlyDesktopInnerCard),
+        );
+        return tester.getTopLeft(inner.first).dy - tester.getTopLeft(card).dy;
+      }
+
+      final trendHeader = contentInset(trendCard);
+      for (final (card, button) in [
+        (categoryCard, viewAll),
+        (recentCard, recentViewAll),
+      ]) {
+        expect(contentInset(card), closeTo(trendHeader, 0.5));
+        final action = tester.getRect(button);
+        expect(
+          action.height,
+          closeTo(
+            isIPad ? kMinInteractiveDimension : ButlerlyButtonTokens.height,
+            0.5,
+          ),
+        );
+        if (isIPad) {
+          expect(
+            action.width,
+            greaterThanOrEqualTo(ButlerlySize.minimumTarget),
+          );
+        }
+        expect(
+          action.center.dy - tester.getTopLeft(card).dy,
+          closeTo(
+            tester.getCenter(month).dy - tester.getTopLeft(trendCard).dy,
+            0.5,
+          ),
+        );
+      }
+
+      final trendRight = tester.getRect(trendCard).right;
+      final categoryRight = tester.getRect(categoryCard).right;
+      expect(
+        trendRight - tester.getRect(month).right,
+        closeTo(ButlerlyDesktopInnerCard.outerGutter, 1),
+      );
+      expect(
+        categoryRight - tester.getRect(viewAll).right,
+        closeTo(ButlerlyDesktopInnerCard.outerGutter, 1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final width in [1500.0, 850.0, 650.0]) {
     testWidgets('desktop Home uses 12px card gaps at $width', (tester) async {

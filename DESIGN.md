@@ -386,8 +386,9 @@ On native mobile foreground return, show the launch mark, app name, and localize
 Offer App Lock once on the first eligible Home visit after initial setup or upgrade. Use the existing sheet to explain device verification and offer Enable App Lock and Not now. Skipping or cancelling leaves App Lock off. Users can set it up later from Privacy & data. When the backup picker crosses a lock, retain only the selection in the current process. Ask for the password and restore confirmation after unlock.
 On macOS, Windows, and Linux, Home's Category Breakdown and Recent Transactions
 View all actions omit the extra Material hit padding so their headers align with
-Spending Trend. Wide Home on iPad and other touch platforms retains the padded
-hit area, and the category header does not scale its action below the minimum.
+Spending Trend. Wide Home on iPad and other touch platforms uses the existing
+header insets for the padded hit area so the titles and card content align with
+Spending Trend while both actions retain at least 44×44 logical pixels.
 
 Budget, Rules, Financial Calendar, Backup/Restore, and Receipt Capture compose these patterns rather than defining new global patterns. Proposed improvements from rendered audits stay in `docs/ui/ui-consistency-audit.md` until approved.
 
