@@ -360,9 +360,11 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
   Future<void> _discardPendingGenericRecovery(
     PendingGenericCapture pending,
   ) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     try {
       final discarded = await services<LocalEvidenceStore>()
-          .discardPendingGenericCapture(pending.source);
+          .discardPendingGenericCapture(pending.source, authorize: authorized);
       if (discarded && mounted) {
         _message(
           context.l10n.text('statementRecoveryDiscarded'),
@@ -376,6 +378,8 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
         );
         await _loadPendingGenericRecovery();
       }
+    } on WorkspaceActionInterrupted {
+      // The queued recovery command lost authorization before starting.
     } catch (_) {
       if (mounted) {
         _message(context.l10n.text('statementProcessingFailed'));
@@ -384,11 +388,14 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
   }
 
   Future<void> _repairPendingRecoveryIssue(String fileName) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     try {
       final resolution = await services<LocalEvidenceStore>()
           .resolvePendingCaptureJournalIssue(
             fileName,
             captureKind: 'statement',
+            authorize: authorized,
           );
       if (!mounted) return;
       final messageKey = switch (resolution) {
@@ -404,6 +411,8 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
             : ButlerlyToastStatus.success,
       );
       await _loadPendingGenericRecovery();
+    } on WorkspaceActionInterrupted {
+      // The queued recovery command lost authorization before starting.
     } catch (_) {
       if (mounted) {
         _message(context.l10n.text('captureRecoveryRepairUnavailable'));
@@ -412,6 +421,8 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
   }
 
   Future<void> _dismissPendingRecoveryIssue(String fileName) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final l10n = context.l10n;
     final confirmed = await showButlerlyConfirmationSheet(
       context: context,
@@ -421,12 +432,13 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
       confirmLabel: l10n.text('captureRecoveryDismiss'),
       destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !authorized()) return;
     try {
       final resolution = await services<LocalEvidenceStore>()
           .dismissPendingCaptureJournalIssue(
             fileName,
             captureKind: 'statement',
+            authorize: authorized,
           );
       if (!mounted) return;
       _message(
@@ -437,6 +449,8 @@ class _StatementCapturePageState extends State<StatementCapturePage> {
         }),
       );
       await _loadPendingGenericRecovery();
+    } on WorkspaceActionInterrupted {
+      // The queued dismissal lost authorization before it started.
     } catch (_) {
       if (mounted) {
         _message(context.l10n.text('captureRecoveryRepairUnavailable'));

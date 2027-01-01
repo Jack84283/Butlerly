@@ -3,6 +3,7 @@ import 'package:butlerly/app/router/app_router.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
 import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
 import 'package:butlerly/app/session/butlerly_session_guard.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
 import 'package:butlerly/app/theme/theme_mode_provider.dart';
 import 'package:butlerly/core/application/app_lock_session.dart';
@@ -20,7 +21,6 @@ import 'package:butlerly/features/foundation/presentation/portable_backup_recove
 import 'package:butlerly/features/foundation/presentation/restore_recovery_required_page.dart';
 import 'package:butlerly/features/foundation/presentation/transactions_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
-import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,6 +66,11 @@ class ButlerlyApp extends ConsumerWidget {
       locale: locale,
       routerConfig: appRouter,
       builder: (context, child) {
+        if (services.isRegistered<MobileAppLock>()) {
+          services<MobileAppLock>().unlockReason = AppLocalizations.of(
+            context,
+          ).text('appLockUnlock');
+        }
         final workspace = ListenableBuilder(
           listenable: appRouter.routeInformationProvider,
           builder: (context, _) {
@@ -106,6 +111,7 @@ class ButlerlyApp extends ConsumerWidget {
                     finance: services<FinanceServices>(),
                     existing: draft.existing,
                     draft: draft.values,
+                    interruptedSave: draft.save,
                     onComplete: (_) {
                       if (appRouter.state.uri.path == '/transactions/add') {
                         appRouter.go('/add');
@@ -131,10 +137,7 @@ class ButlerlyApp extends ConsumerWidget {
                           key: const ValueKey(
                             'evidence-deletion-recovery-host',
                           ),
-                          child: EvidenceDeletionRecoveryRequiredPage(
-                            resetRecovery: () =>
-                                services<WorkspaceDataService>().eraseAll(),
-                          ),
+                          child: const EvidenceDeletionRecoveryRequiredPage(),
                         )
                       : normalContent(),
                 );
@@ -173,6 +176,10 @@ class ButlerlyApp extends ConsumerWidget {
           return ButlerlySessionGuard(router: appRouter, child: workspace);
         }
         return ButlerlyAppLockGate(
+          autoUnlockOnColdLaunch: services.isRegistered<MobileAppLock>(),
+          mobileLock: services.isRegistered<MobileAppLock>()
+              ? services<MobileAppLock>()
+              : null,
           key: ObjectKey(appLock),
           session: appLock,
           unenrolledChild: ButlerlySessionGuard(

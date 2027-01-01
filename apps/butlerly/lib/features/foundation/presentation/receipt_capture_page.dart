@@ -691,9 +691,12 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
   Future<void> _discardPendingGenericReceipt(
     PendingGenericCapture pending,
   ) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     try {
       final discarded = await evidenceStore.discardPendingGenericCapture(
         pending.source,
+        authorize: authorized,
       );
       if (discarded && mounted) {
         _showSaveMessage('receiptRecoveryDiscarded');
@@ -702,16 +705,21 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         _showSaveMessage('receiptRecoveryWarning');
         await _loadPendingReceiptRecovery();
       }
+    } on WorkspaceActionInterrupted {
+      // The queued recovery command lost authorization before starting.
     } catch (_) {
       _showSaveMessage('receiptStoreFailed');
     }
   }
 
   Future<void> _repairPendingRecoveryIssue(String fileName) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     try {
       final resolution = await evidenceStore.resolvePendingCaptureJournalIssue(
         fileName,
         captureKind: 'receipt',
+        authorize: authorized,
       );
       if (!mounted) return;
       _showSaveMessage(switch (resolution) {
@@ -721,12 +729,16 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
           'captureRecoveryRepairUnavailable',
       });
       await _loadPendingReceiptRecovery();
+    } on WorkspaceActionInterrupted {
+      // The queued recovery command lost authorization before starting.
     } catch (_) {
       _showSaveMessage('captureRecoveryRepairUnavailable');
     }
   }
 
   Future<void> _dismissPendingRecoveryIssue(String fileName) async {
+    final authorized = AppLockWorkspace.authorizeCommand(context);
+    if (!authorized()) return;
     final l10n = context.l10n;
     final confirmed = await showButlerlyConfirmationSheet(
       context: context,
@@ -736,11 +748,12 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
       confirmLabel: l10n.text('captureRecoveryDismiss'),
       destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !authorized()) return;
     try {
       final resolution = await evidenceStore.dismissPendingCaptureJournalIssue(
         fileName,
         captureKind: 'receipt',
+        authorize: authorized,
       );
       if (!mounted) return;
       _showSaveMessage(switch (resolution) {
@@ -748,6 +761,8 @@ class _ReceiptCapturePageState extends State<ReceiptCapturePage> {
         _ => 'captureRecoveryRepairUnavailable',
       });
       await _loadPendingReceiptRecovery();
+    } on WorkspaceActionInterrupted {
+      // The queued dismissal lost authorization before it started.
     } catch (_) {
       if (mounted) _showSaveMessage('captureRecoveryRepairUnavailable');
     }

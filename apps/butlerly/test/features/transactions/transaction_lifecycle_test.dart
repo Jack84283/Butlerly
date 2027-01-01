@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:butlerly/app/locale/locale_provider.dart';
+import 'package:butlerly/app/session/butlerly_app_lock_gate.dart';
 import 'package:butlerly/app/theme/app_theme.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
 import 'package:butlerly/core/data/local_data_manager.dart';
 import 'package:butlerly/core/database/local_database.dart';
@@ -784,7 +786,16 @@ void main() {
       );
       final transaction = (created as ApplicationSuccess<TransactionDto>).value;
 
-      await tester.pumpWidget(const MaterialApp(home: TransactionsPage()));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TransactionsPage(
+            query: ListTransactionsQuery(
+              from: DateTime.utc(2026, 9, 1),
+              to: DateTime.utc(2026, 9, 30),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Corner Cafe'), findsOneWidget);
@@ -3328,6 +3339,98 @@ void main() {
     expect(find.text('Possible duplicates (0)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final backgroundLock in [false, true]) {
+    testWidgets(
+      'committed Review resolution refreshes after cover, lock=$backgroundLock',
+      (tester) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await repository.save(_editorTransaction('covered-a'));
+        await repository.save(_editorTransaction('covered-b'));
+        await services<FinanceServices>()
+            .scanExistingTransactionsForDuplicates!();
+        final writeStarted = Completer<void>();
+        final releaseWrite = Completer<void>();
+        var writes = 0;
+        duplicateGroups.beforeSave = (group) async {
+          if (group.status != DuplicateCandidateGroupStatus.keepBoth) return;
+          writes++;
+          if (!writeStarted.isCompleted) writeStarted.complete();
+          await releaseWrite.future;
+        };
+        final session = AppLockSession(
+          readPolicy: () async =>
+              AppLockPolicy(lockOnBackground: backgroundLock),
+          authenticate: () =>
+              AppLockChallenge(result: Future.value(true), cancel: () async {}),
+          elapsedTime: () => Duration.zero,
+        );
+        addTearDown(session.dispose);
+        final notice = transactionChanges.value;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: const Scaffold(
+              body: ReviewPage(showPossibleDuplicates: true),
+            ),
+            builder: (context, child) => ButlerlyAppLockGate(
+              session: session,
+              unenrolledChild: child!,
+              child: child,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Unlock Butlerly'));
+        await tester.pumpAndSettle();
+        expect(find.text('Possible duplicate group'), findsOneWidget);
+
+        await tester.tap(find.text('Keep both'));
+        await tester.pump();
+        expect(writeStarted.isCompleted, isTrue);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        await tester.pump();
+        expect(find.text('Possible duplicate group'), findsNothing);
+
+        if (backgroundLock) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Unlock Butlerly'));
+          await tester.pumpAndSettle();
+          expect(find.text('Possible duplicate group'), findsOneWidget);
+        }
+        releaseWrite.complete();
+        await tester.pumpAndSettle();
+        expect(transactionChanges.value, notice + 1);
+
+        if (!backgroundLock) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('No possible duplicates found'), findsOneWidget);
+        expect(writes, 1);
+        expect(
+          duplicateGroups.groups.single.status,
+          DuplicateCandidateGroupStatus.keepBoth,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   testWidgets(
     'Possible Duplicates review shows groups and resolves Keep Both',
@@ -7336,8 +7439,11 @@ final class MemoryDuplicateGroups implements DuplicateCandidateGroupRepository {
           .toList()
         ..sort((left, right) => left.value.compareTo(right.value));
 
+  Future<void> Function(DuplicateCandidateGroup)? beforeSave;
+
   @override
   Future<void> save(DuplicateCandidateGroup group) async {
+    await beforeSave?.call(group);
     groups.removeWhere((value) => value.id == group.id);
     groups.add(group);
   }

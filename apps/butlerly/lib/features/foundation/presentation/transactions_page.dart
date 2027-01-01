@@ -776,6 +776,7 @@ class TransactionEditorPage extends StatefulWidget {
     required this.finance,
     this.existing,
     this.draft,
+    this.interruptedSave,
     this.onComplete,
     super.key,
   });
@@ -783,6 +784,7 @@ class TransactionEditorPage extends StatefulWidget {
   final FinanceServices finance;
   final TransactionDto? existing;
   final TransactionDraftValues? draft;
+  final TransactionSaveHandoff? interruptedSave;
 
   /// Completes editing in place when embedded in the desktop panel.
   final ValueChanged<TransactionEditorResult>? onComplete;
@@ -808,16 +810,19 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   String _loadedLanguageCode = 'en';
   bool _dateChanged = false;
   bool _saving = false;
-  bool _writing = false;
   bool _committed = false;
+  TransactionSaveHandoff? _pendingSave;
+  TransactionDto? _savedBase;
   AppLockHandoffs? _handoffs;
-  Object? _editor;
   Object? _editorGeneration;
   StreamSubscription<void>? _lockChanges;
   late final TransactionDraftValues _initialValues;
   bool _classificationOverridden = false;
   bool _merchantExplicitlySelected = false;
   int _classificationRequest = 0;
+
+  TransactionDto? get _existing => _savedBase ?? widget.existing;
+  bool get _saveInProgress => _saving || _pendingSave != null;
 
   @override
   void initState() {
@@ -856,6 +861,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       _merchantExplicitlySelected = draft.merchantExplicitlySelected;
     }
     _initialValues = _draftValues();
+    _pendingSave = widget.interruptedSave;
     _description.addListener(_handleDescriptionChanged);
     _masterData = _loadMasterData(_loadedLanguageCode);
   }
@@ -867,25 +873,28 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
     if (_handoffs != handoffs) {
       unawaited(_lockChanges?.cancel());
       _handoffs = handoffs;
-      _editor = handoffs?.registerTransactionEditor();
       _editorGeneration = handoffs?.session.workspaceGeneration;
       _lockChanges = handoffs?.session.changes.listen((_) {
         if (_editorGeneration == handoffs.session.workspaceGeneration) return;
         unawaited(_lockChanges?.cancel());
-        if (_writing || _committed) {
-          // The running command owns its result. A failed save can restore
-          // its values after it settles, while a successful save is final.
+        if (_committed) {
           if (widget.draft != null) handoffs.setTransactionDraft(null);
           return;
         }
         final values = _draftValues(baselineTags: _initialValues.tagIds);
-        if (widget.draft != null || values != _initialValues) {
+        if (widget.draft != null ||
+            values != _initialValues ||
+            _pendingSave != null) {
           handoffs.setTransactionDraft((
-            existing: widget.existing,
+            existing: _existing,
             values: values,
+            save: _pendingSave,
           ));
         }
       });
+      if (widget.interruptedSave case final save?) {
+        unawaited(_restoreSaveResult(save));
+      }
     }
     final languageCode = Localizations.localeOf(context).languageCode;
     if (languageCode != _loadedLanguageCode) {
@@ -921,6 +930,48 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                 _editorGeneration == session.workspaceGeneration));
   }
 
+  Future<void> _restoreSaveResult(TransactionSaveHandoff save) async {
+    final saved = await save.result;
+    final handoffs = _handoffs!;
+    if (!await handoffs.session.waitForWorkspace(_editorGeneration!) ||
+        !mounted ||
+        !_canAct) {
+      return;
+    }
+    setState(() => _pendingSave = null);
+    if (saved == null) {
+      ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
+      return;
+    }
+    if (_keepEditsAfterSave(save.submitted, saved)) return;
+    _committed = true;
+    _complete(TransactionEditorResult.saved(saved));
+  }
+
+  bool _keepEditsAfterSave(
+    TransactionDraftValues submitted,
+    TransactionDto saved,
+  ) {
+    if (_draftValues(baselineTags: submitted.tagIds) == submitted) return false;
+    setState(() {
+      _savedBase = saved;
+      _classificationOverridden = true;
+      // Carry forward classifications applied by the completed write unless
+      // the user changed that control after submitting it.
+      if (_merchantId == submitted.merchantId) _merchantId = saved.merchantId;
+      if (_categoryId == submitted.categoryId &&
+          _subcategoryId == submitted.subcategoryId) {
+        _categoryId = saved.categoryId;
+        _subcategoryId = saved.subcategoryId;
+      }
+      if (_paymentSourceId == submitted.paymentSourceId) {
+        _paymentSourceId = saved.paymentSourceId;
+      }
+      if (setEquals(_tagIds, submitted.tagIds)) _tagIds = saved.tagIds.toSet();
+    });
+    return true;
+  }
+
   Future<_EditorMasterData> _loadMasterData(String languageCode) async {
     final snapshot = await TransactionMasterDataProvider(
       widget.finance,
@@ -931,7 +982,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }
 
   void _normalizeClassification(_EditorMasterData data) {
-    if (widget.existing == null) return;
+    if (_existing == null) return;
 
     if (_subcategoryId == null) {
       if (_categoryId == null) return;
@@ -990,9 +1041,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
           ? null
           : PaymentSourceId(_paymentSourceId!),
       description: _description.text.trim(),
-      excludeTransactionId: widget.existing == null
+      excludeTransactionId: _existing == null
           ? null
-          : TransactionId(widget.existing!.id),
+          : TransactionId(_existing!.id),
     );
     if (!mounted ||
         request != _classificationRequest ||
@@ -1030,7 +1081,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }
 
   Future<void> _save() async {
-    if (!_canAct || _saving || !_formKey.currentState!.validate()) return;
+    if (!_canAct || _saveInProgress || !_formKey.currentState!.validate()) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _saveValidated();
@@ -1049,8 +1102,8 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       amount: DecimalValue.parse(_amount.text.trim()),
       currency: CurrencyCode(_currency.text.trim()),
     );
-    final existing = widget.existing;
-    if (existing != null && widget.draft != null) {
+    final existing = _existing;
+    if (existing != null && (widget.draft != null || _savedBase != null)) {
       final latest = await widget.finance.getTransaction(existing.id);
       if (!mounted || !_canAct) return;
       if (latest is! ApplicationSuccess<TransactionDto> ||
@@ -1150,74 +1203,75 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
       if (decision.decision == ButlerlyDuplicateDecision.cancel) return;
     }
     if (_draftValues(baselineTags: submitted.tagIds) != submitted) return;
-    _writing = true;
+    final save = _handoffs == null ? null : TransactionSaveHandoff(submitted);
+    _pendingSave = save;
     final timing =
         existing != null && !_dateChanged && existing.occurredAt != null
         ? KnownTransactionTime(existing.occurredAt!)
         : KnownTransactionTime(_date);
-    final result = existing == null
-        ? await widget.finance.createTransaction(
-            CreateTransactionCommand(
-              id: 'transaction-${DateTime.now().microsecondsSinceEpoch}',
-              provenanceId: 'manual-${DateTime.now().microsecondsSinceEpoch}',
-              timing: timing,
-              money: money,
-              direction: _direction,
-              transactionDate: transactionDate,
-              description: description,
-              notes: notes,
-              merchantId: _merchantId,
-              categoryId: _categoryId,
-              subcategoryId: _subcategoryId,
-              paymentSourceId: _paymentSourceId,
-              tagIds: _tagIds.toList(growable: false),
-            ),
-          )
-        : await widget.finance.updateTransaction(
-            UpdateTransactionCommand(
-              id: existing.id,
-              timing: timing,
-              money: money,
-              direction: _direction,
-              transactionDate: transactionDate,
-              description: description,
-              notes: notes,
-              merchantId: _merchantId,
-              categoryId: _categoryId,
-              subcategoryId: _subcategoryId,
-              paymentSourceId: _paymentSourceId,
-              tagIds: _tagIds.toList(growable: false),
-              replaceMerchant: true,
-              replaceCategory: true,
-              replacePaymentSource: true,
-              replaceTags: true,
-            ),
-          );
-    _writing = false;
-    _committed = result is ApplicationSuccess<TransactionDto>;
-    if (_committed) {
+    ApplicationResult<TransactionDto>? result;
+    try {
+      result = existing == null
+          ? await widget.finance.createTransaction(
+              CreateTransactionCommand(
+                id: 'transaction-${DateTime.now().microsecondsSinceEpoch}',
+                provenanceId: 'manual-${DateTime.now().microsecondsSinceEpoch}',
+                timing: timing,
+                money: money,
+                direction: _direction,
+                transactionDate: transactionDate,
+                description: description,
+                notes: notes,
+                merchantId: _merchantId,
+                categoryId: _categoryId,
+                subcategoryId: _subcategoryId,
+                paymentSourceId: _paymentSourceId,
+                tagIds: _tagIds.toList(growable: false),
+              ),
+            )
+          : await widget.finance.updateTransaction(
+              UpdateTransactionCommand(
+                id: existing.id,
+                timing: timing,
+                money: money,
+                direction: _direction,
+                transactionDate: transactionDate,
+                description: description,
+                notes: notes,
+                merchantId: _merchantId,
+                categoryId: _categoryId,
+                subcategoryId: _subcategoryId,
+                paymentSourceId: _paymentSourceId,
+                tagIds: _tagIds.toList(growable: false),
+                replaceMerchant: true,
+                replaceCategory: true,
+                replacePaymentSource: true,
+                replaceTags: true,
+              ),
+            );
+    } finally {
+      save?.settle(
+        result is ApplicationSuccess<TransactionDto> ? result.value : null,
+      );
+      if (result == null && _canAct) _pendingSave = null;
+    }
+    if (result is ApplicationSuccess<TransactionDto>) {
       notifyTransactionChanged();
     }
     final handoffs = _handoffs;
-    if (handoffs != null &&
-        handoffs.session.workspaceGeneration != _editorGeneration) {
-      if (result is ApplicationFailure<TransactionDto> &&
-          handoffs.ownsTransactionEditor(_editor) &&
-          handoffs.transactionDraft == null) {
-        handoffs.setTransactionDraft((existing: existing, values: submitted));
-      }
-      return;
-    }
     if (handoffs != null &&
         !await handoffs.session.waitForWorkspace(_editorGeneration!)) {
       return;
     }
     if (!_canAct || !mounted) return;
+    _pendingSave = null;
     if (result is ApplicationFailure<TransactionDto>) {
       ButlerlyToast.transientError(context, context.l10n.text('dataPreserved'));
       return;
     }
     if (result case ApplicationSuccess<TransactionDto>(value: final saved)) {
+      if (save != null && _keepEditsAfterSave(submitted, saved)) return;
+      _committed = true;
       final messenger = ScaffoldMessenger.of(context);
       final successMessage = context.l10n.text(
         existing == null
@@ -1255,7 +1309,7 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   @override
   Widget build(BuildContext context) {
     final desktopWide =
-        widget.existing == null &&
+        _existing == null &&
         widget.onComplete == null &&
         effectiveButlerlyLayoutMode(
               context,
@@ -1278,13 +1332,13 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
                   : null
             : ButlerlyPanelCloseButton(
                 buttonKey: const ValueKey('transaction-editor-cancel-panel'),
-                onPressed: _saving
+                onPressed: _saveInProgress
                     ? null
                     : () =>
                           _complete(const TransactionEditorResult.cancelled()),
               ),
         title: Text(
-          widget.existing == null
+          _existing == null
               ? context.l10n.text('addTransaction')
               : context.l10n.text('editTransaction'),
         ),
@@ -1646,9 +1700,9 @@ class _TransactionEditorPageState extends State<TransactionEditorPage> {
   }) {
     final saveButton = FilledButton(
       key: const ValueKey('transaction-save-locally'),
-      onPressed: _saving || !enabled ? null : _save,
+      onPressed: _saveInProgress || !enabled ? null : _save,
       child: Text(
-        _saving
+        _saveInProgress
             ? context.l10n.text('saving')
             : context.l10n.text('saveLocally'),
       ),

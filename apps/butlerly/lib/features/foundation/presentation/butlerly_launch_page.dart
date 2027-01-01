@@ -10,8 +10,7 @@ import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// Branded launch presentation shared by cold-start bootstrap and the in-app
-/// launch route used after inactivity resets.
+/// Branded surface shared by startup, inactivity resets, and App Lock.
 class ButlerlyLaunchSurface extends StatelessWidget {
   const ButlerlyLaunchSurface({
     this.footer,
@@ -22,52 +21,66 @@ class ButlerlyLaunchSurface extends StatelessWidget {
   final Widget? footer;
   final Key screenKey;
 
+  static TextStyle taglineStyle(BuildContext context) =>
+      ButlerlyTypography.editorialText(
+        context.designTokens.homeTypography.subtitle(
+          Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+        ),
+      ).copyWith(color: context.colors.warning);
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    key: screenKey,
-    backgroundColor: context.colors.background,
-    body: SizedBox.expand(
-      key: const ValueKey('butlerly-launch-content'),
-      child: Semantics(
-        label: context.l10n.text('appName'),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ButlerlyBrandIcon(size: 80),
-              const SizedBox(height: ButlerlySpacing.section),
-              Text(
-                context.l10n.text('appName'),
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-              const SizedBox(height: ButlerlySpacing.compact),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ButlerlySpacing.section,
-                ),
-                child: Text(
-                  context.l10n.text('brandTagline'),
-                  key: const ValueKey('butlerly-launch-tagline'),
-                  textAlign: TextAlign.center,
-                  softWrap: true,
-                  style: ButlerlyTypography.editorialText(
-                    context.designTokens.homeTypography.subtitle(
-                      Theme.of(context).textTheme.bodySmall ??
-                          const TextStyle(),
-                    ),
-                  ).copyWith(color: context.colors.warning),
-                ),
-              ),
-              if (footer != null) ...[
-                const SizedBox(height: ButlerlySpacing.section),
-                footer!,
-              ],
-            ],
+  Widget build(BuildContext context) {
+    final branding = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ButlerlyBrandIcon(size: 80),
+        const SizedBox(height: ButlerlySpacing.section),
+        Text(
+          context.l10n.text('appName'),
+          style: Theme.of(context).textTheme.displaySmall,
+        ),
+        const SizedBox(height: ButlerlySpacing.compact),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ButlerlySpacing.section,
+          ),
+          child: Text(
+            context.l10n.text('brandTagline'),
+            key: const ValueKey('butlerly-launch-tagline'),
+            textAlign: TextAlign.center,
+            softWrap: true,
+            style: taglineStyle(context),
           ),
         ),
+        if (footer != null) ...[
+          const SizedBox(height: ButlerlySpacing.section),
+          footer!,
+        ],
+      ],
+    );
+    return Scaffold(
+      key: screenKey,
+      backgroundColor: context.colors.background,
+      body: SizedBox.expand(
+        key: const ValueKey('butlerly-launch-content'),
+        child: Semantics(
+          label: context.l10n.text('appName'),
+          child: footer == null
+              ? Center(child: branding)
+              : SafeArea(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: ButlerlySpacing.lg,
+                      ),
+                      child: branding,
+                    ),
+                  ),
+                ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// In-app launch route used when a running Butlerly session is reset after

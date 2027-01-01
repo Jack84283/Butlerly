@@ -130,6 +130,31 @@ void main() {
     expect(session.canShowWorkspace, isFalse);
   });
 
+  for (final limit in AppLockIdleLimit.values) {
+    test(
+      'protected commands expire at the ${limit.minutes}-minute boundary',
+      () async {
+        var elapsed = Duration.zero;
+        final session = await _start(
+          policy: AppLockPolicy(idleLimit: limit),
+          elapsedTime: () => elapsed,
+        );
+        await session.unlock();
+        final generation = session.workspaceGeneration;
+
+        elapsed = limit.duration - const Duration(microseconds: 1);
+        expect(session.canStartProtectedAction(generation), isTrue);
+        elapsed = limit.duration;
+        expect(session.canStartProtectedAction(generation), isFalse);
+        expect(session.status, AppLockStatus.locked);
+
+        await session.unlock();
+        expect(session.canShowWorkspace, isTrue);
+        expect(session.canStartProtectedAction(generation), isFalse);
+      },
+    );
+  }
+
   test('background opt-out still checks elapsed time and clock loss', () async {
     Duration? elapsed = Duration.zero;
     final session = await _start(

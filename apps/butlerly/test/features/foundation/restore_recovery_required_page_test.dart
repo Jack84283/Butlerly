@@ -72,6 +72,7 @@ class _RecoveryGateway implements LocalDataGateway {
   bool get hasRecoverySafetyCopy => safetyCopy;
   @override
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     required Future<void> Function() postActivationRefresh,
   }) async {
     recoveries++;
@@ -80,6 +81,7 @@ class _RecoveryGateway implements LocalDataGateway {
 
   @override
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     required Future<void> Function() postResetRefresh,
   }) async {
     resets++;

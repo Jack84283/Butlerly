@@ -1,5 +1,8 @@
 import 'package:butlerly/app/router/app_router.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
+import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_brand_icon.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/features/budgets/presentation/budgets_page.dart';
@@ -10,6 +13,7 @@ import 'package:butlerly/features/help/presentation/help_faq_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +31,126 @@ void main() {
       ],
       home: const SettingsPage(),
     ),
+  );
+
+  for (final available in [true, false]) {
+    testWidgets(
+      'the opted-in App Lock setting is visible while off, available=$available',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const channel = MethodChannel('test/settings-enrollment');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        var verified = false;
+        var enrollmentRequests = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'readPolicy':
+              return verified ? 'enrolled-v2:5:1' : 'unenrolled';
+            case 'enrollmentAvailability':
+              return available ? 'available' : 'deviceCredential';
+            case 'enroll':
+              enrollmentRequests++;
+              return verified = true;
+            default:
+              throw StateError('Unexpected method: ${call.method}');
+          }
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final lock = MobileAppLock(
+          elapsedTime: () => Duration.zero,
+          channel: channel,
+        );
+        await lock.registerWith(services);
+        lock.session.setVisibility(AppLockVisibility.active);
+        addTearDown(() async {
+          await services.unregister<MobileAppLock>();
+          await services.unregister<AppLockSession>();
+        });
+        await tester.pumpWidget(app());
+        await tester.pumpAndSettle();
+        expect(find.text('Off'), findsOneWidget);
+        final settings = find.text('App Lock');
+        await tester.ensureVisible(settings);
+        await tester.tap(settings);
+        await tester.pumpAndSettle();
+        expect(enrollmentRequests, 0);
+
+        if (available) {
+          await tester.tap(find.text('Enable App Lock'));
+          await tester.pumpAndSettle();
+          expect(enrollmentRequests, 1);
+          expect(lock.session.status, AppLockStatus.locked);
+          expect(lock.session.canShowWorkspace, isFalse);
+        } else {
+          expect(
+            find.textContaining('Set a passcode, PIN or pattern'),
+            findsOneWidget,
+          );
+          expect(find.text('Enable App Lock'), findsNothing);
+          await tester.tap(find.text('Done'));
+          await tester.pumpAndSettle();
+          expect(lock.session.status, AppLockStatus.unenrolled);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'App Lock explains app-switcher privacy with background lock off',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const channel = MethodChannel('test/settings-app-switcher');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => switch (call.method) {
+          'readPolicy' => 'enrolled-v2:5:0',
+          'authenticate' => true,
+          _ => throw StateError('Unexpected method'),
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final lock = MobileAppLock(
+        elapsedTime: () => Duration.zero,
+        channel: channel,
+      );
+      await lock.session.initialize();
+      lock.session.setVisibility(AppLockVisibility.active);
+      await lock.session.unlock();
+      services.registerSingleton<MobileAppLock>(lock);
+      addTearDown(() async {
+        await services.unregister<MobileAppLock>();
+        lock.session.dispose();
+      });
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+
+      final settings = find.text('App Lock');
+      await tester.ensureVisible(settings);
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'App-switcher privacy stays on when background locking is off.',
+        ),
+        findsOneWidget,
+      );
+      final background = find.widgetWithText(
+        SwitchListTile,
+        'Lock when leaving Butlerly',
+      );
+      expect(tester.widget<SwitchListTile>(background).value, isFalse);
+      lock.session.lock();
+    },
   );
 
   testWidgets(

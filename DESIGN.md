@@ -377,6 +377,13 @@ These patterns describe production behavior. They do not require pages to become
 
 More omits the Optional features group in device layouts and the equivalent
 Operation features card in desktop mode while Assistant is unavailable.
+On supported iOS and Android devices, App Lock belongs in the Privacy & data group in More. It starts Off in regular builds and remains available there after users decline the first-use offer or turn it off. Use the shared sheet, switches, and selector for the on/off setting, idle delay (1, 5, 15, or 30 minutes), and background lock. Keep Lock Butlerly now in the same group. An enrolled cold launch covers the workspace and makes one foreground system authentication request. A failed or cancelled request leaves the neutral lock screen with an explicit retry. The lock screen does not present financial content.
+
+Show the current App Lock state in More. When device credentials are missing, explain how to configure them and retry. When foreground verification is unavailable, keep the workspace covered and offer Try again on the lock surface. A normal foreground transition needs no recovery control.
+
+On native mobile foreground return, show the launch mark, app name, and localized tagline in the current appearance on an opaque privacy surface while the workspace reconciles. Keep the surface in place until a composited Flutter frame for that foreground attempt is available. The interactive lock screen reuses the launch page’s mark, app name, and “Your money. Your device. Your control.” tagline. It presents Unlock Butlerly below the launch branding for enrolled locked workspaces. An authorized resume returns directly to the existing screen. Use native device verification and keep a retry available when the foreground handoff cannot complete.
+
+Offer App Lock once on the first eligible Home visit after initial setup or upgrade. Use the existing sheet to explain device verification and offer Enable App Lock and Not now. Skipping or cancelling leaves App Lock off. Users can set it up later from Privacy & data. When the backup picker crosses a lock, retain only the selection in the current process. Ask for the password and restore confirmation after unlock.
 On macOS, Windows, and Linux, Home's Category Breakdown and Recent Transactions
 View all actions omit the extra Material hit padding so their headers align with
 Spending Trend. Wide Home on iPad and other touch platforms retains the padded

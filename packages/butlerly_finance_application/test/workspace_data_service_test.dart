@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:test/test.dart';
 
@@ -103,6 +105,37 @@ void main() {
     await expectLater(service.eraseAll(), throwsStateError);
     expect(events, ['erase']);
   });
+
+  test(
+    'queued restore and erase recheck authorization before storage',
+    () async {
+      final gate = AnalysisConsistencyGate();
+      service = WorkspaceDataService(
+        gateway,
+        refreshSystemData: () async => events.add('system-data'),
+        consistencyGate: gate,
+      );
+      final release = Completer<void>();
+      final running = gate.runExclusive(() => release.future);
+      var authorized = true;
+      final restore = expectLater(
+        service.restore(
+          'selected-backup',
+          mode: LocalRestoreMode.merge,
+          authorize: () => authorized,
+        ),
+        throwsA(isA<WorkspaceActionInterrupted>()),
+      );
+      final erase = expectLater(
+        service.eraseAll(authorize: () => authorized),
+        throwsA(isA<WorkspaceActionInterrupted>()),
+      );
+      authorized = false;
+      release.complete();
+      await Future.wait([running, restore, erase]);
+      expect(events, isEmpty);
+    },
+  );
 }
 
 class _Gateway implements LocalDataGateway {
@@ -127,6 +160,7 @@ class _Gateway implements LocalDataGateway {
     required LocalRestoreMode mode,
     String? password,
     required Future<void> Function() postActivationRefresh,
+    bool Function()? authorize,
   }) async {
     this.password = password;
     await _activate(postActivationRefresh);
@@ -140,14 +174,16 @@ class _Gateway implements LocalDataGateway {
 
   @override
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     required Future<void> Function() postActivationRefresh,
   }) => _activate(postActivationRefresh);
   @override
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     required Future<void> Function() postResetRefresh,
   }) => _activate(postResetRefresh);
   @override
-  Future<void> eraseAll() async {
+  Future<void> eraseAll({bool Function()? authorize}) async {
     events.add('erase');
     if (failErase) throw StateError('storage failed');
   }

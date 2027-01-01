@@ -9,7 +9,10 @@ abstract interface class LocalDataGateway {
     String destination, {
     required String password,
   });
-  Future<void> recoverPortableBackupPublication(String destination);
+  Future<void> recoverPortableBackupPublication(
+    String destination, {
+    bool Function()? authorize,
+  });
   Future<TemporaryBackupCreationResult> createTemporaryBackup(
     String fileName, {
     required String password,
@@ -22,15 +25,22 @@ abstract interface class LocalDataGateway {
     required LocalRestoreMode mode,
     String? password,
     required Future<void> Function() postActivationRefresh,
+    bool Function()? authorize,
   });
-  Future<LocalDataExportResult> exportAll();
-  Future<void> eraseAll();
+  Future<LocalDataExportResult> exportAll({bool Function()? authorize});
+  Future<void> eraseAll({bool Function()? authorize});
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     required Future<void> Function() postActivationRefresh,
   });
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     required Future<void> Function() postResetRefresh,
   });
+}
+
+final class WorkspaceActionInterrupted implements Exception {
+  const WorkspaceActionInterrupted();
 }
 
 /// Application orchestration shared by normal privacy controls and recovery.
@@ -52,8 +62,13 @@ final class WorkspaceDataService {
     String destination, {
     required String password,
   }) => gateway.createPortableBackup(destination, password: password);
-  Future<void> recoverPortableBackupPublication(String destination) =>
-      gateway.recoverPortableBackupPublication(destination);
+  Future<void> recoverPortableBackupPublication(
+    String destination, {
+    bool Function()? authorize,
+  }) => gateway.recoverPortableBackupPublication(
+    destination,
+    authorize: authorize,
+  );
   Future<TemporaryBackupCreationResult> createTemporaryBackup(
     String fileName, {
     required String password,
@@ -64,7 +79,8 @@ final class WorkspaceDataService {
       gateway.isEncryptedBackup(filePath);
   Future<BackupInspection> inspect(String filePath, {String? password}) =>
       gateway.inspect(filePath, password: password);
-  Future<LocalDataExportResult> exportAll() => gateway.exportAll();
+  Future<LocalDataExportResult> exportAll({bool Function()? authorize}) =>
+      gateway.exportAll(authorize: authorize);
 
   Future<void> _refresh(Future<void> Function()? refreshPresentation) async {
     await refreshSystemData();
@@ -76,11 +92,14 @@ final class WorkspaceDataService {
     required LocalRestoreMode mode,
     String? password,
     Future<void> Function()? refreshPresentation,
+    bool Function()? authorize,
   }) => _runConsistently(() async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
     final result = await gateway.restore(
       filePath,
       mode: mode,
       password: password,
+      authorize: authorize,
       // Keep validation/reseeding inside the restore safety gate, but do not
       // invalidate mounted screens while activation/cleanup is still running.
       postActivationRefresh: () => _refresh(null),
@@ -101,24 +120,31 @@ final class WorkspaceDataService {
     }
   });
 
-  Future<void> eraseAll({Future<void> Function()? refreshPresentation}) =>
-      _runConsistently(() async {
-        await gateway.eraseAll();
-        await _refresh(refreshPresentation);
-      });
+  Future<void> eraseAll({
+    Future<void> Function()? refreshPresentation,
+    bool Function()? authorize,
+  }) => _runConsistently(() async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
+    await gateway.eraseAll(authorize: authorize);
+    await _refresh(refreshPresentation);
+  });
 
   Future<void> recoverControlledState({
+    bool Function()? authorize,
     Future<void> Function()? refreshPresentation,
   }) => _runConsistently(
     () => gateway.recoverControlledState(
+      authorize: authorize,
       postActivationRefresh: () => _refresh(refreshPresentation),
     ),
   );
 
   Future<void> resetControlledRecovery({
+    bool Function()? authorize,
     Future<void> Function()? refreshPresentation,
   }) => _runConsistently(
     () => gateway.resetControlledRecovery(
+      authorize: authorize,
       postResetRefresh: () => _refresh(refreshPresentation),
     ),
   );

@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:butlerly/app/locale/locale_provider.dart';
 import 'package:butlerly/app/session/app_lock_workspace.dart';
+import 'package:butlerly/app/session/mobile_app_lock.dart';
 import 'package:butlerly/app/shell/adaptive_shell.dart';
 import 'package:butlerly/app/theme/theme_mode_provider.dart';
+import 'package:butlerly/core/application/app_lock_session.dart';
 import 'package:butlerly/core/audio/butlerly_sound_feedback.dart';
+import 'package:butlerly/core/di/service_locator.dart';
 import 'package:butlerly/design_system/components/butlerly_brand_icon.dart';
 import 'package:butlerly/design_system/components/butlerly_components.dart';
 import 'package:butlerly/design_system/components/butlerly_local_protection_banner.dart';
 import 'package:butlerly/design_system/components/butlerly_modal_sheet.dart';
+import 'package:butlerly/design_system/components/butlerly_toast.dart';
 import 'package:butlerly/design_system/theme/butlerly_semantic_colors.dart';
 import 'package:butlerly/design_system/tokens/butlerly_tokens.dart';
 import 'package:butlerly/design_system/tokens/butlerly_typography.dart';
@@ -37,6 +41,197 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _aboutKey = GlobalKey();
   String? _scheduledSection;
   bool _savingTransactionSound = false;
+  bool _enrollingAppLock = false;
+  late final MobileAppLock? _mobileLock = services.isRegistered<MobileAppLock>()
+      ? services<MobileAppLock>()
+      : null;
+  Widget? _appLockRow() {
+    final mobileLock = _mobileLock;
+    if (mobileLock == null) return null;
+    final session = mobileLock.session;
+    if (session.status == AppLockStatus.unlocked) {
+      return Column(
+        children: [
+          _SettingsRow(
+            icon: Icons.shield_outlined,
+            title: context.l10n.text('appLockSettings'),
+            subtitle: context.l10n.text('appLockOn'),
+            onTap: () => unawaited(_editAppLock(mobileLock)),
+          ),
+          _SettingsRow(
+            icon: Icons.lock_outline,
+            title: context.l10n.text('appLockNow'),
+            subtitle: context.l10n.text('appLockNowBody'),
+            onTap: session.lock,
+          ),
+        ],
+      );
+    }
+    if (session.status != AppLockStatus.unenrolled) return null;
+    return _SettingsRow(
+      icon: Icons.lock_outline,
+      title: context.l10n.text('appLockSettings'),
+      subtitle: context.l10n.text('appLockOff'),
+      onTap: () => unawaited(_enableAppLock(mobileLock)),
+    );
+  }
+
+  Future<void> _enableAppLock(MobileAppLock mobileLock) async {
+    if (_enrollingAppLock) return;
+    _enrollingAppLock = true;
+    try {
+      final availability = await mobileLock.enrollmentAvailability();
+      if (!mounted) return;
+      final strings = context.l10n;
+      if (availability != AppLockEnrollmentAvailability.available) {
+        final guidance = switch (availability) {
+          AppLockEnrollmentAvailability.deviceCredential =>
+            'appLockSetDeviceCredential',
+          AppLockEnrollmentAvailability.unsupported =>
+            'appLockUnsupportedAndroid',
+          _ => 'appLockSetupUnavailable',
+        };
+        await showButlerlyBottomSheet<void>(
+          context: context,
+          builder: (sheetContext) => ButlerlySheet(
+            title: Text(strings.text('appLockSettings')),
+            content: Text(strings.text(guidance)),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(sheetContext),
+                child: Text(strings.text('done')),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      final enable = await showButlerlyConfirmationSheet(
+        context: context,
+        title: strings.text('appLockSettings'),
+        message: strings.text('appLockSetupBody'),
+        cancelLabel: strings.text('cancel'),
+        confirmLabel: strings.text('appLockEnableAction'),
+      );
+      if (!mounted || enable != true) return;
+      final enrolled = await mobileLock.enroll(
+        strings.text('appLockSetupReason'),
+      );
+      if (!enrolled && mounted) {
+        ButlerlyToast.transientError(
+          context,
+          strings.text('appLockSetupIncomplete'),
+        );
+      }
+    } finally {
+      _enrollingAppLock = false;
+    }
+  }
+
+  Future<void> _editAppLock(MobileAppLock mobileLock) async {
+    final session = mobileLock.session;
+    final current = session.policy;
+    if (current == null || !session.canChangePolicy()) return;
+    final generation = session.workspaceGeneration;
+    var enabled = true;
+    var idleLimit = current.idleLimit;
+    var background = current.lockOnBackground;
+    final result = await showButlerlyBottomSheet<({AppLockPolicy? policy})>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => ButlerlySheet(
+          title: Text(context.l10n.text('appLockSettings')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SwitchListTile(
+                title: Text(context.l10n.text('appLockEnabled')),
+                subtitle: Text(context.l10n.text('appLockLaunchPolicy')),
+                value: enabled,
+                onChanged: (value) => setSheetState(() => enabled = value),
+              ),
+              if (enabled) ...[
+                DropdownButtonFormField<AppLockIdleLimit>(
+                  initialValue: idleLimit,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.text('appLockIdleDelay'),
+                  ),
+                  items: [
+                    for (final limit in AppLockIdleLimit.values)
+                      DropdownMenuItem(
+                        value: limit,
+                        child: Text(
+                          context.l10n.text(
+                            limit == AppLockIdleLimit.oneMinute
+                                ? 'appLockOneMinute'
+                                : 'appLockMinutes',
+                            {'minutes': '${limit.minutes}'},
+                          ),
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setSheetState(() => idleLimit = value);
+                  },
+                ),
+                SwitchListTile(
+                  title: Text(context.l10n.text('appLockBackground')),
+                  value: background,
+                  onChanged: (value) => setSheetState(() => background = value),
+                ),
+              ],
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ButlerlySpacing.standard,
+                ),
+                child: Text(context.l10n.text('appLockAppSwitcherPrivacy')),
+              ),
+            ],
+          ),
+          actions: [
+            ButlerlyCancelButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.text('cancel')),
+            ),
+            FilledButton(
+              onPressed:
+                  enabled &&
+                      idleLimit == current.idleLimit &&
+                      background == current.lockOnBackground
+                  ? null
+                  : () => Navigator.pop(context, (
+                      policy: enabled
+                          ? AppLockPolicy(
+                              idleLimit: idleLimit,
+                              lockOnBackground: background,
+                            )
+                          : null,
+                    )),
+              child: Text(context.l10n.text('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null ||
+        !mounted ||
+        generation != session.workspaceGeneration) {
+      return;
+    }
+    final saved = await mobileLock.changePolicy(
+      result.policy,
+      context.l10n.text('appLockChangeReason'),
+    );
+    if (!saved && mounted && session.canShowWorkspace) {
+      ButlerlyToast.transientError(
+        context,
+        context.l10n.text('appLockChangeIncomplete'),
+      );
+    }
+  }
+
   late final Future<String> _desktopVersion = rootBundle
       .loadString('pubspec.yaml')
       .then((contents) {
@@ -366,6 +561,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   icon: Icons.shield_outlined,
                   description: l10n.text('desktopPrivacyDescription'),
                   children: [
+                    ?_appLockRow(),
                     _DesktopMoreRow(
                       title: l10n.text('backupRecoveryTitle'),
                       value: l10n.text('backupShortcutDescription'),
@@ -624,6 +820,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ButlerlySectionHeader(title: context.l10n.text('privacyAndData')),
         _SettingsSectionCard(
           children: [
+            ?_appLockRow(),
             _SettingsRow(
               icon: Icons.backup_outlined,
               title: context.l10n.text('backupRecoveryTitle'),
@@ -946,22 +1143,25 @@ class _SettingsRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: ButlerlySpacing.standard,
-      vertical: ButlerlySpacing.xxs,
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: ButlerlySpacing.standard,
+        vertical: ButlerlySpacing.xxs,
+      ),
+      leading: _SettingsIcon(icon: _settingsIcon(context, icon)),
+      title: Text(
+        title,
+        style: titleStyle ?? Theme.of(context).textTheme.titleMedium,
+      ),
+      subtitle: Text(subtitle, style: _settingsSubtitleStyle(context)),
+      trailing: Icon(
+        _settingsIcon(context, Icons.chevron_right_rounded),
+        color: context.colors.tertiaryText,
+      ),
+      onTap: onTap,
     ),
-    leading: _SettingsIcon(icon: _settingsIcon(context, icon)),
-    title: Text(
-      title,
-      style: titleStyle ?? Theme.of(context).textTheme.titleMedium,
-    ),
-    subtitle: Text(subtitle, style: _settingsSubtitleStyle(context)),
-    trailing: Icon(
-      _settingsIcon(context, Icons.chevron_right_rounded),
-      color: context.colors.tertiaryText,
-    ),
-    onTap: onTap,
   );
 }
 

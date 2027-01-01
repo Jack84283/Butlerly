@@ -22,14 +22,17 @@ final class LocalDataManager {
     Directory? localEvidenceDirectory,
     DateTime Function()? clock,
     AnalysisConsistencyGate? consistencyGate,
+    bool? privateExportStaging,
   }) : _documentsDirectory = documentsDirectory,
        _localEvidenceDirectory = localEvidenceDirectory,
        _clock = clock,
-       _consistencyGate = consistencyGate;
+       _consistencyGate = consistencyGate,
+       _privateExportStaging = privateExportStaging;
 
   final LocalDatabase database;
   final Directory? _documentsDirectory;
   final Directory? _localEvidenceDirectory;
+  final bool? _privateExportStaging;
   final DateTime Function()? _clock;
   final AnalysisConsistencyGate? _consistencyGate;
 
@@ -219,8 +222,38 @@ final class LocalDataManager {
     }
   }
 
-  Future<LocalDataExport> exportAll() => EvidenceMutationLock.runExclusive(
-    () async {
+  Directory get _exportStagingRoot => Directory(
+    path.join(
+      path.dirname(database.persistenceDatabase.path),
+      '.export-staging',
+    ),
+  );
+
+  /// Both export workflows keep pending mobile data in the private directory
+  /// swept by startup maintenance. Desktop candidates stay on the selected
+  /// destination filesystem so publication can use an atomic rename.
+  Future<Directory> createExportStaging(
+    Directory destinationRoot,
+    String candidateName,
+  ) async {
+    final usePrivateStaging =
+        _privateExportStaging ?? (Platform.isIOS || Platform.isAndroid);
+    final root = usePrivateStaging ? _exportStagingRoot : destinationRoot;
+    final staging = Directory(path.join(root.path, candidateName));
+    await _ensureFreshExportPath(staging);
+    return staging.create(recursive: true);
+  }
+
+  Future<void> cleanupInterruptedExports() =>
+      EvidenceMutationLock.runExclusive(() async {
+        final root = _exportStagingRoot;
+        await rejectSymlinkedPath(root.path);
+        if (await root.exists()) await root.delete(recursive: true);
+      });
+
+  Future<LocalDataExport> exportAll({bool Function()? authorize}) {
+    return EvidenceMutationLock.runExclusive(() async {
+      if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
       final documents = await documentsDirectory();
       await rejectEvidenceRoot(documents, message: 'Unsafe documents root.');
       final timestamp = (_clock?.call() ?? DateTime.now())
@@ -230,12 +263,11 @@ final class LocalDataManager {
       final destination = Directory(
         path.join(documents.path, 'Butlerly Export $timestamp'),
       );
-      final staging = Directory(
-        path.join(documents.path, '.butlerly-export-$timestamp.candidate'),
-      );
       await _ensureFreshExportPath(destination);
-      await _ensureFreshExportPath(staging);
-      await staging.create(recursive: true);
+      final staging = await createExportStaging(
+        documents,
+        '.butlerly-export-$timestamp.candidate',
+      );
 
       final data = <String, Object?>{
         'format': 'butlerly-finance-export',
@@ -245,9 +277,9 @@ final class LocalDataManager {
       };
       var recordCount = 0;
       final tables = data['tables']! as Map<String, Object?>;
-      final evidence = await evidenceDirectory();
-      await rejectEvidenceRoot(evidence);
       try {
+        final evidence = await evidenceDirectory();
+        await rejectEvidenceRoot(evidence);
         // Keep the database snapshot and evidence tree under the same mutation
         // boundary. The read transaction remains open while evidence is copied,
         // so the exported JSON and files describe one logical local state.
@@ -356,6 +388,11 @@ final class LocalDataManager {
             }
           }
         });
+        if (authorize?.call() == false) {
+          throw const WorkspaceActionInterrupted();
+        }
+        // Publish through a single rename. A cross-volume failure must not
+        // fall back to copying plaintext into the shared directory.
         await staging.rename(destination.path);
         return LocalDataExport(
           directory: destination,
@@ -367,8 +404,8 @@ final class LocalDataManager {
         }
         rethrow;
       }
-    },
-  );
+    });
+  }
 
   Future<void> _ensureFreshExportPath(Directory candidate) async {
     await rejectSymlinkedPath(candidate.path, message: 'Unsafe export path.');
@@ -380,8 +417,10 @@ final class LocalDataManager {
 
   Future<void> eraseAll({
     bool preserveRecoveryMarker = false,
+    bool Function()? authorize,
   }) => _runConsistently(
     () => EvidenceMutationLock.runExclusive(() async {
+      if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
       // Validate every recursive deletion target before touching SQLite. If a
       // caller or a corrupted recovery artifact has introduced a symlink, fail
       // closed while all financial data is still intact.

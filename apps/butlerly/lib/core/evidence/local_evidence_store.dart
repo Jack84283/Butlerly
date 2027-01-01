@@ -232,8 +232,12 @@ final class LocalEvidenceStore {
   /// directory without changing the source tree. This gives the user a
   /// durable safety copy before an optional destructive reset while preserving
   /// the original bytes for a later validated retry.
-  Future<Directory> exportStagedEvidenceRecovery(Directory destinationRoot) {
+  Future<Directory> exportStagedEvidenceRecovery(
+    Directory destinationRoot, {
+    bool Function()? authorize,
+  }) {
     return _runFinancialEvidenceMutation(() async {
+      if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
       final deleting = Directory(
         '${(await data.evidenceDirectory()).path}.deleting',
       );
@@ -258,17 +262,10 @@ final class LocalEvidenceStore {
           'Butlerly Evidence Recovery $timestamp',
         ),
       );
-      final staging = Directory(
-        path.join(
-          destinationRoot.path,
-          '.butlerly-evidence-recovery-$timestamp',
-        ),
+      final staging = await data.createExportStaging(
+        destinationRoot,
+        '.butlerly-evidence-recovery-$timestamp',
       );
-      await rejectSymlinkedPath(
-        staging.path,
-        message: 'Unsafe recovery export path.',
-      );
-      await staging.create(recursive: true);
       try {
         final files = <Map<String, Object?>>[];
         await for (final entity in deleting.list(
@@ -313,6 +310,16 @@ final class LocalEvidenceStore {
           const JsonEncoder.withIndent('  ').convert(manifest),
           flush: true,
         );
+        await _validateExternalRecoveryExportRoot(destinationRoot);
+        if (await FileSystemEntity.type(destination.path, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+          throw const FormatException('Recovery export already exists.');
+        }
+        if (authorize?.call() == false) {
+          throw const WorkspaceActionInterrupted();
+        }
+        // A cross-volume failure must not fall back to copying a candidate
+        // into shared storage before publication.
         await staging.rename(destination.path);
         return destination;
       } catch (_) {
@@ -1370,8 +1377,13 @@ final class LocalEvidenceStore {
     if (await staged.manifest.exists()) await staged.manifest.delete();
   }
 
-  Future<void> recoverStagedEvidenceDeletions() =>
-      _runFinancialEvidenceMutation(_recoverStagedEvidenceDeletionsUnlocked);
+  Future<void> recoverStagedEvidenceDeletions({bool Function()? authorize}) =>
+      _runFinancialEvidenceMutation(() {
+        if (authorize?.call() == false) {
+          throw const WorkspaceActionInterrupted();
+        }
+        return _recoverStagedEvidenceDeletionsUnlocked();
+      });
 
   /// Recovers staged deletions while the caller already owns the shared
   /// evidence mutation lock. Restore recovery uses this entry point so it can
@@ -2605,12 +2617,14 @@ final class LocalEvidenceStore {
   Future<PendingCaptureJournalResolution> resolvePendingCaptureJournalIssue(
     String fileName, {
     String? captureKind,
-  }) => _runFinancialEvidenceMutation(
-    () => _resolvePendingCaptureJournalIssueUnlocked(
+    bool Function()? authorize,
+  }) => _runFinancialEvidenceMutation(() {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
+    return _resolvePendingCaptureJournalIssueUnlocked(
       fileName,
       captureKind: captureKind,
-    ),
-  );
+    );
+  });
 
   Future<PendingCaptureJournalResolution>
   _resolvePendingCaptureJournalIssueUnlocked(
@@ -2742,8 +2756,12 @@ final class LocalEvidenceStore {
   Future<PendingCaptureJournalResolution> dismissPendingCaptureJournalIssue(
     String fileName, {
     String? captureKind,
+    bool Function()? authorize,
   }) {
     return _runFinancialEvidenceMutation(() async {
+      if (authorize?.call() == false) {
+        throw const WorkspaceActionInterrupted();
+      }
       if (path.basename(fileName) != fileName || !fileName.endsWith('.json')) {
         return PendingCaptureJournalResolution.unavailable;
       }
@@ -2778,26 +2796,27 @@ final class LocalEvidenceStore {
     });
   }
 
-  Future<bool> discardPendingGenericCapture(PreservedEvidenceSource source) =>
-      _runFinancialEvidenceMutation(() async {
-        final directory = await _pendingEvidenceDirectory();
-        if (await directory.exists()) {
-          await _materializeLegacyPendingCaptureManifests(directory);
-          try {
-            final specific = await _specificPendingJournalLocalFileNames(
-              directory,
-            );
-            if (specific.contains(source.localFileName)) return false;
-          } on Object {
-            // Any unresolved specific journal makes generic cancellation
-            // unsafe. Leave all sources in place until recovery can classify
-            // the journal explicitly.
-            return false;
-          }
-        }
-        await _discardPreservedUnlocked(source);
-        return true;
-      });
+  Future<bool> discardPendingGenericCapture(
+    PreservedEvidenceSource source, {
+    bool Function()? authorize,
+  }) => _runFinancialEvidenceMutation(() async {
+    if (authorize?.call() == false) throw const WorkspaceActionInterrupted();
+    final directory = await _pendingEvidenceDirectory();
+    if (await directory.exists()) {
+      await _materializeLegacyPendingCaptureManifests(directory);
+      try {
+        final specific = await _specificPendingJournalLocalFileNames(directory);
+        if (specific.contains(source.localFileName)) return false;
+      } on Object {
+        // Any unresolved specific journal makes generic cancellation
+        // unsafe. Leave all sources in place until recovery can classify
+        // the journal explicitly.
+        return false;
+      }
+    }
+    await _discardPreservedUnlocked(source);
+    return true;
+  });
 
   Future<File> _pendingReceiptManifestFor(String captureId) async {
     final directory = await _pendingEvidenceDirectory();

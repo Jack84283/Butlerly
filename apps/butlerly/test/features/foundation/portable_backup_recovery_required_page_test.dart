@@ -66,7 +66,10 @@ final class _RecoveryGateway implements LocalDataGateway {
   int recoveries = 0;
 
   @override
-  Future<void> recoverPortableBackupPublication(String destination) async {
+  Future<void> recoverPortableBackupPublication(
+    String destination, {
+    bool Function()? authorize,
+  }) async {
     recoveries++;
     if (fail) throw StateError('recovery remains required');
   }

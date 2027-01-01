@@ -82,6 +82,7 @@ final class AppLockSession {
   Object _workspaceGeneration = Object();
 
   AppLockStatus get status => _status;
+  AppLockPolicy? get policy => _policy;
   Stream<void> get changes => _changes.stream;
   Object get workspaceGeneration => _workspaceGeneration;
   Duration? get elapsedTime => _disposed ? null : _readTime();
@@ -108,6 +109,60 @@ final class AppLockSession {
   }
 
   Future<void> initialize() => _initialization ??= _load();
+
+  Future<void> retryPolicyLoad() async {
+    if (_disposed || _status != AppLockStatus.unavailable) return;
+    _status = AppLockStatus.loading;
+    _notify();
+    await (_initialization = _load());
+  }
+
+  /// Rereads the authoritative marker after an enrollment attempt. A newly
+  /// enrolled workspace requires a separate, current unlock challenge.
+  Future<void> reloadAfterEnrollment() async {
+    if (_disposed || _status != AppLockStatus.unenrolled) return;
+    _status = AppLockStatus.loading;
+    _notify();
+    await (_initialization = _load());
+  }
+
+  bool canChangePolicy() {
+    return _status == AppLockStatus.unlocked &&
+        canStartProtectedAction(workspaceGeneration);
+  }
+
+  bool canStartProtectedAction(Object generation) {
+    if (_disposed || _workspaceGeneration != generation) return false;
+    _checkIdle();
+    return _workspaceGeneration == generation && canShowWorkspace;
+  }
+
+  /// Reconciles a native policy write without granting a new unlock session.
+  Future<void> refreshPolicy() async {
+    try {
+      final policy = await _readPolicy();
+      if (_disposed) return;
+      _checkIdle();
+      if (policy == null) {
+        lock();
+        _policy = null;
+        _status = AppLockStatus.unenrolled;
+      } else {
+        _policy = policy;
+        if (_visibility == AppLockVisibility.background &&
+            policy.lockOnBackground) {
+          lock();
+        } else {
+          _checkIdle();
+        }
+      }
+    } catch (_) {
+      if (_disposed) return;
+      lock();
+      _status = AppLockStatus.unavailable;
+    }
+    _notify();
+  }
 
   Future<void> _load() async {
     try {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,7 @@ import 'package:butlerly/core/data/local_data_manager.dart';
 import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/di/finance_services.dart';
 import 'package:butlerly/core/di/service_locator.dart';
+import 'package:butlerly/core/evidence/evidence_mutation_lock.dart';
 import 'package:butlerly/core/evidence/local_evidence_store.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly_database/butlerly_database.dart';
@@ -284,6 +286,64 @@ void main() {
       [9, 8, 7, 6],
     );
   });
+
+  test(
+    'mobile recovery stage stays private until authorized publication',
+    () async {
+      final data = LocalDataManager(
+        database,
+        documentsDirectory: Directory(path.join(root.path, 'documents')),
+        localEvidenceDirectory: evidenceDirectory,
+        privateExportStaging: true,
+      );
+      final store = LocalEvidenceStore(data, services<FinanceServices>());
+      final deleting = Directory('${evidenceDirectory.path}.deleting')
+        ..createSync();
+      final evidence = File(path.join(deleting.path, 'private.bin'));
+      await evidence.writeAsBytes([1, 2, 3]);
+      final destination = await Directory.systemTemp.createTemp(
+        'recovery-export-',
+      );
+      addTearDown(() => destination.delete(recursive: true));
+      final privateRoot = Directory(path.join(root.path, '.export-staging'));
+      var checks = 0;
+
+      await expectLater(
+        store.exportStagedEvidenceRecovery(
+          destination,
+          authorize: () {
+            expect(destination.listSync(), isEmpty);
+            if (++checks == 1) return true;
+            final candidate = privateRoot.listSync().single;
+            expect(
+              File(
+                path.join(candidate.path, 'staged', 'private.bin'),
+              ).readAsBytesSync(),
+              [1, 2, 3],
+            );
+            return false;
+          },
+        ),
+        throwsA(isA<WorkspaceActionInterrupted>()),
+      );
+      expect(checks, 2);
+      expect(await destination.list().toList(), isEmpty);
+      expect(await privateRoot.list().toList(), isEmpty);
+      expect(await evidence.readAsBytes(), [1, 2, 3]);
+
+      final exported = await store.exportStagedEvidenceRecovery(
+        destination,
+        authorize: () => true,
+      );
+      expect(
+        await File(
+          path.join(exported.path, 'staged', 'private.bin'),
+        ).readAsBytes(),
+        [1, 2, 3],
+      );
+      expect(await privateRoot.list().toList(), isEmpty);
+    },
+  );
 
   test(
     'partial preserved integrity metadata fails closed before publication',
@@ -586,6 +646,32 @@ void main() {
         issues.map((issue) => issue.fileName),
         isNot(contains(source.localFileName)),
       );
+      final blocker = Completer<void>();
+      final held = EvidenceMutationLock.runExclusive(() => blocker.future);
+      var authorized = true;
+      final queued = <Future<Object>>[
+        store.dismissPendingCaptureJournalIssue(
+          path.basename(journal.path),
+          captureKind: 'statement',
+          authorize: () => authorized,
+        ),
+        store.resolvePendingCaptureJournalIssue(
+          path.basename(journal.path),
+          captureKind: 'statement',
+          authorize: () => authorized,
+        ),
+        store.discardPendingGenericCapture(source, authorize: () => authorized),
+      ];
+      final assertions = [
+        for (final command in queued)
+          expectLater(command, throwsA(isA<WorkspaceActionInterrupted>())),
+      ];
+      authorized = false;
+      blocker.complete();
+      await held;
+      await Future.wait(assertions);
+      expect(await journal.exists(), isTrue);
+
       expect(
         await store.dismissPendingCaptureJournalIssue(
           path.basename(journal.path),

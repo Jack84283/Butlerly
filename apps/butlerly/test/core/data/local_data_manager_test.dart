@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:butlerly/core/data/local_data_manager.dart';
 import 'package:butlerly/core/database/local_database.dart';
 import 'package:butlerly/core/logging/app_logger.dart';
+import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -28,6 +29,114 @@ void main() {
       ]),
     );
   });
+
+  test(
+    'revoked export authorization removes staging without publishing',
+    () async {
+      final root = await Directory.systemTemp.createTemp('butlerly-data-test-');
+      addTearDown(() => root.delete(recursive: true));
+      final documents = Directory(path.join(root.path, 'documents'))
+        ..createSync();
+      final evidence = Directory(path.join(root.path, 'evidence'))
+        ..createSync();
+      final database = LocalDatabase(
+        logger: AppLogger(),
+        factory: databaseFactoryFfi,
+        databaseDirectory: root.path,
+      );
+      await database.initialize();
+      addTearDown(database.close);
+      final manager = LocalDataManager(
+        database,
+        documentsDirectory: documents,
+        localEvidenceDirectory: evidence,
+        privateExportStaging: true,
+      );
+
+      final stagingRoot = Directory(path.join(root.path, '.export-staging'));
+      var checks = 0;
+      await expectLater(
+        manager.exportAll(
+          authorize: () {
+            expect(documents.listSync(), isEmpty);
+            if (++checks == 1) return true;
+            final staged = stagingRoot.listSync().single as Directory;
+            expect(
+              File(path.join(staged.path, 'butlerly-export.json')).existsSync(),
+              isTrue,
+            );
+            return false;
+          },
+        ),
+        throwsA(isA<WorkspaceActionInterrupted>()),
+      );
+      expect(checks, 2);
+      expect(await documents.list().toList(), isEmpty);
+      expect(await stagingRoot.list().toList(), isEmpty);
+
+      // Simulate a process terminated while a candidate contains plaintext.
+      final abandoned = Directory(path.join(stagingRoot.path, 'interrupted'));
+      await abandoned.create();
+      await File(
+        path.join(abandoned.path, 'butlerly-export.json'),
+      ).writeAsString('{}');
+      await manager.cleanupInterruptedExports();
+      expect(await stagingRoot.exists(), isFalse);
+      expect(await documents.list().toList(), isEmpty);
+    },
+  );
+
+  test(
+    'desktop export stages beside redirected Documents before publication',
+    () async {
+      final support = await Directory.systemTemp.createTemp(
+        'butlerly-support-',
+      );
+      addTearDown(() => support.delete(recursive: true));
+      final documents = await Directory.systemTemp.createTemp(
+        'butlerly-documents-',
+      );
+      addTearDown(() => documents.delete(recursive: true));
+      final evidence = Directory(path.join(support.path, 'evidence'))
+        ..createSync();
+      final database = LocalDatabase(
+        logger: AppLogger(),
+        factory: databaseFactoryFfi,
+        databaseDirectory: support.path,
+      );
+      await database.initialize();
+      addTearDown(database.close);
+      final manager = LocalDataManager(
+        database,
+        documentsDirectory: documents,
+        localEvidenceDirectory: evidence,
+      );
+
+      var checks = 0;
+      final result = await manager.exportAll(
+        authorize: () {
+          if (++checks == 1) return true;
+          final staged = documents.listSync().single as Directory;
+          expect(path.basename(staged.path), endsWith('.candidate'));
+          expect(
+            File(path.join(staged.path, 'butlerly-export.json')).existsSync(),
+            isTrue,
+          );
+          expect(
+            Directory(path.join(support.path, '.export-staging')).existsSync(),
+            isFalse,
+          );
+          return true;
+        },
+      );
+
+      expect(checks, 2);
+      expect(path.dirname(result.directory.path), documents.path);
+      expect(await documents.list().map((entry) => entry.path).toList(), [
+        result.directory.path,
+      ]);
+    },
+  );
 
   test('exports local records and evidence then erases both', () async {
     final root = await Directory.systemTemp.createTemp('butlerly-data-test-');
@@ -502,11 +611,17 @@ void main() {
         documentsDirectory: documents,
         localEvidenceDirectory: evidence,
         clock: () => now,
+        privateExportStaging: true,
       );
       final timestamp = now.toIso8601String().replaceAll(':', '-');
       final staging = Directory(
-        path.join(documents.path, '.butlerly-export-$timestamp.candidate'),
+        path.join(
+          root.path,
+          '.export-staging',
+          '.butlerly-export-$timestamp.candidate',
+        ),
       );
+      await staging.parent.create();
       final stagingTarget = Directory(path.join(root.path, 'staging-target'))
         ..createSync();
       await Link(staging.path).create(stagingTarget.path);

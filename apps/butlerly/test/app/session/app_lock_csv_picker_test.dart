@@ -16,13 +16,14 @@ import 'package:butlerly/core/logging/app_logger.dart';
 import 'package:butlerly/features/foundation/presentation/add_page.dart';
 import 'package:butlerly/features/foundation/presentation/transactions_page.dart';
 import 'package:butlerly/l10n/app_localizations.dart';
+import 'package:butlerly_database/butlerly_database.dart';
 import 'package:butlerly_finance_application/butlerly_finance_application.dart';
 import 'package:butlerly_finance_domain/butlerly_finance_domain.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -168,6 +169,105 @@ void main() {
     expect(await tester.runAsync(() => _transactionCount(database)), 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final succeeds in [false, true]) {
+    for (final revised in [false, true]) {
+      testWidgets(
+        'a pending save ${succeeds ? 'succeeds' : 'fails'} after unlock with ${revised ? 'new edits' : 'an unchanged form'}',
+        (tester) async {
+          final db = database.persistenceDatabase;
+          final writes = _DelayedFirstSave(SqliteTransactionRepository(db));
+          await services.unregister<FinanceServices>();
+          services.registerSingleton(
+            FinanceServices(
+              writes,
+              SqlitePaymentSourceRepository(db),
+              SqliteMerchantRepository(db),
+              SqliteCategoryRepository(db),
+              SqliteTagRepository(db),
+              SqliteEvidenceRepository(db),
+              SqliteUserPreferenceRepository(db),
+            ),
+          );
+          final session = _session(tester, lockOnBackground: true);
+          services.registerSingleton(
+            session,
+            dispose: (value) => value.dispose(),
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          appRouter.go('/transactions/add');
+          await tester.pumpWidget(const ProviderScope(child: ButlerlyApp()));
+          await tester.pumpAndSettle();
+          await _tap(tester, find.text('Unlock Butlerly'));
+          final amount = find.byKey(const ValueKey('transaction-amount-field'));
+          final save = find.byKey(const ValueKey('transaction-save-locally'));
+          await _pumpUntil(tester, amount);
+          await tester.enterText(amount, '73.42');
+          await _tap(tester, save);
+          for (
+            var attempt = 0;
+            attempt < 200 && writes.attempts == 0;
+            attempt++
+          ) {
+            await tester.pump();
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            );
+          }
+          expect(writes.attempts, 1);
+
+          _background(tester);
+          await tester.pumpAndSettle();
+          expect(
+            find.byType(TransactionEditorPage, skipOffstage: false),
+            findsNothing,
+          );
+          await _resumeAndUnlock(tester);
+          await _pumpUntil(tester, amount);
+          expect(
+            tester.widget<TextFormField>(amount).controller!.text,
+            '73.42',
+          );
+          expect(tester.widget<FilledButton>(save).onPressed, isNull);
+          expect(await tester.runAsync(() => _transactionCount(database)), 0);
+          if (revised) await tester.enterText(amount, '84.36');
+          expect(tester.widget<FilledButton>(save).onPressed, isNull);
+          writes.outcome.complete(succeeds);
+
+          if (succeeds && !revised) {
+            await _pumpUntil(tester, find.byType(AddPage));
+            expect(writes.attempts, 1);
+          } else {
+            await _pumpUntil(
+              tester,
+              find.widgetWithText(FilledButton, 'Save locally'),
+            );
+            expect(
+              tester.widget<TextFormField>(amount).controller!.text,
+              revised ? '84.36' : '73.42',
+            );
+            expect(
+              await tester.runAsync(() => _transactionCount(database)),
+              succeeds ? 1 : 0,
+            );
+            expect(writes.attempts, 1);
+            await _tap(tester, save);
+            await _pumpUntil(tester, find.byType(AddPage));
+            expect(writes.attempts, 2);
+          }
+          final stored = await tester.runAsync(writes.listAll);
+          expect(
+            stored!.single.money.amount.toString(),
+            revised ? '84.36' : '73.42',
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+          appRouter.go('/');
+        },
+      );
+    }
+  }
 
   for (final background in [false, true]) {
     testWidgets(
@@ -386,6 +486,41 @@ Future<int> _transactionCount(LocalDatabase database) async =>
           'SELECT COUNT(*) AS count FROM transactions',
         )).single['count']!
         as int;
+
+class _DelayedFirstSave implements TransactionRepository {
+  _DelayedFirstSave(this.delegate);
+
+  final TransactionRepository delegate;
+  final outcome = Completer<bool>();
+  int attempts = 0;
+
+  @override
+  Future<void> save(Transaction transaction) async {
+    if (++attempts == 1) {
+      if (!await outcome.future) {
+        throw const RepositoryException(
+          RepositoryFailureCode.storageFull,
+          'save transaction',
+        );
+      }
+    }
+    await delegate.save(transaction);
+  }
+
+  @override
+  Future<Transaction?> findById(TransactionId id) => delegate.findById(id);
+
+  @override
+  Future<List<Transaction>> listAll() => delegate.listAll();
+
+  @override
+  Future<List<Transaction>> query(TransactionRepositoryQuery query) =>
+      delegate.query(query);
+
+  @override
+  Future<void> removePermanently(TransactionId id) =>
+      delegate.removePermanently(id);
+}
 
 class _CsvPicker extends FileSelectorPlatform {
   final result = Completer<XFile?>();
