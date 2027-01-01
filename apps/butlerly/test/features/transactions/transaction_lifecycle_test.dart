@@ -786,7 +786,16 @@ void main() {
       );
       final transaction = (created as ApplicationSuccess<TransactionDto>).value;
 
-      await tester.pumpWidget(const MaterialApp(home: TransactionsPage()));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TransactionsPage(
+            query: ListTransactionsQuery(
+              from: DateTime.utc(2026, 9, 1),
+              to: DateTime.utc(2026, 9, 30),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Corner Cafe'), findsOneWidget);
