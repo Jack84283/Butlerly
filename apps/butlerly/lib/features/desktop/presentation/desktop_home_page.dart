@@ -753,6 +753,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                                     'desktopCategoryBreakdown',
                                   ),
                                   showInnerCard: true,
+                                  trailingTapPadding: _homeViewAllTapPadding(
+                                    context,
+                                  ),
                                   scaleTrailing: _usesCompactHomeActions(
                                     context,
                                   ),
@@ -1052,6 +1055,9 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
                               final recent = ButlerlyDesktopTransactionSection(
                                 key: const ValueKey('desktop-home-recent-card'),
                                 title: context.l10n.text('recentTransactions'),
+                                trailingTapPadding: _homeViewAllTapPadding(
+                                  context,
+                                ),
                                 trailing: _DesktopHomeViewAllButton(
                                   key: const ValueKey(
                                     'desktop-home-recent-view-all',
@@ -1530,6 +1536,12 @@ bool _usesCompactHomeActions(BuildContext context) =>
       _ => false,
     };
 
+// Count the Material tap padding as part of the existing header insets.
+double _homeViewAllTapPadding(BuildContext context) =>
+    _usesCompactHomeActions(context)
+    ? 0
+    : (kMinInteractiveDimension - ButlerlyButtonTokens.height) / 2;
+
 class _DesktopHomeViewAllButton extends StatelessWidget {
   const _DesktopHomeViewAllButton({required this.onPressed, super.key});
 
@@ -1553,6 +1565,7 @@ class _DesktopPanel extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.headerHeight,
+    this.trailingTapPadding = 0,
     this.scaleTrailing = true,
     this.showInnerCard = false,
   });
@@ -1561,6 +1574,7 @@ class _DesktopPanel extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final double? headerHeight;
+  final double trailingTapPadding;
   final bool scaleTrailing;
   // Distinct themed inner surfaces and 12px insets apply in both modes.
   final bool showInnerCard;
@@ -1573,9 +1587,9 @@ class _DesktopPanel extends StatelessWidget {
         color: context.colors.cardSurface,
         borderRadius: BorderRadius.circular(ButlerlyRadius.card),
       ),
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         ButlerlyDesktopInnerCard.outerGutter,
-        _desktopHomeCardTitleTopInset,
+        _desktopHomeCardTitleTopInset - trailingTapPadding,
         ButlerlyDesktopInnerCard.outerGutter,
         ButlerlyDesktopInnerCard.outerGutter,
       ),
@@ -1629,7 +1643,7 @@ class _DesktopPanel extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: ButlerlySpacing.compact - trailingTapPadding),
           if (showInnerCard) ButlerlyDesktopInnerCard(child: child) else child,
         ],
       ),

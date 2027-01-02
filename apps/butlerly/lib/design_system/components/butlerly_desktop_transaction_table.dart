@@ -25,6 +25,7 @@ class ButlerlyDesktopTransactionSection extends StatefulWidget {
     required this.masterData,
     required this.onTap,
     this.trailing,
+    this.trailingTapPadding = 0,
     this.paymentSourceNames = const {},
     this.missingCategoryLabel,
     this.emptyMessage,
@@ -45,6 +46,9 @@ class ButlerlyDesktopTransactionSection extends StatefulWidget {
   final TransactionMasterData masterData;
   final ValueChanged<TransactionDto> onTap;
   final Widget? trailing;
+
+  /// Portion of each vertical header inset occupied by the trailing hit area.
+  final double trailingTapPadding;
   final Map<String, String> paymentSourceNames;
   final String? missingCategoryLabel;
   final String? emptyMessage;
@@ -111,9 +115,10 @@ class _ButlerlyDesktopTransactionSectionState
         color: context.colors.cardSurface,
         borderRadius: BorderRadius.circular(ButlerlyRadius.card),
       ),
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         ButlerlyDesktopTransactionSection.outerPadding,
-        ButlerlyDesktopTransactionSection.titleTopPadding,
+        ButlerlyDesktopTransactionSection.titleTopPadding -
+            widget.trailingTapPadding,
         ButlerlyDesktopTransactionSection.outerPadding,
         ButlerlyDesktopTransactionSection.outerPadding,
       ),
@@ -133,8 +138,10 @@ class _ButlerlyDesktopTransactionSectionState
           else
             header,
           if (_expanded) ...[
-            const SizedBox(
-              height: ButlerlyDesktopTransactionSection.titleContentGap,
+            SizedBox(
+              height:
+                  ButlerlyDesktopTransactionSection.titleContentGap -
+                  widget.trailingTapPadding,
             ),
             ButlerlyDesktopTransactionTableCard(
               key: widget.innerCardKey,
